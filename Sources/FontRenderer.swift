@@ -266,6 +266,7 @@ private func alignmentStartX(surfaceWidth: Int32, contentWidth: Int32, alignment
 
 /// Creates an ARGB target surface of `width`×`height`, lets `draw` composite glyph surfaces onto
 /// it, and returns a `CGImage` copy. Returns nil for empty dimensions; the target is always freed.
+@MainActor
 private func composeImage(width: Int32, height: Int32, draw: (UnsafeMutablePointer<SDLSurface>) -> Void) -> CGImage? {
     guard width > 0, height > 0 else { return nil }
     guard let target = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, UInt32(SDL_PIXELFORMAT_ARGB8888)) else { return nil }

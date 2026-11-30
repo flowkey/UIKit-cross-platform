@@ -62,7 +62,6 @@ open class UIApplication {
 
 
 internal import SDL
-internal import SDL_gpu
 
 extension UIApplication {
     func handleSDLQuit() {

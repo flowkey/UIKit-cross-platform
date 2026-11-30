@@ -1,0 +1,347 @@
+/// Records what the layer tree draws in a frame (`GPUFrame`) and hands it to the GPU device. Positions go through the current
+/// `transform` (layer coordinates to the target's points) and an orthographic projection onto the target; shapes and masks are
+/// evaluated in layer coordinates by the shader.
+@MainActor
+final class GPURenderer {
+    let device: GPUDevice
+
+    /// Layer coordinates to the target's points.
+    var transform = CATransform3DIdentity
+    /// In the target's points; nil draws everywhere.
+    var clippingRect: CGRect?
+    /// The image whose alpha multiplies what is drawn, and its frame in layer coordinates.
+    var mask: (image: CGImage, frame: CGRect)?
+
+    private var frame = GPUFrame()
+    /// The pass being recorded last, and those it interrupted.
+    private var passes: [PassRecording] = []
+    /// Offscreen textures for group opacity, reused across frames; each group in a frame gets its own.
+    private var groupTextures: [GPUTexture] = []
+    private var groupTexturesInUse = 0
+
+    private struct PassRecording {
+        var pass: GPUPass
+        /// The target's size in the points `transform` maps to.
+        var pointSize: CGSize
+        var pixelsPerPoint: (x: CGFloat, y: CGFloat)
+        var savedTransform: CATransform3D
+        var savedClippingRect: CGRect?
+        var savedMask: (image: CGImage, frame: CGRect)?
+    }
+
+    init(device: GPUDevice) {
+        self.device = device
+    }
+
+    private var current: PassRecording {
+        get { passes[passes.count - 1] }
+        set { passes[passes.count - 1] = newValue }
+    }
+
+    var pixelsPerPoint: (x: CGFloat, y: CGFloat) { current.pixelsPerPoint }
+
+    /// Starts a frame into the screen, which shows `pointSize` points. False while the device has no screen to draw into.
+    func beginFrame(pointSize: CGSize) -> Bool {
+        guard let pixels = device.screenPixelSize, pointSize.width > 0, pointSize.height > 0 else { return false }
+        frame = GPUFrame()
+        groupTexturesInUse = 0
+        transform = CATransform3DIdentity
+        clippingRect = nil
+        mask = nil
+        passes = [PassRecording(
+            pass: GPUPass(target: nil), pointSize: pointSize,
+            pixelsPerPoint: (CGFloat(pixels.width) / pointSize.width, CGFloat(pixels.height) / pointSize.height),
+            savedTransform: transform, savedClippingRect: nil, savedMask: nil)]
+        return true
+    }
+
+    /// Draws the recorded frame. False when the screen could not be drawn.
+    func endFrame() -> Bool {
+        guard let screen = passes.popLast() else { return false }
+        frame.passes.append(screen.pass)
+        defer { frame = GPUFrame() }
+        return device.draw(frame)
+    }
+
+    // MARK: Offscreen passes
+
+    /// Whether the frame is drawing into a group opacity texture.
+    var isRenderingGroupOpacity: Bool { passes.count > 1 }
+
+    /// Draws into an offscreen copy of the screen until `endGroupOpacity` composites it once, as Core Animation's group opacity
+    /// does, so overlapping translucent sublayers don't show through each other.
+    func beginGroupOpacity() -> Bool {
+        guard let screenPixels = device.screenPixelSize, let texture = groupTexture(width: screenPixels.width, height: screenPixels.height)
+        else { return false }
+        let screen = current
+        passes.append(PassRecording(
+            pass: GPUPass(target: texture), pointSize: screen.pointSize, pixelsPerPoint: screen.pixelsPerPoint,
+            savedTransform: transform, savedClippingRect: clippingRect, savedMask: mask))
+        return true
+    }
+
+    func endGroupOpacity(_ opacity: Float) {
+        guard passes.count > 1, let group = passes.popLast(), let texture = group.pass.target else { return }
+        frame.passes.append(group.pass)
+        transform = CATransform3DIdentity
+        clippingRect = group.savedClippingRect
+        mask = nil
+        let fullTarget = CGRect(origin: .zero, size: current.pointSize)
+        appendQuad(
+            fullTarget, textureRect: CGRect(x: 0, y: 0, width: 1, height: 1), colour: SIMD4(1, 1, 1, opacity),
+            mode: [.textured, .premultipliedTexture], texture: texture, filter: .linear)
+        transform = group.savedTransform
+        mask = group.savedMask
+    }
+
+    private func groupTexture(width: Int, height: Int) -> GPUTexture? {
+        defer { groupTexturesInUse += 1 }
+        if groupTexturesInUse < groupTextures.count {
+            let existing = groupTextures[groupTexturesInUse]
+            if existing.width == width, existing.height == height { return existing }
+        }
+        guard let texture = device.makeTexture(
+            width: width, height: height, format: .rgba8, mipmapped: false, isRenderTarget: true, pixels: nil, bytesPerRow: 0)
+        else { return nil }
+        if groupTexturesInUse < groupTextures.count {
+            groupTextures[groupTexturesInUse] = texture
+        } else {
+            groupTextures.append(texture)
+        }
+        return texture
+    }
+
+    /// Draws `body` into `image` (made with `CGImage(width:height:)`), cleared first, in the image's pixels with no transform, clip
+    /// or mask. The pass runs before the frame's screen pass. Used to (re)build a layer's cached `contents`.
+    func drawIntoTexture(_ image: CGImage, _ body: () -> Void) {
+        guard let texture = image.texture, !passes.isEmpty else { return }
+        passes.append(PassRecording(
+            pass: GPUPass(target: texture), pointSize: CGSize(width: image.width, height: image.height), pixelsPerPoint: (1, 1),
+            savedTransform: transform, savedClippingRect: clippingRect, savedMask: mask))
+        transform = CATransform3DIdentity
+        clippingRect = nil
+        mask = nil
+        body()
+        let recorded = passes.removeLast()
+        frame.passes.append(recorded.pass)
+        transform = recorded.savedTransform
+        clippingRect = recorded.savedClippingRect
+        mask = recorded.savedMask
+    }
+
+    // MARK: Drawing
+
+    func fill(_ rect: CGRect, with colour: UIColor, cornerRadius: CGFloat, maskedCorners: CACornerMask = .all) {
+        if cornerRadius >= 1 {
+            let snapped = pixelSnapped(rect)
+            // Any border at least half the smaller side leaves no hole: a solid fill.
+            appendShape(snapped, mode: .roundedRect, colour: colour.straightColour, cornerRadius: cornerRadius,
+                        edgeWidth: max(snapped.width, snapped.height), maskedCorners: maskedCorners)
+        } else {
+            appendQuad(rect, textureRect: .zero, colour: colour.straightColour, mode: .solid, texture: nil, filter: .linear)
+        }
+    }
+
+    /// The border drawn inside `rect`, as CSS and iOS borders are.
+    func outline(_ rect: CGRect, lineColour: UIColor, lineThickness: CGFloat, cornerRadius: CGFloat, maskedCorners: CACornerMask = .all) {
+        appendShape(pixelSnapped(rect), mode: .roundedRect, colour: lineColour.straightColour, cornerRadius: max(cornerRadius, 0),
+                    edgeWidth: lineThickness, maskedCorners: maskedCorners)
+    }
+
+    /// A feathered drop shadow: opaque inside `shapeRect`, fading to zero over `blurRadius` outside it (and up over the same
+    /// distance inside).
+    func shadow(_ shapeRect: CGRect, colour: UIColor, cornerRadius: CGFloat, maskedCorners: CACornerMask = .all, blurRadius: CGFloat) {
+        appendShape(shapeRect, mode: .shadow, colour: colour.straightColour, cornerRadius: cornerRadius, edgeWidth: blurRadius,
+                    maskedCorners: maskedCorners, quadOutset: blurRadius)
+    }
+
+    func lines(_ segments: [(from: CGPoint, to: CGPoint)], offsetBy offset: CGPoint, colour: UIColor, lineThickness: CGFloat) {
+        let colour = colour.straightColour
+        let halfThickness = lineThickness / 2
+        for segment in segments {
+            let from = segment.from + offset, to = segment.to + offset
+            let length = ((to.x - from.x) * (to.x - from.x) + (to.y - from.y) * (to.y - from.y)).squareRoot()
+            guard length > 0 else { continue }
+            let normal = CGPoint(x: -(to.y - from.y) / length * halfThickness, y: (to.x - from.x) / length * halfThickness)
+            let corners = [from + normal, to + normal, from - normal, to - normal]
+            appendTriangles(corners: corners, textureCorners: nil, colour: colour, shapeRect: .zero, shape: SIMD4(0, 0, 0, 0),
+                            texture: nil, filter: .linear)
+        }
+    }
+
+    /// Draws `image` over `rect` (layer coordinates), the part of the image in `textureRect` (0...1 on both axes). With
+    /// `snapsToPixels`, an untransformed or only translated and scaled quad lands on whole device pixels, keeping text crisp.
+    func blit(_ image: CGImage, in rect: CGRect, textureRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), opacity: Float,
+              snapsToPixels: Bool = true) {
+        guard let texture = image.texture else { return }
+        var mode: GPUDrawMode = .textured
+        if image.isPremultiplied { mode.insert(.premultipliedTexture) }
+        appendQuad(snapsToPixels ? pixelSnapped(rect) : rect, textureRect: textureRect, colour: SIMD4(1, 1, 1, opacity),
+                   mode: mode, texture: texture, filter: image.samplerFilter)
+    }
+
+    /// A linear gradient over `rect` as Core Animation draws it: `startPoint` and `endPoint` in the unit square of `rect`, each
+    /// stop's colour at its location, interpolated between them and constant beyond the first and last.
+    func fillGradient(_ rect: CGRect, startPoint: CGPoint, endPoint: CGPoint, colours: [SIMD4<Float>], locations: [Float]) {
+        guard let firstColour = colours.first, rect.width > 0, rect.height > 0 else { return }
+        let direction = CGPoint(x: endPoint.x - startPoint.x, y: endPoint.y - startPoint.y)
+        let lengthSquared = direction.x * direction.x + direction.y * direction.y
+        let unitSquare = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0, y: 1)]
+        func position(of point: CGPoint) -> CGFloat {
+            lengthSquared > 0.00001 ? ((point.x - startPoint.x) * direction.x + (point.y - startPoint.y) * direction.y) / lengthSquared : 0
+        }
+        func colour(at position: CGFloat) -> SIMD4<Float> {
+            let position = Float(min(max(position, 0), 1))
+            var result = firstColour
+            for stop in 0 ..< min(colours.count, locations.count) - 1 where position >= locations[stop] {
+                let span = max(locations[stop + 1] - locations[stop], 0.000001)
+                let fraction = min(max((position - locations[stop]) / span, 0), 1)
+                result = colours[stop] + (colours[stop + 1] - colours[stop]) * fraction
+            }
+            return result
+        }
+        // Between consecutive stop positions the colour is linear in the position, which is linear on the rect: one polygon per band
+        // with its corners' colours draws the gradient exactly.
+        var boundaries = locations.prefix(colours.count).map { CGFloat($0) }
+        boundaries.insert(-.greatestFiniteMagnitude, at: 0)
+        boundaries.append(.greatestFiniteMagnitude)
+        for band in 0 ..< boundaries.count - 1 {
+            var polygon = unitSquare
+            polygon = Self.clip(polygon, keeping: { position(of: $0) - boundaries[band] })
+            polygon = Self.clip(polygon, keeping: { boundaries[band + 1] - position(of: $0) })
+            guard polygon.count >= 3 else { continue }
+            let points = polygon.map { CGPoint(x: rect.minX + $0.x * rect.width, y: rect.minY + $0.y * rect.height) }
+            let pointColours = polygon.map { colour(at: position(of: $0)) }
+            for corner in 1 ..< points.count - 1 {
+                for index in [0, corner, corner + 1] {
+                    appendVertex(points[index], textureCoordinate: .zero, colour: pointColours[index], shapeRect: .zero, shape: .zero)
+                }
+                extendBatch(vertexCount: 3, texture: nil, filter: .linear)
+            }
+        }
+    }
+
+    /// The part of the convex `polygon` where `distance` is at least zero (Sutherland-Hodgman against one line).
+    private static func clip(_ polygon: [CGPoint], keeping distance: (CGPoint) -> CGFloat) -> [CGPoint] {
+        var result: [CGPoint] = []
+        for index in polygon.indices {
+            let point = polygon[index], next = polygon[(index + 1) % polygon.count]
+            let pointDistance = distance(point), nextDistance = distance(next)
+            if pointDistance >= 0 { result.append(point) }
+            if (pointDistance >= 0) != (nextDistance >= 0) {
+                let fraction = pointDistance / (pointDistance - nextDistance)
+                result.append(CGPoint(x: point.x + (next.x - point.x) * fraction, y: point.y + (next.y - point.y) * fraction))
+            }
+        }
+        return result
+    }
+
+    // MARK: Vertices and batches
+
+    /// A rounded rectangle or shadow: the quad around `rect` grown by `quadOutset` and one device pixel, so the shader's
+    /// anti-aliased edge has fragments on its outer side.
+    private func appendShape(
+        _ rect: CGRect, mode: GPUDrawMode, colour: SIMD4<Float>, cornerRadius: CGFloat, edgeWidth: CGFloat,
+        maskedCorners: CACornerMask, quadOutset: CGFloat = 0
+    ) {
+        let pixels = current.pixelsPerPoint
+        let quad = rect.insetBy(dx: -quadOutset - 1 / pixels.x, dy: -quadOutset - 1 / pixels.y)
+        let shapeRect = SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height))
+        var drawMode = mode
+        if mask != nil { drawMode.insert(.masked) }
+        let shape = SIMD4(Float(cornerRadius), Float(edgeWidth), Float(maskedCorners.rawValue), Float(drawMode.rawValue))
+        appendTriangles(corners: Self.corners(of: quad), textureCorners: nil, colour: colour, shapeRect: shapeRect, shape: shape,
+                        texture: nil, filter: .linear)
+    }
+
+    private func appendQuad(
+        _ rect: CGRect, textureRect: CGRect, colour: SIMD4<Float>, mode: GPUDrawMode, texture: GPUTexture?, filter: GPUSamplerFilter
+    ) {
+        var drawMode = mode
+        if mask != nil { drawMode.insert(.masked) }
+        appendTriangles(
+            corners: Self.corners(of: rect), textureCorners: Self.corners(of: textureRect), colour: colour, shapeRect: .zero,
+            shape: SIMD4(0, 0, 0, Float(drawMode.rawValue)), texture: texture, filter: filter)
+    }
+
+    /// Top left, top right, bottom left, bottom right.
+    private static func corners(of rect: CGRect) -> [CGPoint] {
+        [CGPoint(x: rect.minX, y: rect.minY), CGPoint(x: rect.maxX, y: rect.minY),
+         CGPoint(x: rect.minX, y: rect.maxY), CGPoint(x: rect.maxX, y: rect.maxY)]
+    }
+
+    /// Two triangles over four corners in the order of `corners(of:)`.
+    private func appendTriangles(
+        corners: [CGPoint], textureCorners: [CGPoint]?, colour: SIMD4<Float>, shapeRect: SIMD4<Float>, shape: SIMD4<Float>,
+        texture: GPUTexture?, filter: GPUSamplerFilter
+    ) {
+        for index in [0, 1, 2, 2, 1, 3] {
+            appendVertex(corners[index], textureCoordinate: textureCorners?[index] ?? .zero, colour: colour, shapeRect: shapeRect,
+                         shape: shape)
+        }
+        extendBatch(vertexCount: 6, texture: texture, filter: filter)
+    }
+
+    private func appendVertex(_ point: CGPoint, textureCoordinate: CGPoint, colour: SIMD4<Float>, shapeRect: SIMD4<Float>, shape: SIMD4<Float>) {
+        let x = Float(point.x), y = Float(point.y), t = transform
+        let transformedX = t.m11 * x + t.m21 * y + t.m41
+        let transformedY = t.m12 * x + t.m22 * y + t.m42
+        let transformedW = t.m14 * x + t.m24 * y + t.m44
+        let size = current.pointSize
+        // Points to clip space, y up; the backends map clip space onto their targets top row first.
+        let position = SIMD4(
+            transformedX * 2 / Float(size.width) - transformedW, transformedW - transformedY * 2 / Float(size.height), 0, transformedW)
+        let maskRect = mask.map { SIMD4(Float($0.frame.minX), Float($0.frame.minY), Float($0.frame.width), Float($0.frame.height)) }
+        frame.vertices.append(GPUVertex(
+            position: position, localAndTexture: SIMD4(x, y, Float(textureCoordinate.x), Float(textureCoordinate.y)),
+            colour: colour, shapeRect: shapeRect, shape: shape, maskRect: maskRect ?? .zero))
+    }
+
+    /// Adds the last `vertexCount` vertices to the current batch, or starts a new one when the textures, sampler or scissor differ.
+    private func extendBatch(vertexCount: Int, texture: GPUTexture?, filter: GPUSamplerFilter) {
+        let maskTexture = mask?.image.texture
+        let scissor = clippingRect.map { scissorRect(for: $0) }
+        let first = frame.vertices.count - vertexCount
+        if var last = current.pass.batches.last, last.texture === texture, last.mask === maskTexture, last.filter == filter,
+           last.scissor == scissor, last.firstVertex + last.vertexCount == first {
+            last.vertexCount += vertexCount
+            current.pass.batches[current.pass.batches.count - 1] = last
+        } else {
+            current.pass.batches.append(GPUBatch(
+                texture: texture, mask: maskTexture, filter: filter, scissor: scissor, firstVertex: first, vertexCount: vertexCount))
+        }
+    }
+
+    private func scissorRect(for rect: CGRect) -> GPUPixelRect {
+        let pixels = current.pixelsPerPoint
+        let minX = max(0, (rect.minX * pixels.x).rounded()), minY = max(0, (rect.minY * pixels.y).rounded())
+        let maxX = max(minX, (rect.maxX * pixels.x).rounded()), maxY = max(minY, (rect.maxY * pixels.y).rounded())
+        return GPUPixelRect(x: Int(minX), y: Int(minY), width: Int(maxX - minX), height: Int(maxY - minY))
+    }
+
+    // MARK: Pixel snapping
+
+    /// `rect` with its edges on the target's pixel grid, when `transform` only translates and scales; unchanged otherwise.
+    /// Snapping in screen space, with the current translation folded in, keeps abutting shapes on the same line wherever they sit.
+    func pixelSnapped(_ rect: CGRect) -> CGRect {
+        let t = transform
+        guard t.m12 == 0, t.m21 == 0, t.m14 == 0, t.m24 == 0, t.m44 == 1, t.m11 != 0, t.m22 != 0 else { return rect }
+        let pixels = current.pixelsPerPoint
+        func snap(_ value: CGFloat, scale: Float, translation: Float, pixelsPerPoint: CGFloat) -> CGFloat {
+            let onScreen = value * CGFloat(scale) + CGFloat(translation)
+            return ((onScreen * pixelsPerPoint).rounded() / pixelsPerPoint - CGFloat(translation)) / CGFloat(scale)
+        }
+        let left = snap(rect.minX, scale: t.m11, translation: t.m41, pixelsPerPoint: pixels.x)
+        let right = snap(rect.maxX, scale: t.m11, translation: t.m41, pixelsPerPoint: pixels.x)
+        let top = snap(rect.minY, scale: t.m22, translation: t.m42, pixelsPerPoint: pixels.y)
+        let bottom = snap(rect.maxY, scale: t.m22, translation: t.m42, pixelsPerPoint: pixels.y)
+        return CGRect(x: left, y: top, width: right - left, height: bottom - top)
+    }
+}
+
+extension UIColor {
+    /// Red, green, blue and alpha, 0...1, not premultiplied.
+    var straightColour: SIMD4<Float> {
+        SIMD4(redValue.toNormalisedFloat(), greenValue.toNormalisedFloat(), blueValue.toNormalisedFloat(), alphaValue.toNormalisedFloat())
+    }
+}

@@ -243,8 +243,8 @@ open class CALayer {
         return CALayer(layer: self)
     }
 
-    /// Layers are drawn with SDL rather than into a `CGContext`, so a subclass that draws more than `contents`, like `CAShapeLayer`, does it here.
-    func sdlRenderContent(at origin: CGPoint, opacity: Float, renderer: UIScreen) {}
+    /// Layers are drawn by `GPURenderer` rather than into a `CGContext`, so a subclass that draws more than `contents`, like `CAShapeLayer`, does it here.
+    func renderContent(at origin: CGPoint, opacity: Float, renderer: GPURenderer) {}
 
     open func action(forKey event: String) -> CAAction? {
         if let delegate = delegate {
