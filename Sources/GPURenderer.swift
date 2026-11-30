@@ -174,10 +174,18 @@ final class GPURenderer {
     func blit(_ image: CGImage, in rect: CGRect, textureRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), opacity: Float,
               snapsToPixels: Bool = true) {
         guard let texture = image.texture else { return }
+        blit(texture, isPremultiplied: image.isPremultiplied, filter: image.samplerFilter, in: rect, textureRect: textureRect,
+             opacity: opacity, snapsToPixels: snapsToPixels)
+    }
+
+    func blit(
+        _ texture: GPUTexture, isPremultiplied: Bool, filter: GPUSamplerFilter, in rect: CGRect,
+        textureRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1), opacity: Float, snapsToPixels: Bool = true
+    ) {
         var mode: GPUDrawMode = .textured
-        if image.isPremultiplied { mode.insert(.premultipliedTexture) }
+        if isPremultiplied { mode.insert(.premultipliedTexture) }
         appendQuad(snapsToPixels ? pixelSnapped(rect) : rect, textureRect: textureRect, colour: SIMD4(1, 1, 1, opacity),
-                   mode: mode, texture: texture, filter: image.samplerFilter)
+                   mode: mode, texture: texture, filter: filter)
     }
 
     /// A linear gradient over `rect` as Core Animation draws it: `startPoint` and `endPoint` in the unit square of `rect`, each
