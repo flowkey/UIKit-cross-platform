@@ -143,30 +143,7 @@ final class MetalGPUDevice: GPUDevice {
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
         let bytes = UnsafeRawBufferPointer(start: buffer.contents(), count: bytesPerRow * target.height)
-        return Self.rgba(bytes, format: source.format)
-    }
-
-    /// Bytes of `format` as R, G, B, A.
-    static func rgba(_ bytes: UnsafeRawBufferPointer, format: GPUTextureFormat) -> [UInt8] {
-        let pixelCount = bytes.count / format.bytesPerPixel
-        var result = [UInt8](repeating: 0, count: pixelCount * 4)
-        for pixel in 0 ..< pixelCount {
-            switch format {
-            case .rgba8:
-                for channel in 0 ..< 4 { result[pixel * 4 + channel] = bytes[pixel * 4 + channel] }
-            case .bgra8:
-                result[pixel * 4] = bytes[pixel * 4 + 2]
-                result[pixel * 4 + 1] = bytes[pixel * 4 + 1]
-                result[pixel * 4 + 2] = bytes[pixel * 4]
-                result[pixel * 4 + 3] = bytes[pixel * 4 + 3]
-            case .luminanceAlpha8:
-                for channel in 0 ..< 3 { result[pixel * 4 + channel] = bytes[pixel * 2] }
-                result[pixel * 4 + 3] = bytes[pixel * 2 + 1]
-            case .alpha8:
-                result[pixel * 4 + 3] = bytes[pixel]
-            }
-        }
-        return result
+        return source.format.rgba(bytes)
     }
 
     private func runPendingBlits(_ encoder: any MTLBlitCommandEncoder) {

@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C8AD1A4F0248C3A685226930 /* VulkanLayerShaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E21617346EB256C2E7C53D /* VulkanLayerShaders.swift */; };
+		7C3FFAC598BCAE8F8F93EE29 /* GPUDevice+VulkanFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3AB5C92360A652D16C3B35B /* GPUDevice+VulkanFrame.swift */; };
+		4A35E725EBA1EAEC019D387C /* GPUDevice+Vulkan.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F7649B4E9DF116D0ED1597 /* GPUDevice+Vulkan.swift */; };
 		0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */; };
 		8190E99AE1EEB3D8DA0C127A /* CALayer+render.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0440E8DCBD561BD0FE3DE55E /* CALayer+render.swift */; };
 		D350D0837156D34C840AEAA0 /* MetalLayerShaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1F3050A14D85E3B4D2D930 /* MetalLayerShaders.swift */; };
@@ -219,6 +222,9 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		A5E21617346EB256C2E7C53D /* VulkanLayerShaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VulkanLayerShaders.swift; sourceTree = "<group>"; };
+		B3AB5C92360A652D16C3B35B /* GPUDevice+VulkanFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+VulkanFrame.swift"; sourceTree = "<group>"; };
+		F3F7649B4E9DF116D0ED1597 /* GPUDevice+Vulkan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+Vulkan.swift"; sourceTree = "<group>"; };
 		E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURendererTests.swift; sourceTree = "<group>"; };
 		0440E8DCBD561BD0FE3DE55E /* CALayer+render.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CALayer+render.swift"; sourceTree = "<group>"; };
 		7E1F3050A14D85E3B4D2D930 /* MetalLayerShaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalLayerShaders.swift; sourceTree = "<group>"; };
@@ -562,6 +568,9 @@
 				7E1F3050A14D85E3B4D2D930 /* MetalLayerShaders.swift */,
 				18B3CCF9A9A30D13C7438209 /* GPUDevice+Metal.swift */,
 				5636775C182FE1F2B0E9CF14 /* GPURenderer.swift */,
+				A5E21617346EB256C2E7C53D /* VulkanLayerShaders.swift */,
+				B3AB5C92360A652D16C3B35B /* GPUDevice+VulkanFrame.swift */,
+				F3F7649B4E9DF116D0ED1597 /* GPUDevice+Vulkan.swift */,
 				DB50748E72519F22FE83795E /* GPUBackend.swift */,
 				5C6AB75E1ED575CF006F90AC /* UIScrollView.swift */,
 				5CC7463D20BDB286000D21AF /* UIScrollView+indicatorsInternal.swift */,
@@ -955,6 +964,9 @@
 				D350D0837156D34C840AEAA0 /* MetalLayerShaders.swift in Sources */,
 				0BDE22D1849AA9C1410C3B83 /* GPUDevice+Metal.swift in Sources */,
 				B1236FF742B5C3B6D82C5416 /* GPURenderer.swift in Sources */,
+				C8AD1A4F0248C3A685226930 /* VulkanLayerShaders.swift in Sources */,
+				7C3FFAC598BCAE8F8F93EE29 /* GPUDevice+VulkanFrame.swift in Sources */,
+				4A35E725EBA1EAEC019D387C /* GPUDevice+Vulkan.swift in Sources */,
 				62979EFC7C5A0A49EA43C2F1 /* GPUBackend.swift in Sources */,
 				61C9D3B921B052750012018B /* Notification.swift in Sources */,
 				5B1F87051F4C889F0051A1A2 /* CAMediaTimingFunction.swift in Sources */,

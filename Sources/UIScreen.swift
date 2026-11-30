@@ -80,11 +80,16 @@ public final class UIScreen {
         let pointHeight = (size.height / densityScale).rounded()
         let scale = size.width / pointWidth
         size = CGSize(width: pointWidth, height: pointHeight)
-        (device as? VulkanGPUDevice)?.attachScreen(toWindowOf: getSDLView())
+        // The window's surface reaches the device from the SurfaceView (`onNativeSurfaceReady`).
         #else
         let nsWindow = Self.nsWindow(of: window)
         let scale = nsWindow.backingScaleFactor
-        if let contentView = nsWindow.contentView { (device as? MetalGPUDevice)?.attach(to: contentView, scale: scale) }
+        if let contentView = nsWindow.contentView {
+            (device as? MetalGPUDevice)?.attach(to: contentView, scale: scale)
+            #if canImport(VulkanCore)
+            (device as? VulkanGPUDevice)?.attach(to: contentView, scale: scale)
+            #endif
+        }
         #endif
 
         if size == .zero {
@@ -104,8 +109,9 @@ public final class UIScreen {
             FontRenderer.cleanupSession()
             #if os(macOS)
             (GPU.device as? MetalGPUDevice)?.detachScreen()
-            #elseif os(Android)
+            #if canImport(VulkanCore)
             (GPU.device as? VulkanGPUDevice)?.detachScreen()
+            #endif
             #endif
         }
         if let window { SDL_DestroyWindow(window) }

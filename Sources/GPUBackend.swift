@@ -10,6 +10,29 @@ enum GPUTextureFormat {
         case .alpha8: 1
         }
     }
+
+    /// Tightly packed pixels of this format as R, G, B, A bytes.
+    func rgba(_ bytes: UnsafeRawBufferPointer) -> [UInt8] {
+        let pixelCount = bytes.count / bytesPerPixel
+        var result = [UInt8](repeating: 0, count: pixelCount * 4)
+        for pixel in 0 ..< pixelCount {
+            switch self {
+            case .rgba8:
+                for channel in 0 ..< 4 { result[pixel * 4 + channel] = bytes[pixel * 4 + channel] }
+            case .bgra8:
+                result[pixel * 4] = bytes[pixel * 4 + 2]
+                result[pixel * 4 + 1] = bytes[pixel * 4 + 1]
+                result[pixel * 4 + 2] = bytes[pixel * 4]
+                result[pixel * 4 + 3] = bytes[pixel * 4 + 3]
+            case .luminanceAlpha8:
+                for channel in 0 ..< 3 { result[pixel * 4 + channel] = bytes[pixel * 2] }
+                result[pixel * 4 + 3] = bytes[pixel * 2 + 1]
+            case .alpha8:
+                result[pixel * 4 + 3] = bytes[pixel]
+            }
+        }
+        return result
+    }
 }
 
 /// A texture on the GPU device. Its storage is freed when the last reference goes, after the frames that use it have finished.
