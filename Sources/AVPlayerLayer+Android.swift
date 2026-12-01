@@ -18,6 +18,7 @@ public final class AVPlayerLayer: CALayer {
             oldValue?.frameObserver = nil
             player?.frameObserver = { CALayer.layerTreeIsDirty = true }
             frames.removeAll()
+            wrappedBuffers.removeAll()
             shownFrame = nil
             CALayer.layerTreeIsDirty = true
         }
@@ -31,6 +32,8 @@ public final class AVPlayerLayer: CALayer {
     private var frames: [VulkanTexture] = []
     private var nextFrame = 0
     private var shownFrame: VulkanTexture?
+    /// The decoder's buffers, each wrapped for sampling the first time it is shown.
+    private var wrappedBuffers: [OpaquePointer: VulkanVideoFrameImage] = [:]
 
     override func renderContent(at origin: CGPoint, opacity: Float, renderer: GPURenderer) {
         takeLatestFrame()
@@ -93,7 +96,7 @@ public final class AVPlayerLayer: CALayer {
             Float(pictureWidth) / Float(width), Float(pictureHeight) / Float(height))
         guard device.drawVideoFrame(
             buffer, width: Int(width), height: Int(height), crop: textureCrop, colour: player?.playback?.videoColour ?? .init(),
-            into: target, release: { ownedImage.release() })
+            into: target, wrappedBuffers: &wrappedBuffers, release: { ownedImage.release() })
         else { return }
         nextFrame += 1
         shownFrame = target

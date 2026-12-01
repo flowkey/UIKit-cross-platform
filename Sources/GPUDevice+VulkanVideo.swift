@@ -151,6 +151,23 @@ final class VulkanVideoConverter {
         functions.vkCmdEndRenderPass(commandBuffer)
         target.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
 
+        // Gives the image back to the decoder, which writes it again before it is next acquired.
+        var release = VkImageMemoryBarrier()
+        release.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER
+        release.srcAccessMask = VkAccessFlags(VK_ACCESS_SHADER_READ_BIT.rawValue)
+        release.dstAccessMask = 0
+        release.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+        release.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+        release.srcQueueFamilyIndex = context.queueFamily
+        release.dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT
+        release.image = image.image
+        release.subresourceRange = VkImageSubresourceRange(
+            aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue), baseMipLevel: 0, levelCount: 1, baseArrayLayer: 0,
+            layerCount: 1)
+        functions.vkCmdPipelineBarrier(
+            commandBuffer, VkPipelineStageFlags(VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT.rawValue),
+            VkPipelineStageFlags(VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT.rawValue), 0, 0, nil, 0, nil, 1, &release)
+
         let descriptorPool = descriptorPool, freeDescriptorSets = freeDescriptorSets
         return {
             var freed: VulkanNullable<VkDescriptorSet> = set
@@ -254,6 +271,32 @@ final class VulkanVideoConverter {
     }
 }
 
+/// A decoder buffer wrapped for sampling once, and drawn from each time the decoder hands the buffer out again. It holds a
+/// reference to the buffer, so no other buffer can take its address while it is kept.
+final class VulkanVideoFrameImage: @unchecked Sendable {
+    let image: VulkanHardwareBufferImage
+    let format: VulkanHardwareBufferFormat
+    private let buffer: OpaquePointer
+    private let retirement: VulkanRetirement
+
+    init(image: VulkanHardwareBufferImage, buffer: OpaquePointer, format: VulkanHardwareBufferFormat, retirement: VulkanRetirement) {
+        AHardwareBuffer_acquire(buffer)
+        self.image = image
+        self.buffer = buffer
+        self.format = format
+        self.retirement = retirement
+    }
+
+    deinit {
+        let image = image
+        nonisolated(unsafe) let buffer = buffer
+        retirement.retire {
+            image.destroy()
+            AHardwareBuffer_release(buffer)
+        }
+    }
+}
+
 extension VulkanGPUDevice {
     /// The matrix coefficients (`ColorAspects::MatrixCoeffs`: 1 BT.709, 2 BT.470 M, 3 BT.601, 4 SMPTE 240M, 5 BT.2020,
     /// 6 BT.2020 constant luminance) of a MediaCodec colour standard, decoded as the platform's `ColorUtils` encodes them:
@@ -272,11 +315,12 @@ extension VulkanGPUDevice {
 
     /// Draws the decoded frame in `buffer` (an `AHardwareBuffer *` of `width` x `height` pixels, of which `crop` in texture
     /// coordinates is the picture) into `target` before the next frame's drawing. `release` runs once the GPU is done with
-    /// the buffer. `colour` is the decoder's colour signalling. False when the device cannot sample it, and then `release`
-    /// has not been taken.
+    /// the buffer. `colour` is the decoder's colour signalling. `wrappedBuffers` keeps each buffer's wrapping for the next
+    /// time the decoder hands it out. False when the device cannot sample it, and then `release` has not been taken.
     func drawVideoFrame(
         _ buffer: OpaquePointer, width: Int, height: Int, crop: SIMD4<Float>, colour: MediaPlayback.VideoColour,
-        into target: VulkanTexture, release: @escaping @Sendable () -> Void
+        into target: VulkanTexture, wrappedBuffers: inout [OpaquePointer: VulkanVideoFrameImage],
+        release: @escaping @Sendable () -> Void
     ) -> Bool {
         guard var properties = VulkanHardwareBufferProperties(of: buffer, context: context),
               let renderPass = renderPass(for: target.vulkanFormat, presenting: false)?.pass else { return false }
@@ -311,22 +355,28 @@ extension VulkanGPUDevice {
             converter = made
             videoConverters.append(made)
         }
-        guard let image = VulkanHardwareBufferImage(
-            buffer: buffer, width: width, height: height, properties: properties, sampler: converter.sampler, context: context)
-        else { return false }
         if target.framebuffer == nil {
             target.framebuffer = makeFramebuffer(view: target.view, renderPass: renderPass, width: UInt32(target.width), height: UInt32(target.height))
         }
-        guard let framebuffer = target.framebuffer else {
-            image.destroy()
-            return false
+        guard let framebuffer = target.framebuffer else { return false }
+        let frameImage: VulkanVideoFrameImage
+        if let wrapped = wrappedBuffers[buffer], wrapped.format == properties.format {
+            frameImage = wrapped
+        } else {
+            guard let image = VulkanHardwareBufferImage(
+                buffer: buffer, width: width, height: height, properties: properties, sampler: converter.sampler, context: context)
+            else { return false }
+            // A decoder cycles a few dozen buffers; more than this means it has made new ones, and the old are let go.
+            if wrappedBuffers.count >= 64 { wrappedBuffers.removeAll() }
+            frameImage = VulkanVideoFrameImage(image: image, buffer: buffer, format: properties.format, retirement: retirement)
+            wrappedBuffers[buffer] = frameImage
         }
         pendingCommands.append { [retirement] commandBuffer in
             let freeDescriptorSet = converter.record(
-                image, crop: crop, into: target, renderPass: renderPass, framebuffer: framebuffer, commandBuffer: commandBuffer)
+                frameImage.image, crop: crop, into: target, renderPass: renderPass, framebuffer: framebuffer, commandBuffer: commandBuffer)
             retirement.retire {
                 freeDescriptorSet?()
-                image.destroy()
+                withExtendedLifetime(frameImage) {}
                 release()
             }
         }
