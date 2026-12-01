@@ -1,6 +1,7 @@
 #if os(Android)
 import CVulkan
 import VulkanCore
+import CAndroidMedia
 
 /// Draws decoded video frames, hardware buffers in a decoder's YCbCr format, into textures as opaque RGB: the format's
 /// conversion is an immutable sampler, so each format has its own descriptor set layout and pipeline.
@@ -254,15 +255,54 @@ final class VulkanVideoConverter {
 }
 
 extension VulkanGPUDevice {
+    /// The matrix coefficients (`ColorAspects::MatrixCoeffs`: 1 BT.709, 2 BT.470 M, 3 BT.601, 4 SMPTE 240M, 5 BT.2020,
+    /// 6 BT.2020 constant luminance) of a MediaCodec colour standard, decoded as the platform's `ColorUtils` encodes them:
+    /// a table up to 10, then primaries and coefficients packed from 64, and from 0x10000 for vendor values.
+    static func matrixCoefficients(ofStandard standard: Int) -> Int? {
+        let table = [0, 1, 3, 1, 3, 4, 5, 6, 2, 5, 3]
+        let extendedStart = 64, primariesCount = 7, coefficientsCount = 7
+        let vendorStart = 0x10000
+        switch standard {
+        case 0 ..< table.count: return table[standard]
+        case extendedStart ..< extendedStart + primariesCount * coefficientsCount: return (standard - extendedStart) / primariesCount
+        case vendorStart ..< vendorStart + 0x100 * 0x100: return (standard - vendorStart) / 0x100
+        default: return nil
+        }
+    }
+
     /// Draws the decoded frame in `buffer` (an `AHardwareBuffer *` of `width` x `height` pixels, of which `crop` in texture
     /// coordinates is the picture) into `target` before the next frame's drawing. `release` runs once the GPU is done with
-    /// the buffer. False when the device cannot sample it, and then `release` has not been taken.
+    /// the buffer. `colour` is the decoder's colour signalling. False when the device cannot sample it, and then `release`
+    /// has not been taken.
     func drawVideoFrame(
-        _ buffer: OpaquePointer, width: Int, height: Int, crop: SIMD4<Float>, into target: VulkanTexture,
-        release: @escaping @Sendable () -> Void
+        _ buffer: OpaquePointer, width: Int, height: Int, crop: SIMD4<Float>, colour: MediaPlayback.VideoColour,
+        into target: VulkanTexture, release: @escaping @Sendable () -> Void
     ) -> Bool {
-        guard let properties = VulkanHardwareBufferProperties(of: buffer, context: context),
+        guard var properties = VulkanHardwareBufferProperties(of: buffer, context: context),
               let renderPass = renderPass(for: target.vulkanFormat, presenting: false)?.pass else { return false }
+        if properties.format.format == VK_FORMAT_UNDEFINED, properties.format.externalFormat == 0 {
+            // The emulator's driver takes a buffer's external format from the DRM fourcc its gralloc records, which that
+            // gralloc leaves empty for YV12 buffers (a software decoder's output); its YV12 fourcc imports them, with the
+            // planes read in YUV order, so Cb and Cr are swapped back.
+            var description = AHardwareBuffer_Desc()
+            AHardwareBuffer_describe(buffer, &description)
+            let yv12: UInt32 = 0x3231_5659
+            guard description.format == yv12 else { return false }
+            properties.format.externalFormat = UInt64(yv12)
+            properties.format.swizzle = [
+                VK_COMPONENT_SWIZZLE_B.rawValue, VK_COMPONENT_SWIZZLE_IDENTITY.rawValue,
+                VK_COMPONENT_SWIZZLE_R.rawValue, VK_COMPONENT_SWIZZLE_IDENTITY.rawValue]
+        }
+        // The decoder's signalling rather than the driver's suggestion, which some drivers make without knowing the stream;
+        // unsignalled video is limited range, BT.709 from HD up and BT.601 below.
+        let fullRange = 1
+        properties.format.range = colour.range == fullRange ? VK_SAMPLER_YCBCR_RANGE_ITU_FULL : VK_SAMPLER_YCBCR_RANGE_ITU_NARROW
+        properties.format.model = switch colour.standard.flatMap(Self.matrixCoefficients(ofStandard:)) {
+        case 1, 4: VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709  // BT.709, and SMPTE 240M, which Vulkan lacks
+        case 2, 3: VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_601  // BT.470 M, which BT.601 nearly equals, and BT.601
+        case 5, 6: VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_2020
+        default: Int(crop.w * Float(height)) >= 720 ? VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709 : VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_601
+        }
         let converter: VulkanVideoConverter
         if let existing = videoConverters.first(where: { $0.sampler.format == properties.format }) {
             converter = existing

@@ -92,7 +92,8 @@ public final class AVPlayerLayer: CALayer {
             Float(crop.left) / Float(width), Float(crop.top) / Float(height),
             Float(pictureWidth) / Float(width), Float(pictureHeight) / Float(height))
         guard device.drawVideoFrame(
-            buffer, width: Int(width), height: Int(height), crop: textureCrop, into: target, release: { ownedImage.release() })
+            buffer, width: Int(width), height: Int(height), crop: textureCrop, colour: player?.playback?.videoColour ?? .init(),
+            into: target, release: { ownedImage.release() })
         else { return }
         nextFrame += 1
         shownFrame = target

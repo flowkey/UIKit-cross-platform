@@ -61,6 +61,7 @@ final class MediaPlayback: @unchecked Sendable {
         var audioFormat: OpaquePointer?
         var formatsAreKnown = false
         var imageReader: VideoImageReader?
+        var videoColour = VideoColour()
     }
 
     private struct Clock {
@@ -96,6 +97,15 @@ final class MediaPlayback: @unchecked Sendable {
     }
 
     var imageReader: VideoImageReader? { shared.withLock { $0.imageReader } }
+
+    /// The colour signalling of the decoded video (`AMEDIAFORMAT_KEY_COLOR_RANGE` and `_STANDARD` values), nil where the
+    /// stream has none.
+    struct VideoColour: Equatable, Sendable {
+        var range: Int?
+        var standard: Int?
+    }
+
+    var videoColour: VideoColour { shared.withLock { $0.videoColour } }
 
     // MARK: Control (any thread)
 
@@ -411,6 +421,13 @@ final class MediaPlayback: @unchecked Sendable {
                             video.pendingOutput = (Int(index), info.presentationTimeUs)
                             video.decodedUpTo = info.presentationTimeUs
                         }
+                        progressed = true
+                    } else if index == Int(AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED), let format = AMediaCodec_getOutputFormat(video.codec) {
+                        let colour = VideoColour(
+                            range: mediaFormatInteger(format, AMEDIAFORMAT_KEY_COLOR_RANGE),
+                            standard: mediaFormatInteger(format, AMEDIAFORMAT_KEY_COLOR_STANDARD))
+                        AMediaFormat_delete(format)
+                        shared.withLock { $0.videoColour = colour }
                         progressed = true
                     }
                 }
