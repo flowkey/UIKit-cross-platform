@@ -340,7 +340,8 @@ final class MediaPlayback: @unchecked Sendable {
             onMain { $0.onFailure?() }
         }
         var audioState = AudioState()
-        var videoSeekTarget: (microseconds: Int64, tolerance: Int64)?
+        // The first frame is shown as a seek to the start shows it, so a paused player has a picture.
+        var videoSeekTarget: (microseconds: Int64, tolerance: Int64)? = video == nil ? nil : (0, 0)
         var isWaiting = false
         var reportedEnd = false
         defer {
