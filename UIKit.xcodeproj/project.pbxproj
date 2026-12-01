@@ -11,10 +11,12 @@
 		7C3FFAC598BCAE8F8F93EE29 /* GPUDevice+VulkanFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3AB5C92360A652D16C3B35B /* GPUDevice+VulkanFrame.swift */; };
 		4A35E725EBA1EAEC019D387C /* GPUDevice+Vulkan.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F7649B4E9DF116D0ED1597 /* GPUDevice+Vulkan.swift */; };
 		0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */; };
+		FC2AA88F068070CE561D28FC /* TimeStretchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75568D63E359A7C67512850B /* TimeStretchTests.swift */; };
 		8190E99AE1EEB3D8DA0C127A /* CALayer+render.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0440E8DCBD561BD0FE3DE55E /* CALayer+render.swift */; };
 		D350D0837156D34C840AEAA0 /* MetalLayerShaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1F3050A14D85E3B4D2D930 /* MetalLayerShaders.swift */; };
 		0BDE22D1849AA9C1410C3B83 /* GPUDevice+Metal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18B3CCF9A9A30D13C7438209 /* GPUDevice+Metal.swift */; };
 		B1236FF742B5C3B6D82C5416 /* GPURenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5636775C182FE1F2B0E9CF14 /* GPURenderer.swift */; };
+		0702C9015F74738C644F52C4 /* TimeStretch.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7D65B7192CA96EE5B57F439 /* TimeStretch.swift */; };
 		62979EFC7C5A0A49EA43C2F1 /* GPUBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB50748E72519F22FE83795E /* GPUBackend.swift */; };
 		034898331FB5C11F00E8975C /* UITouchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03CC73971FB5B2C6000A2C91 /* UITouchTests.swift */; };
 		0371D2291F793E5F005DDFED /* UIScrollView+velocity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0371D2281F793E5F005DDFED /* UIScrollView+velocity.swift */; };
@@ -226,10 +228,12 @@
 		B3AB5C92360A652D16C3B35B /* GPUDevice+VulkanFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+VulkanFrame.swift"; sourceTree = "<group>"; };
 		F3F7649B4E9DF116D0ED1597 /* GPUDevice+Vulkan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+Vulkan.swift"; sourceTree = "<group>"; };
 		E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURendererTests.swift; sourceTree = "<group>"; };
+		75568D63E359A7C67512850B /* TimeStretchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeStretchTests.swift; sourceTree = "<group>"; };
 		0440E8DCBD561BD0FE3DE55E /* CALayer+render.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CALayer+render.swift"; sourceTree = "<group>"; };
 		7E1F3050A14D85E3B4D2D930 /* MetalLayerShaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalLayerShaders.swift; sourceTree = "<group>"; };
 		18B3CCF9A9A30D13C7438209 /* GPUDevice+Metal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+Metal.swift"; sourceTree = "<group>"; };
 		5636775C182FE1F2B0E9CF14 /* GPURenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURenderer.swift; sourceTree = "<group>"; };
+		C7D65B7192CA96EE5B57F439 /* TimeStretch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeStretch.swift; sourceTree = "<group>"; };
 		DB50748E72519F22FE83795E /* GPUBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUBackend.swift; sourceTree = "<group>"; };
 		0371D2281F793E5F005DDFED /* UIScrollView+velocity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "UIScrollView+velocity.swift"; path = "Sources/UIScrollView+velocity.swift"; sourceTree = SOURCE_ROOT; };
 		03760AE51F67E73300F36283 /* UIScrollViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIScrollViewTests.swift; sourceTree = "<group>"; };
@@ -291,7 +295,6 @@
 		5C418DBF20F507DA005D0E92 /* UIApplication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIApplication.swift; sourceTree = "<group>"; };
 		5C418DC120F5149E005D0E92 /* UIApplicationMain+Mac.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIApplicationMain+Mac.swift"; sourceTree = "<group>"; };
 		5C4AD7E1204EE2B60021DD4A /* AVPlayerItem+Mac.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "AVPlayerItem+Mac.swift"; sourceTree = "<group>"; };
-		5C4AD7E2204EE2B60021DD4A /* AVURLAsset+Android.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "AVURLAsset+Android.swift"; sourceTree = "<group>"; };
 		5C4AD7E6204EE45F0021DD4A /* AVPlayerLayer+Android.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AVPlayerLayer+Android.swift"; sourceTree = "<group>"; };
 		5C4CD51020615FCF00217B4C /* UIApplication+handleSDLEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIApplication+handleSDLEvents.swift"; sourceTree = "<group>"; };
 		5C4CD519206160EC00217B4C /* UIView+printViewHierarchy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIView+printViewHierarchy.swift"; sourceTree = "<group>"; };
@@ -568,6 +571,7 @@
 				7E1F3050A14D85E3B4D2D930 /* MetalLayerShaders.swift */,
 				18B3CCF9A9A30D13C7438209 /* GPUDevice+Metal.swift */,
 				5636775C182FE1F2B0E9CF14 /* GPURenderer.swift */,
+				C7D65B7192CA96EE5B57F439 /* TimeStretch.swift */,
 				A5E21617346EB256C2E7C53D /* VulkanLayerShaders.swift */,
 				B3AB5C92360A652D16C3B35B /* GPUDevice+VulkanFrame.swift */,
 				F3F7649B4E9DF116D0ED1597 /* GPUDevice+Vulkan.swift */,
@@ -613,6 +617,7 @@
 				C61A00012F0A000000CA11E5 /* CGImageTests.swift */,
 				5CB6E1BF2031ECCE001FEAC9 /* TransformTests.swift */,
 				E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */,
+				75568D63E359A7C67512850B /* TimeStretchTests.swift */,
 				5CF2BEED1F8D1BD7009FCA1E /* UIFontTests.swift */,
 				83F02DB81F1799D200347AA8 /* UIImage+testImage.swift */,
 				03760AE51F67E73300F36283 /* UIScrollViewTests.swift */,
@@ -710,7 +715,6 @@
 		833075381F697613002089AC /* Video */ = {
 			isa = PBXGroup;
 			children = (
-				5C4AD7E2204EE2B60021DD4A /* AVURLAsset+Android.swift */,
 				5C4AD7E1204EE2B60021DD4A /* AVPlayerItem+Mac.swift */,
 				5CADAF7A1F1D147600897FC1 /* AVPlayerLayer+Mac.swift */,
 				833075391F69768E002089AC /* AVPlayer+Android.swift */,
@@ -964,6 +968,7 @@
 				D350D0837156D34C840AEAA0 /* MetalLayerShaders.swift in Sources */,
 				0BDE22D1849AA9C1410C3B83 /* GPUDevice+Metal.swift in Sources */,
 				B1236FF742B5C3B6D82C5416 /* GPURenderer.swift in Sources */,
+				0702C9015F74738C644F52C4 /* TimeStretch.swift in Sources */,
 				C8AD1A4F0248C3A685226930 /* VulkanLayerShaders.swift in Sources */,
 				7C3FFAC598BCAE8F8F93EE29 /* GPUDevice+VulkanFrame.swift in Sources */,
 				4A35E725EBA1EAEC019D387C /* GPUDevice+Vulkan.swift in Sources */,
@@ -1076,6 +1081,7 @@
 				61EE7A1821B15BC9003A5FFD /* UIApplication+NSNotificationTests.swift in Sources */,
 				5CB6E1C02031ECCE001FEAC9 /* TransformTests.swift in Sources */,
 				0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */,
+				FC2AA88F068070CE561D28FC /* TimeStretchTests.swift in Sources */,
 				034898331FB5C11F00E8975C /* UITouchTests.swift in Sources */,
 				5CFFFA172017457100D989BC /* UIViewTests+subviews.swift in Sources */,
 				5C6AB7801EDBDF40006F90AC /* UIViewTests+hitTest.swift in Sources */,

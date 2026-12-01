@@ -19,6 +19,7 @@ let package = Package(
                 .product(name: "SDL", package: "SDL"),
                 .product(name: "JNI", package: "swift-jni", condition: .when(platforms: [.android])),
                 .target(name: "UIKit_C_API", condition: .when(platforms: [.android])),
+                .target(name: "CAndroidMedia", condition: .when(platforms: [.android])),
                 // Vulkan draws on Android, and on a Mac through MoltenVK with UIKIT_GPU=vulkan; Metal is the Mac's default.
                 .product(name: "VulkanCore", package: "GPUCore", condition: .when(platforms: [.android, .macOS])),
             ],
@@ -28,6 +29,15 @@ let package = Package(
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))]
         ),
         .target(name: "UIKit_C_API", path: "UIKit_C_API"),
+        .target(
+            name: "CAndroidMedia",
+            path: "CAndroidMedia",
+            linkerSettings: [
+                .linkedLibrary("mediandk", .when(platforms: [.android])),
+                .linkedLibrary("aaudio", .when(platforms: [.android])),
+                .linkedLibrary("nativewindow", .when(platforms: [.android])),
+            ]
+        ),
     ],
     swiftLanguageModes: [.v5]
 )

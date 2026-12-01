@@ -133,6 +133,10 @@ final class VulkanGPUDevice: GPUDevice {
     var frames: [VulkanFrameResources] = []
     var frameIndex = 0
     var screen: VulkanScreen?
+    #if os(Android)
+    /// Pipelines drawing decoded video, one per decoder format.
+    var videoConverters: [VulkanVideoConverter] = []
+    #endif
 
     init?() {
         var options = VulkanContext.Options()
