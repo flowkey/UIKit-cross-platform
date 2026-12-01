@@ -353,11 +353,14 @@ final class MediaPlayback: @unchecked Sendable {
 
         while true {
             let commands = shared.withLock { state in
+                // A seek waits until the one in flight shows its frame, then the newest is taken: restarting the
+                // decoder for every scrub step would never finish one.
+                let seek = videoSeekTarget == nil ? state.pendingSeek : nil
                 defer {
-                    state.pendingSeek = nil
+                    if seek != nil { state.pendingSeek = nil }
                     state.speedChanged = false
                 }
-                return (isStopped: state.isStopped, seek: state.pendingSeek, speed: state.speedChanged ? state.speed : nil)
+                return (isStopped: state.isStopped, seek: seek, speed: state.speedChanged ? state.speed : nil)
             }
             if commands.isStopped { return }
 
