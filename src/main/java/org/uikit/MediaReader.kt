@@ -35,7 +35,7 @@ class MediaReader(sdlView: SDLActivity, url: String) {
     } else {
         DefaultDataSource.Factory(sdlView.context).createDataSource()
     }
-    val buffer: ByteBuffer = ByteBuffer.allocateDirect(BLOCK_SIZE)
+    val buffer: ByteBuffer = ByteBuffer.allocateDirect(MAXIMUM_READ)
 
     /** Recently read blocks by index, least recently used first; the last block of the file may be shorter. */
     private val blocks = object : LinkedHashMap<Long, ByteArray>(MAXIMUM_BLOCKS, 0.75f, true) {
@@ -55,18 +55,28 @@ class MediaReader(sdlView: SDLActivity, url: String) {
         return size
     }
 
-    /** Copies up to `byteCount` bytes at `position` into `buffer`: the count copied, -1 at the end, -2 on an error. */
+    /**
+     * Copies `byteCount` bytes at `position` into `buffer`, fewer only at the end of the file, since the demuxer takes a
+     * short read for an error: the count copied, 0 at the end, -2 on an error. The platform's data source takes any
+     * negative count for an error, which fails a read that reaches the end of the file.
+     */
     @Synchronized
     fun readAt(position: Long, byteCount: Int): Int {
-        if (size != C.LENGTH_UNSET.toLong() && position >= size) return -1
-        val index = position / BLOCK_SIZE
-        val block = blocks[index] ?: readBlockRetrying(index)?.also { blocks[index] = it } ?: return -2
-        val offset = (position - index * BLOCK_SIZE).toInt()
-        if (offset >= block.size) return -1
-        val count = minOf(byteCount, block.size - offset)
+        if (size != C.LENGTH_UNSET.toLong() && position >= size) return 0
         buffer.clear()
-        buffer.put(block, offset, count)
-        return count
+        var copied = 0
+        val wanted = minOf(byteCount, MAXIMUM_READ)
+        while (copied < wanted) {
+            val index = (position + copied) / BLOCK_SIZE
+            val block = blocks[index] ?: readBlockRetrying(index)?.also { blocks[index] = it } ?: return -2
+            val offset = (position + copied - index * BLOCK_SIZE).toInt()
+            if (offset >= block.size) break
+            val count = minOf(wanted - copied, block.size - offset)
+            buffer.put(block, offset, count)
+            copied += count
+            if (block.size < BLOCK_SIZE) break
+        }
+        return copied
     }
 
     @Synchronized
@@ -116,6 +126,7 @@ class MediaReader(sdlView: SDLActivity, url: String) {
     private companion object {
         const val TAG = "MediaReader"
         const val BLOCK_SIZE = 64 * 1024
+        const val MAXIMUM_READ = 1024 * 1024
         const val MAXIMUM_BLOCKS = 64
         const val READ_ATTEMPTS = 4
     }

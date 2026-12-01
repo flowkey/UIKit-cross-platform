@@ -21,7 +21,7 @@ final class MediaReader: JNIObject, @unchecked Sendable {
     /// The file's size in bytes; -1 while unknown.
     var size: Int64 { (try? call("getSize") as JavaLong) ?? -1 }
 
-    /// Copies up to `byteCount` bytes at `position` into `destination`: the count, -1 at the end, below that on an error.
+    /// Copies up to `byteCount` bytes at `position` into `destination`: the count, 0 at the end, negative on an error.
     func read(at position: Int64, into destination: UnsafeMutableRawPointer, byteCount: Int) -> Int {
         guard let buffer else { return -2 }
         let read = Int((try? call("readAt", arguments: [JavaLong(position), JavaInt(clamping: byteCount)]) as JavaInt) ?? -2)
