@@ -23,6 +23,7 @@ public func SDL_Android_Init(_ env: UnsafeMutablePointer<JNIEnv>, _ view: JavaOb
 public func nativeInit(env: UnsafeMutablePointer<JNIEnv>, view: JavaObject) -> JavaInt {
     SDL_Android_Init(env, view)
     SDL_SetMainReady()
+    runMainQueueOnLooper()
 
     if UIApplication.shared == nil {
         return JavaInt(
