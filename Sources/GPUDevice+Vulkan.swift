@@ -80,8 +80,8 @@ struct VulkanBuffer {
         info.size = VkDeviceSize(max(byteCount, 4))
         info.usage = VkBufferUsageFlags(usage.rawValue)
         info.sharingMode = VK_SHARING_MODE_EXCLUSIVE
-        var buffer: VkBuffer?
-        guard functions.vkCreateBuffer(device, &info, nil, &buffer) == VK_SUCCESS, let buffer else { return nil }
+        var buffer: VulkanNullable<VkBuffer> = VK_NULL_HANDLE
+        guard functions.vkCreateBuffer(device, &info, nil, &buffer) == VK_SUCCESS, let buffer = nonNull(buffer) else { return nil }
         var requirements = VkMemoryRequirements()
         functions.vkGetBufferMemoryRequirements(device, buffer, &requirements)
         guard let allocation = context.memory.allocate(requirements, for: memoryUse, device: device, functions: functions),
@@ -157,7 +157,7 @@ final class VulkanGPUDevice: GPUDevice {
             layoutBinding.stageFlags = VkShaderStageFlags(VK_SHADER_STAGE_FRAGMENT_BIT.rawValue)
             return layoutBinding
         }
-        var setLayout: VkDescriptorSetLayout?
+        var setLayout: VulkanNullable<VkDescriptorSetLayout> = VK_NULL_HANDLE
         let setLayoutResult = bindings.withUnsafeMutableBufferPointer { buffer in
             var info = VkDescriptorSetLayoutCreateInfo()
             info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO
@@ -165,19 +165,19 @@ final class VulkanGPUDevice: GPUDevice {
             info.pBindings = UnsafePointer(buffer.baseAddress)
             return functions.vkCreateDescriptorSetLayout(device, &info, nil, &setLayout)
         }
-        guard setLayoutResult == VK_SUCCESS, let setLayout else { return nil }
+        guard setLayoutResult == VK_SUCCESS, let setLayout = nonNull(setLayout) else { return nil }
         descriptorSetLayout = setLayout
 
-        var layoutPointer: VkDescriptorSetLayout? = setLayout
+        var layoutPointer: VulkanNullable<VkDescriptorSetLayout> = setLayout
         var pipelineLayoutInfo = VkPipelineLayoutCreateInfo()
         pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO
-        var madePipelineLayout: VkPipelineLayout?
+        var madePipelineLayout: VulkanNullable<VkPipelineLayout> = VK_NULL_HANDLE
         let pipelineLayoutResult = withUnsafePointer(to: &layoutPointer) { pointer in
             pipelineLayoutInfo.setLayoutCount = 1
             pipelineLayoutInfo.pSetLayouts = pointer
             return functions.vkCreatePipelineLayout(device, &pipelineLayoutInfo, nil, &madePipelineLayout)
         }
-        guard pipelineLayoutResult == VK_SUCCESS, let madePipelineLayout else { return nil }
+        guard pipelineLayoutResult == VK_SUCCESS, let madePipelineLayout = nonNull(madePipelineLayout) else { return nil }
         pipelineLayout = madePipelineLayout
 
         func sampler(mipmapped: Bool) -> VkSampler? {
@@ -190,9 +190,9 @@ final class VulkanGPUDevice: GPUDevice {
             info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
             info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
             info.maxLod = mipmapped ? 1000 : 0
-            var sampler: VkSampler?
+            var sampler: VulkanNullable<VkSampler> = VK_NULL_HANDLE
             guard functions.vkCreateSampler(device, &info, nil, &sampler) == VK_SUCCESS else { return nil }
-            return sampler
+            return nonNull(sampler)
         }
         guard let linearSampler = sampler(mipmapped: false), let trilinearSampler = sampler(mipmapped: true) else { return nil }
         self.linearSampler = linearSampler
@@ -204,9 +204,9 @@ final class VulkanGPUDevice: GPUDevice {
                 info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO
                 info.codeSize = buffer.count * 4
                 info.pCode = buffer.baseAddress
-                var module: VkShaderModule?
+                var module: VulkanNullable<VkShaderModule> = VK_NULL_HANDLE
                 guard functions.vkCreateShaderModule(device, &info, nil, &module) == VK_SUCCESS else { return nil }
-                return module
+                return nonNull(module)
             }
         }
         guard let vertex = shaderModule(VulkanLayerShaders.vertex), let fragment = shaderModule(VulkanLayerShaders.fragment)
@@ -249,8 +249,8 @@ final class VulkanGPUDevice: GPUDevice {
         info.usage = VkImageUsageFlags(usage)
         info.sharingMode = VK_SHARING_MODE_EXCLUSIVE
         info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
-        var image: VkImage?
-        guard functions.vkCreateImage(device, &info, nil, &image) == VK_SUCCESS, let image else { return nil }
+        var image: VulkanNullable<VkImage> = VK_NULL_HANDLE
+        guard functions.vkCreateImage(device, &info, nil, &image) == VK_SUCCESS, let image = nonNull(image) else { return nil }
         var requirements = VkMemoryRequirements()
         functions.vkGetImageMemoryRequirements(device, image, &requirements)
         guard let allocation = context.memory.allocate(requirements, for: .geometry, device: device, functions: functions),
@@ -267,8 +267,8 @@ final class VulkanGPUDevice: GPUDevice {
         viewInfo.subresourceRange = VkImageSubresourceRange(
             aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue), baseMipLevel: 0, levelCount: UInt32(mipLevelCount),
             baseArrayLayer: 0, layerCount: 1)
-        var view: VkImageView?
-        guard functions.vkCreateImageView(device, &viewInfo, nil, &view) == VK_SUCCESS, let view else {
+        var view: VulkanNullable<VkImageView> = VK_NULL_HANDLE
+        guard functions.vkCreateImageView(device, &viewInfo, nil, &view) == VK_SUCCESS, let view = nonNull(view) else {
             functions.vkDestroyImage(device, image, nil)
             VulkanMemory.free(allocation, device: device, functions: functions)
             return nil
@@ -421,8 +421,8 @@ final class VulkanGPUDevice: GPUDevice {
         poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO
         poolInfo.flags = VkCommandPoolCreateFlags(VK_COMMAND_POOL_CREATE_TRANSIENT_BIT.rawValue)
         poolInfo.queueFamilyIndex = context.queueFamily
-        var pool: VkCommandPool?
-        guard functions.vkCreateCommandPool(device, &poolInfo, nil, &pool) == VK_SUCCESS, let pool else { return false }
+        var pool: VulkanNullable<VkCommandPool> = VK_NULL_HANDLE
+        guard functions.vkCreateCommandPool(device, &poolInfo, nil, &pool) == VK_SUCCESS, let pool = nonNull(pool) else { return false }
         defer { functions.vkDestroyCommandPool(device, pool, nil) }
         var allocateInfo = VkCommandBufferAllocateInfo()
         allocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO
@@ -445,7 +445,7 @@ final class VulkanGPUDevice: GPUDevice {
             submit.commandBufferCount = 1
             submit.pCommandBuffers = pointer
             return context.withQueue { queue in
-                let submitted = functions.vkQueueSubmit(queue, 1, &submit, nil)
+                let submitted = functions.vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE)
                 return submitted == VK_SUCCESS ? functions.vkQueueWaitIdle(queue) : submitted
             }
         }
@@ -498,7 +498,7 @@ final class VulkanGPUDevice: GPUDevice {
         attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
         attachment.finalLayout = presenting ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
         var colourReference = VkAttachmentReference(attachment: 0, layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
-        var pass: VkRenderPass?
+        var pass: VulkanNullable<VkRenderPass> = VK_NULL_HANDLE
         let passResult = withUnsafePointer(to: &colourReference) { colourPointer in
             var subpass = VkSubpassDescription()
             subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS
@@ -528,7 +528,7 @@ final class VulkanGPUDevice: GPUDevice {
                 }
             }
         }
-        guard passResult == VK_SUCCESS, let pass, let pipeline = makePipeline(for: pass) else { return nil }
+        guard passResult == VK_SUCCESS, let pass = nonNull(pass), let pipeline = makePipeline(for: pass) else { return nil }
         if presenting {
             presentingRenderPasses[format] = (pass, pipeline)
         } else {
@@ -578,7 +578,7 @@ final class VulkanGPUDevice: GPUDevice {
         blend.alphaBlendOp = VK_BLEND_OP_ADD
         blend.colorWriteMask = VkColorComponentFlags(0xF)
         var dynamicStates = [VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR]
-        var pipeline: VkPipeline?
+        var pipeline: VulkanNullable<VkPipeline> = VK_NULL_HANDLE
         let result = withUnsafePointer(to: &binding) { bindingPointer in
             attributes.withUnsafeMutableBufferPointer { attributeBuffer in
                 withUnsafePointer(to: &blend) { blendPointer in
@@ -625,7 +625,7 @@ final class VulkanGPUDevice: GPUDevice {
                 }
             }
         }
-        return result == VK_SUCCESS ? pipeline : nil
+        return result == VK_SUCCESS ? nonNull(pipeline) : nil
     }
 }
 #endif

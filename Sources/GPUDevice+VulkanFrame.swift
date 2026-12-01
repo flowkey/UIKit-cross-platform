@@ -26,8 +26,8 @@ final class VulkanFrameResources {
         poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO
         poolInfo.flags = VkCommandPoolCreateFlags(VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT.rawValue)
         poolInfo.queueFamilyIndex = context.queueFamily
-        var pool: VkCommandPool?
-        guard functions.vkCreateCommandPool(device, &poolInfo, nil, &pool) == VK_SUCCESS, let pool else { return nil }
+        var pool: VulkanNullable<VkCommandPool> = VK_NULL_HANDLE
+        guard functions.vkCreateCommandPool(device, &poolInfo, nil, &pool) == VK_SUCCESS, let pool = nonNull(pool) else { return nil }
         var allocateInfo = VkCommandBufferAllocateInfo()
         allocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO
         allocateInfo.commandPool = pool
@@ -37,13 +37,13 @@ final class VulkanFrameResources {
         var fenceInfo = VkFenceCreateInfo()
         fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO
         fenceInfo.flags = VkFenceCreateFlags(VK_FENCE_CREATE_SIGNALED_BIT.rawValue)
-        var fence: VkFence?
+        var fence: VulkanNullable<VkFence> = VK_NULL_HANDLE
         var semaphoreInfo = VkSemaphoreCreateInfo()
         semaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO
-        var semaphore: VkSemaphore?
+        var semaphore: VulkanNullable<VkSemaphore> = VK_NULL_HANDLE
         guard functions.vkAllocateCommandBuffers(device, &allocateInfo, &commandBuffer) == VK_SUCCESS, let commandBuffer,
-              functions.vkCreateFence(device, &fenceInfo, nil, &fence) == VK_SUCCESS, let fence,
-              functions.vkCreateSemaphore(device, &semaphoreInfo, nil, &semaphore) == VK_SUCCESS, let semaphore
+              functions.vkCreateFence(device, &fenceInfo, nil, &fence) == VK_SUCCESS, let fence = nonNull(fence),
+              functions.vkCreateSemaphore(device, &semaphoreInfo, nil, &semaphore) == VK_SUCCESS, let semaphore = nonNull(semaphore)
         else {
             functions.vkDestroyCommandPool(device, pool, nil)
             return nil
@@ -58,7 +58,7 @@ final class VulkanFrameResources {
     /// Waits for the frame's last submission, then destroys what it retired and frees its descriptor sets.
     func recycle() {
         let functions = context.functions, device = context.device
-        var fences: VkFence? = fence
+        var fences: VulkanNullable<VkFence> = fence
         _ = functions.vkWaitForFences(device, 1, &fences, VkBool32(VK_TRUE), UInt64.max)
         for destroy in retired { destroy() }
         retired.removeAll()
@@ -85,8 +85,8 @@ final class VulkanFrameResources {
                 descriptorPools.append(pool)
                 descriptorPoolsInUse = descriptorPools.count
             }
-            var layoutPointer: VkDescriptorSetLayout? = layout
-            var set: VkDescriptorSet?
+            var layoutPointer: VulkanNullable<VkDescriptorSetLayout> = layout
+            var set: VulkanNullable<VkDescriptorSet> = VK_NULL_HANDLE
             let result = withUnsafePointer(to: &layoutPointer) { pointer in
                 var info = VkDescriptorSetAllocateInfo()
                 info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO
@@ -95,7 +95,7 @@ final class VulkanFrameResources {
                 info.pSetLayouts = pointer
                 return functions.vkAllocateDescriptorSets(device, &info, &set)
             }
-            if result == VK_SUCCESS { return set }
+            if result == VK_SUCCESS { return nonNull(set) }
             // This pool is full: the next one, made when there is none.
             descriptorPoolsInUse += 1
         }
@@ -103,7 +103,7 @@ final class VulkanFrameResources {
 
     private func makeDescriptorPool() -> VkDescriptorPool? {
         var size = VkDescriptorPoolSize(type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, descriptorCount: Self.setsPerPool * 2)
-        var pool: VkDescriptorPool?
+        var pool: VulkanNullable<VkDescriptorPool> = VK_NULL_HANDLE
         let result = withUnsafePointer(to: &size) { sizePointer in
             var info = VkDescriptorPoolCreateInfo()
             info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO
@@ -112,7 +112,7 @@ final class VulkanFrameResources {
             info.pPoolSizes = sizePointer
             return context.functions.vkCreateDescriptorPool(context.device, &info, nil, &pool)
         }
-        return result == VK_SUCCESS ? pool : nil
+        return result == VK_SUCCESS ? nonNull(pool) : nil
     }
 }
 
@@ -186,8 +186,8 @@ extension VulkanGPUDevice {
     }
 
     func makeFramebuffer(view: VkImageView, renderPass: VkRenderPass, width: UInt32, height: UInt32) -> VkFramebuffer? {
-        var attachment: VkImageView? = view
-        var framebuffer: VkFramebuffer?
+        var attachment: VulkanNullable<VkImageView> = view
+        var framebuffer: VulkanNullable<VkFramebuffer> = VK_NULL_HANDLE
         let result = withUnsafePointer(to: &attachment) { pointer in
             var info = VkFramebufferCreateInfo()
             info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO
@@ -199,7 +199,7 @@ extension VulkanGPUDevice {
             info.layers = 1
             return context.functions.vkCreateFramebuffer(context.device, &info, nil, &framebuffer)
         }
-        return result == VK_SUCCESS ? framebuffer : nil
+        return result == VK_SUCCESS ? nonNull(framebuffer) : nil
     }
 
     // MARK: Frames
@@ -215,11 +215,11 @@ extension VulkanGPUDevice {
         guard readySwapchain(of: screen, pixelSize: pixelSize), let swapchainResources = screen.swapchain.resources,
               let acquire = functions.vkAcquireNextImageKHR else { return false }
         var imageIndex: UInt32 = 0
-        let acquired = acquire(device, swapchainResources.swapchain, UInt64.max, resources.imageAvailable, nil, &imageIndex)
+        let acquired = acquire(device, swapchainResources.swapchain, UInt64.max, resources.imageAvailable, VK_NULL_HANDLE, &imageIndex)
         if acquired == VK_ERROR_OUT_OF_DATE_KHR { screen.swapchain.isOutOfDate = true }
         guard acquired == VK_SUCCESS || acquired == VK_SUBOPTIMAL_KHR else { return false }
 
-        var fences: VkFence? = resources.fence
+        var fences: VulkanNullable<VkFence> = resources.fence
         _ = functions.vkResetFences(device, 1, &fences)
         let commandBuffer = resources.commandBuffer
         _ = functions.vkResetCommandBuffer(commandBuffer, 0)
@@ -255,9 +255,9 @@ extension VulkanGPUDevice {
         }
         _ = functions.vkEndCommandBuffer(commandBuffer)
 
-        var waitSemaphore: VkSemaphore? = resources.imageAvailable
+        var waitSemaphore: VulkanNullable<VkSemaphore> = resources.imageAvailable
         var waitStage = VkPipelineStageFlags(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue)
-        var signalSemaphore: VkSemaphore? = swapchainResources.renderFinished[Int(imageIndex)]
+        var signalSemaphore: VulkanNullable<VkSemaphore> = swapchainResources.renderFinished[Int(imageIndex)]
         var commands: VkCommandBuffer? = commandBuffer
         let submitted = withUnsafePointer(to: &waitSemaphore) { waitPointer in
             withUnsafePointer(to: &waitStage) { stagePointer in
@@ -280,7 +280,7 @@ extension VulkanGPUDevice {
         frameIndex = (frameIndex + 1) % frames.count
         guard submitted == VK_SUCCESS, let present = functions.vkQueuePresentKHR else { return false }
 
-        var swapchain: VkSwapchainKHR? = swapchainResources.swapchain
+        var swapchain: VulkanNullable<VkSwapchainKHR> = swapchainResources.swapchain
         let presented = withUnsafePointer(to: &signalSemaphore) { signalPointer in
             withUnsafePointer(to: &swapchain) { swapchainPointer in
                 withUnsafePointer(to: &imageIndex) { indexPointer in
@@ -322,7 +322,7 @@ extension VulkanGPUDevice {
         defer { functions.vkCmdEndRenderPass(commandBuffer) }
         guard let vertexBuffer, !pass.batches.isEmpty else { return }
         functions.vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline)
-        var buffer: VkBuffer? = vertexBuffer.buffer
+        var buffer: VulkanNullable<VkBuffer> = vertexBuffer.buffer
         var offset: VkDeviceSize = 0
         functions.vkCmdBindVertexBuffers(commandBuffer, 0, 1, &buffer, &offset)
         // Clip space is y up; a negative height maps its top onto the target's first row.
@@ -353,7 +353,7 @@ extension VulkanGPUDevice {
                 descriptorSets[key] = made
                 set = made
             }
-            var setPointer: VkDescriptorSet? = set
+            var setPointer: VulkanNullable<VkDescriptorSet> = set
             functions.vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &setPointer, 0, nil)
             functions.vkCmdDraw(commandBuffer, UInt32(batch.vertexCount), 1, UInt32(batch.firstVertex), 0)
         }
