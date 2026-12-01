@@ -344,6 +344,8 @@ final class MediaPlayback: @unchecked Sendable {
         var videoSeekTarget: (microseconds: Int64, tolerance: Int64)? = video == nil ? nil : (0, 0)
         var isWaiting = false
         var reportedEnd = false
+        /// Demuxed packets taken from `shared`, waiting for room in their codec.
+        var videoPackets: [Packet] = [], audioPackets: [Packet] = []
         defer {
             video = nil
             audio = nil
@@ -381,6 +383,8 @@ final class MediaPlayback: @unchecked Sendable {
                         state.audioPackets.removeAll()
                         state.queuedBytes = 0
                     }
+                    videoPackets.removeAll()
+                    audioPackets.removeAll()
                     demuxWake.signal()
                     if let pending = video?.pendingOutput { _ = AMediaCodec_releaseOutputBuffer(video!.codec, pending.index, false) }
                     video?.flush()
@@ -397,19 +401,23 @@ final class MediaPlayback: @unchecked Sendable {
                 if video == nil { clock.withLock { $0.seekTarget = nil } }
             }
 
-            // Input.
+            // Input. Packets are taken under the lock and fed outside it: a codec call can block (around a flush, say),
+            // and the main thread takes the same lock every frame.
             var progressed = false
             shared.withLock { state in
-                while let bytes = video?.feed(from: &state.videoPackets) {
-                    state.queuedBytes -= bytes
-                    progressed = true
-                }
-                while let bytes = audio?.feed(from: &state.audioPackets) {
-                    state.queuedBytes -= bytes
-                    progressed = true
-                }
+                videoPackets.append(contentsOf: state.videoPackets)
+                audioPackets.append(contentsOf: state.audioPackets)
+                state.videoPackets.removeAll(keepingCapacity: true)
+                state.audioPackets.removeAll(keepingCapacity: true)
             }
-            if progressed { demuxWake.signal() }
+            var fedBytes = 0
+            while let bytes = video?.feed(from: &videoPackets) { fedBytes += bytes }
+            while let bytes = audio?.feed(from: &audioPackets) { fedBytes += bytes }
+            if fedBytes > 0 {
+                shared.withLock { $0.queuedBytes -= fedBytes }
+                progressed = true
+                demuxWake.signal()
+            }
 
             // Video output.
             var waitMicroseconds: Int64 = isRunning ? 10_000 : 50_000
