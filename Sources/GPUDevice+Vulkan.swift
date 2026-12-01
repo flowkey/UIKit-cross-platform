@@ -387,6 +387,12 @@ final class VulkanGPUDevice: GPUDevice {
         context.functions.vkCmdPipelineBarrier(commandBuffer, allCommands, allCommands, 0, 0, nil, 0, nil, 1, &barrier)
     }
 
+    func freeReleasedResources() {
+        _ = context.functions.vkDeviceWaitIdle(context.device)
+        for frame in frames { frame.recycle() }
+        for destroy in retirement.takeAll() { destroy() }
+    }
+
     func readPixels(of texture: GPUTexture) -> [UInt8]? {
         guard let texture = texture as? VulkanTexture else { return nil }
         let byteCount = texture.width * texture.height * texture.format.bytesPerPixel

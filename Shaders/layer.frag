@@ -32,9 +32,15 @@ void main() {
     uint mode = uint(shape.w);
     uint kind = mode & 3u;
     if (kind == 1u) {
-        vec4 texel = texture(image, textureCoordinate);
+        vec2 coordinate = (mode & 16u) != 0u ? gl_FragCoord.xy * textureCoordinate : textureCoordinate;
+        vec4 texel = texture(image, coordinate);
         if ((mode & 4u) == 0u) { texel.rgb *= texel.a; }
         result = texel * vec4(colour.rgb, 1.0) * colour.a;
+        if ((mode & 32u) != 0u) {
+            float distance = shapeDistance();
+            float halfPixel = max(fwidth(distance), 1e-5) * 0.5;
+            result *= 1.0 - smoothstep(-halfPixel, halfPixel, distance);
+        }
     } else {
         float coverage = 1.0;
         if (kind == 2u) {

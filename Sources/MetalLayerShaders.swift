@@ -61,9 +61,15 @@ enum MetalLayerShaders {
             uint kind = mode & 3u;
             float4 result;
             if (kind == 1u) {
-                float4 texel = image.sample(imageSampler, in.textureCoordinate);
+                float2 coordinate = (mode & 16u) != 0u ? in.position.xy * in.textureCoordinate : in.textureCoordinate;
+                float4 texel = image.sample(imageSampler, coordinate);
                 if ((mode & 4u) == 0u) { texel.rgb *= texel.a; }
                 result = texel * float4(in.colour.rgb, 1.0) * in.colour.a;
+                if ((mode & 32u) != 0u) {
+                    float distance = shapeDistance(in.local, in.shapeRect, in.shape.x, uint(in.shape.z));
+                    float halfPixel = max(fwidth(distance), 1e-5) * 0.5;
+                    result *= 1.0 - smoothstep(-halfPixel, halfPixel, distance);
+                }
             } else {
                 float coverage = 1.0;
                 if (kind == 2u) {

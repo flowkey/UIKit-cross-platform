@@ -144,6 +144,7 @@ extension UIApplication {
     class func onDidEnterBackground() {
         UIApplication.shared?.delegate?.applicationDidEnterBackground(UIApplication.shared)
         UIApplication.post(didEnterBackgroundNotification)
+        UIScreen.main.renderer?.freeOffscreenTextures()
     }
 }
 

@@ -31,6 +31,7 @@ private final class RecordingDevice: GPUDevice {
     func replacePixels(of texture: GPUTexture, with pixels: UnsafeRawBufferPointer, bytesPerRow: Int) {}
     func mipmappedCopy(of texture: GPUTexture) -> GPUTexture? { texture }
     func readPixels(of texture: GPUTexture) -> [UInt8]? { nil }
+    func freeReleasedResources() {}
 
     func draw(_ frame: GPUFrame) -> Bool {
         frames.append(frame)
@@ -85,9 +86,9 @@ final class GPURendererTests: XCTestCase {
     func testAGroupIsDrawnOffscreenBeforeTheScreenAndCompositedOnce() throws {
         let frame = try recordFrame {
             renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .red, cornerRadius: 0)
-            XCTAssertTrue(renderer.beginGroupOpacity())
+            XCTAssertTrue(renderer.beginOffscreenGroup())
             renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .blue, cornerRadius: 0)
-            renderer.endGroupOpacity(0.5)
+            renderer.endOffscreenGroup(opacity: 0.5)
         }
         XCTAssertEqual(frame.passes.count, 2)
         let group = try XCTUnwrap(frame.passes.first?.target)
@@ -96,6 +97,50 @@ final class GPURendererTests: XCTestCase {
         let composite = try XCTUnwrap(frame.passes.last?.batches.last)
         XCTAssertTrue(composite.texture === group)
         XCTAssertEqual(frame.vertices[composite.firstVertex].colour.w, 0.5)
+    }
+
+    func testAGroupClearsAndCompositesOnlyThePixelsItDrawsInto() throws {
+        let frame = try recordFrame {
+            XCTAssertTrue(renderer.beginOffscreenGroup())
+            renderer.fill(CGRect(x: 10, y: 5, width: 20, height: 10), with: .blue, cornerRadius: 0)
+            renderer.endOffscreenGroup(opacity: 0.5)
+        }
+        XCTAssertEqual(frame.passes.first?.area, GPUPixelRect(x: 20, y: 10, width: 40, height: 20))
+        let composite = try XCTUnwrap(frame.passes.last?.batches.last)
+        let topLeft = frame.vertices[composite.firstVertex], bottomRight = frame.vertices[composite.firstVertex + 5]
+        XCTAssertEqual(SIMD2(topLeft.localAndTexture.x, topLeft.localAndTexture.y), SIMD2(10, 5))
+        XCTAssertEqual(SIMD2(topLeft.localAndTexture.z, topLeft.localAndTexture.w), SIMD2(0.1, 0.1))
+        XCTAssertEqual(SIMD2(bottomRight.localAndTexture.z, bottomRight.localAndTexture.w), SIMD2(0.3, 0.3))
+    }
+
+    func testAClippedGroupIsCompositedThroughTheClipInLayerCoordinatesSamplingAtTargetPixels() throws {
+        let frame = try recordFrame {
+            renderer.transform = CATransform3DMakeTranslation(20, 10, 0)
+            XCTAssertTrue(renderer.beginOffscreenGroup())
+            renderer.fill(CGRect(x: -10, y: -10, width: 60, height: 40), with: .blue, cornerRadius: 0)
+            renderer.endOffscreenGroup(opacity: 1, clip: GPUGroupClip(
+                rect: CGRect(x: 0, y: 0, width: 40, height: 20), roundedRect: CGRect(x: 0, y: 0, width: 40, height: 20),
+                cornerRadius: 8, maskedCorners: .all, mask: nil))
+        }
+        let composite = try XCTUnwrap(frame.passes.last?.batches.last)
+        XCTAssertEqual(composite.vertexCount, 6)
+        let topLeft = frame.vertices[composite.firstVertex]
+        XCTAssertEqual(SIMD2(topLeft.localAndTexture.x, topLeft.localAndTexture.y), SIMD2(0, 0))
+        XCTAssertEqual(SIMD2(topLeft.localAndTexture.z, topLeft.localAndTexture.w), SIMD2(1 / 200, 1 / 100))
+        XCTAssertEqual(SIMD2(topLeft.position.x, topLeft.position.y), SIMD2(-0.6, 0.6))
+        let mode = GPUDrawMode(rawValue: Int(topLeft.shape.w))
+        XCTAssertEqual(mode, [.textured, .premultipliedTexture, .sampledAtTargetPixel, .roundedClip])
+        XCTAssertEqual(topLeft.shapeRect, SIMD4(0, 0, 40, 20))
+        XCTAssertEqual(topLeft.shape.x, 8)
+    }
+
+    func testAGroupThatDrawsNothingAddsNoPass() throws {
+        let frame = try recordFrame {
+            XCTAssertTrue(renderer.beginOffscreenGroup())
+            renderer.endOffscreenGroup(opacity: 0.5)
+        }
+        XCTAssertEqual(frame.passes.count, 1)
+        XCTAssertNil(frame.passes.first?.target)
     }
 
     func testAGradientIsCoveredByBandsWithTheStopColoursAtTheirLocations() throws {

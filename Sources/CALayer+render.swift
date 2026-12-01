@@ -45,10 +45,15 @@ extension CALayer {
             renderer.clippingRect = previousClippingRect?.intersection(absoluteFrame) ?? absoluteFrame
         }
 
+        // As in Core Animation, group opacity, rounded-corner clipping and masks apply to the sublayers too, which is drawn
+        // offscreen and composited once.
+        let hasSublayers = sublayers?.isEmpty == false
         let groupOpacity = opacity
-        let rendersAsGroup = allowsGroupOpacity && self.opacity < 1 && sublayers?.isEmpty == false
-            && !renderer.isRenderingGroupOpacity && renderer.beginGroupOpacity()
-        if rendersAsGroup { opacity = 1 }
+        let rendersAsGroup = allowsGroupOpacity && self.opacity < 1 && hasSublayers
+        let clipsToCorners = masksToBounds && cornerRadius > 0 && (hasSublayers || contents != nil)
+        let rendersOffscreen = (rendersAsGroup || clipsToCorners || (mask != nil && hasSublayers)) && renderer.beginOffscreenGroup()
+        if rendersOffscreen, rendersAsGroup { opacity = 1 }
+        var groupMask: (image: CGImage, frame: CGRect)?
 
         // If a mask exists, take it into account when rendering by combining absoluteFrame with the mask's frame
         if let mask = mask {
@@ -63,13 +68,13 @@ extension CALayer {
 
             // The mask isn't in the sublayer tree, so render it here to populate its `contents`. Only the
             // mask's `contents` are honoured (it's `display()`d, not rendered) — a mask relying on its own
-            // backgroundColor/border/sublayers is NOT applied. Fine for image/CAGradientLayer masks; this is
-            // not full-subtree masking.
+            // backgroundColor/border/sublayers is NOT applied. Fine for image/CAGradientLayer masks.
             if mask.contentsScale != contentsScale { mask.contentsScale = contentsScale }
             if mask.needsDisplay() { mask.display(); mask._needsDisplay = false }
 
             if let maskContents = mask.contents {
-                renderer.mask = (maskContents, maskFrame.offsetBy(deltaFromAnchorPointToOrigin))
+                let layerMask = (image: maskContents, frame: maskFrame.offsetBy(deltaFromAnchorPointToOrigin))
+                if rendersOffscreen { groupMask = layerMask } else { renderer.mask = layerMask }
             }
         }
 
@@ -152,7 +157,14 @@ extension CALayer {
             }
         }
 
-        if rendersAsGroup { renderer.endGroupOpacity(groupOpacity) }
+        if rendersOffscreen {
+            let clip = clipsToCorners || groupMask != nil ? GPUGroupClip(
+                rect: groupMask.map { clipsToCorners ? $0.frame.intersection(renderedBoundsRelativeToAnchorPoint) : $0.frame }
+                    ?? renderedBoundsRelativeToAnchorPoint,
+                roundedRect: renderedBoundsRelativeToAnchorPoint, cornerRadius: clipsToCorners ? cornerRadius : 0,
+                maskedCorners: maskedCorners, mask: groupMask) : nil
+            renderer.endOffscreenGroup(opacity: rendersAsGroup ? groupOpacity : 1, clip: clip)
+        }
 
         // To render further siblings we need to return to our parent's transform (at its `origin`).
         renderer.transform = parentOriginTransform

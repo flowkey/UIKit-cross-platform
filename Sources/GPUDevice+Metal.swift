@@ -72,6 +72,9 @@ final class MetalGPUDevice: GPUDevice {
         screenLayer = nil
     }
 
+    /// Metal frees a texture itself once the command buffers using it have completed.
+    func freeReleasedResources() {}
+
     var screenPixelSize: (width: Int, height: Int)? {
         guard let screenLayer else { return nil }
         let size = screenLayer.bounds.size

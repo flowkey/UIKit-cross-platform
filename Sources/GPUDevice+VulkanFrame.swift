@@ -308,13 +308,15 @@ extension VulkanGPUDevice {
         let functions = context.functions, commandBuffer = resources.commandBuffer
         var clear = VkClearValue()
         clear.color = VkClearColorValue(float32: (0, 0, 0, 0))
-        let fullTarget = VkRect2D(offset: VkOffset2D(x: 0, y: 0), extent: VkExtent2D(width: UInt32(width), height: UInt32(height)))
+        let area = pass.area ?? GPUPixelRect(x: 0, y: 0, width: width, height: height)
+        let renderArea = VkRect2D(
+            offset: VkOffset2D(x: Int32(area.x), y: Int32(area.y)), extent: VkExtent2D(width: UInt32(area.width), height: UInt32(area.height)))
         withUnsafePointer(to: &clear) { clearPointer in
             var begin = VkRenderPassBeginInfo()
             begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO
             begin.renderPass = renderPass
             begin.framebuffer = framebuffer
-            begin.renderArea = fullTarget
+            begin.renderArea = renderArea
             begin.clearValueCount = 1
             begin.pClearValues = clearPointer
             functions.vkCmdBeginRenderPass(commandBuffer, &begin, VK_SUBPASS_CONTENTS_INLINE)
@@ -331,10 +333,11 @@ extension VulkanGPUDevice {
 
         var descriptorSets: [DescriptorKey: VkDescriptorSet] = [:]
         for batch in pass.batches {
-            var scissor = fullTarget
+            var scissor = renderArea
             if let rect = batch.scissor {
-                let x = min(max(rect.x, 0), width), y = min(max(rect.y, 0), height)
-                let clippedWidth = min(rect.width, width - x), clippedHeight = min(rect.height, height - y)
+                let x = min(max(rect.x, area.x), area.x + area.width), y = min(max(rect.y, area.y), area.y + area.height)
+                let clippedWidth = min(rect.x + rect.width, area.x + area.width) - x
+                let clippedHeight = min(rect.y + rect.height, area.y + area.height) - y
                 guard clippedWidth > 0, clippedHeight > 0 else { continue }
                 scissor = VkRect2D(
                     offset: VkOffset2D(x: Int32(x), y: Int32(y)), extent: VkExtent2D(width: UInt32(clippedWidth), height: UInt32(clippedHeight)))

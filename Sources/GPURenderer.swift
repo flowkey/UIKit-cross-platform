@@ -27,6 +27,8 @@ final class GPURenderer {
         var savedTransform: CATransform3D
         var savedClippingRect: CGRect?
         var savedMask: (image: CGImage, frame: CGRect)?
+        /// The first of the frame's vertices recorded into this pass.
+        var firstVertex = 0
     }
 
     init(device: GPUDevice) {
@@ -65,33 +67,96 @@ final class GPURenderer {
 
     // MARK: Offscreen passes
 
-    /// Whether the frame is drawing into a group opacity texture.
-    var isRenderingGroupOpacity: Bool { passes.count > 1 }
-
-    /// Draws into an offscreen copy of the screen until `endGroupOpacity` composites it once, as Core Animation's group opacity
-    /// does, so overlapping translucent sublayers don't show through each other.
-    func beginGroupOpacity() -> Bool {
+    /// Draws into an offscreen copy of the screen until `endOffscreenGroup` composites it once, as Core Animation does for group
+    /// opacity (overlapping translucent sublayers don't show through each other), rounded-corner clipping and masks.
+    func beginOffscreenGroup() -> Bool {
         guard let screenPixels = device.screenPixelSize, let texture = groupTexture(width: screenPixels.width, height: screenPixels.height)
         else { return false }
         let screen = current
         passes.append(PassRecording(
             pass: GPUPass(target: texture), pointSize: screen.pointSize, pixelsPerPoint: screen.pixelsPerPoint,
-            savedTransform: transform, savedClippingRect: clippingRect, savedMask: mask))
+            savedTransform: transform, savedClippingRect: clippingRect, savedMask: mask, firstVertex: frame.vertices.count))
         return true
     }
 
-    func endGroupOpacity(_ opacity: Float) {
-        guard passes.count > 1, let group = passes.popLast(), let texture = group.pass.target else { return }
-        frame.passes.append(group.pass)
-        transform = CATransform3DIdentity
-        clippingRect = group.savedClippingRect
-        mask = nil
-        let fullTarget = CGRect(origin: .zero, size: current.pointSize)
-        appendQuad(
-            fullTarget, textureRect: CGRect(x: 0, y: 0, width: 1, height: 1), colour: SIMD4(1, 1, 1, opacity),
-            mode: [.textured, .premultipliedTexture], texture: texture, filter: .linear)
+    /// Composites the group over the part of the screen it drew into: only that part is cleared, drawn and blended. With a
+    /// `clip`, only where the clip lets it through.
+    func endOffscreenGroup(opacity: Float, clip: GPUGroupClip? = nil) {
+        guard passes.count > 1, var group = passes.popLast(), let texture = group.pass.target else { return }
         transform = group.savedTransform
+        clippingRect = group.savedClippingRect
         mask = group.savedMask
+        defer {
+            transform = group.savedTransform
+            clippingRect = group.savedClippingRect
+            mask = group.savedMask
+        }
+        guard let drawnPixels = pixelsCovered(byVerticesFrom: group.firstVertex, in: group) else { return }
+        group.pass.area = drawnPixels
+        frame.passes.append(group.pass)
+        let pixels = group.pixelsPerPoint
+        let drawnRect = CGRect(
+            x: CGFloat(drawnPixels.x) / pixels.x, y: CGFloat(drawnPixels.y) / pixels.y,
+            width: CGFloat(drawnPixels.width) / pixels.x, height: CGFloat(drawnPixels.height) / pixels.y)
+
+        guard let clip else {
+            transform = CATransform3DIdentity
+            mask = nil
+            let size = group.pointSize
+            appendQuad(
+                drawnRect,
+                textureRect: CGRect(x: drawnRect.minX / size.width, y: drawnRect.minY / size.height,
+                                    width: drawnRect.width / size.width, height: drawnRect.height / size.height),
+                colour: SIMD4(1, 1, 1, opacity), mode: [.textured, .premultipliedTexture], texture: texture, filter: .linear)
+            return
+        }
+
+        // The clip is drawn in the layer's coordinates and samples the group where each fragment lands on the target, so it
+        // follows any transform. The scissor keeps it to the pixels the group drew.
+        let visibleRect = clippingRect?.intersection(drawnRect) ?? drawnRect
+        guard !visibleRect.isNull, !visibleRect.isEmpty, !clip.rect.isNull, !clip.rect.isEmpty else { return }
+        clippingRect = visibleRect
+        mask = clip.mask
+        var mode: GPUDrawMode = [.textured, .premultipliedTexture, .sampledAtTargetPixel]
+        if clip.cornerRadius > 0 { mode.insert(.roundedClip) }
+        if mask != nil { mode.insert(.masked) }
+        let rounded = clip.roundedRect
+        let onePixel = CGPoint(x: 1 / CGFloat(texture.width), y: 1 / CGFloat(texture.height))
+        appendTriangles(
+            corners: Self.corners(of: clip.rect), textureCorners: Array(repeating: onePixel, count: 4), colour: SIMD4(1, 1, 1, opacity),
+            shapeRect: SIMD4(Float(rounded.minX), Float(rounded.minY), Float(rounded.width), Float(rounded.height)),
+            shape: SIMD4(Float(clip.cornerRadius), 0, Float(clip.maskedCorners.rawValue), Float(mode.rawValue)),
+            texture: texture, filter: .linear)
+    }
+
+    /// The whole target pixels the vertices from `firstVertex` on reach, nil when none. A vertex behind the viewer projects
+    /// anywhere, so it counts as the whole target.
+    private func pixelsCovered(byVerticesFrom firstVertex: Int, in recording: PassRecording) -> GPUPixelRect? {
+        let targetWidth = Float((recording.pointSize.width * recording.pixelsPerPoint.x).rounded())
+        let targetHeight = Float((recording.pointSize.height * recording.pixelsPerPoint.y).rounded())
+        var minimum = SIMD2<Float>(repeating: .infinity), maximum = SIMD2<Float>(repeating: -.infinity)
+        for vertex in frame.vertices[firstVertex...] {
+            let position = vertex.position
+            guard position.w > 0 else { return GPUPixelRect(x: 0, y: 0, width: Int(targetWidth), height: Int(targetHeight)) }
+            // Clip space (y up) to the unit square, top row first.
+            let point = SIMD2((position.x / position.w + 1) / 2, (1 - position.y / position.w) / 2)
+            minimum = pointwiseMin(minimum, point)
+            maximum = pointwiseMax(maximum, point)
+        }
+        // Edges within a hundredth of a pixel of a pixel boundary are on it: clip space doesn't round-trip exactly.
+        let tolerance: Float = 0.01
+        let left = max(0, (minimum.x * targetWidth + tolerance).rounded(.down))
+        let top = max(0, (minimum.y * targetHeight + tolerance).rounded(.down))
+        let right = min(targetWidth, (maximum.x * targetWidth - tolerance).rounded(.up))
+        let bottom = min(targetHeight, (maximum.y * targetHeight - tolerance).rounded(.up))
+        guard right > left, bottom > top else { return nil }
+        return GPUPixelRect(x: Int(left), y: Int(top), width: Int(right - left), height: Int(bottom - top))
+    }
+
+    /// Frees the group opacity textures, which the next group makes again: nothing draws while the app is in the background.
+    func freeOffscreenTextures() {
+        groupTextures.removeAll()
+        device.freeReleasedResources()
     }
 
     private func groupTexture(width: Int, height: Int) -> GPUTexture? {

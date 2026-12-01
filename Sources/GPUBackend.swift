@@ -73,6 +73,22 @@ struct GPUDrawMode: OptionSet {
     static let premultipliedTexture = GPUDrawMode(rawValue: 4)
     /// Multiplied by the mask texture's alpha.
     static let masked = GPUDrawMode(rawValue: 8)
+    /// The texture is sampled at the fragment's target pixel times the texture coordinate (one over the texture's size).
+    static let sampledAtTargetPixel = GPUDrawMode(rawValue: 16)
+    /// Cut to the rounded rectangle in the shape fields, anti-aliased.
+    static let roundedClip = GPUDrawMode(rawValue: 32)
+}
+
+/// Where an offscreen group shows when composited, in the layer coordinates current when it began.
+struct GPUGroupClip {
+    /// The quad the group is composited through.
+    var rect: CGRect
+    /// The rectangle whose rounded corners cut the group, when `cornerRadius` is above zero.
+    var roundedRect: CGRect
+    var cornerRadius: CGFloat
+    var maskedCorners: CACornerMask
+    /// The image whose alpha multiplies the group, and its frame.
+    var mask: (image: CGImage, frame: CGRect)?
 }
 
 /// How a texture is sampled when drawn smaller than its size.
@@ -104,6 +120,8 @@ struct GPUPixelRect: Equatable {
 /// One render pass: into the screen (`target` nil) or a texture, cleared to transparent first.
 struct GPUPass {
     var target: GPUTexture?
+    /// The pixels the pass clears and draws into; nil for the whole target. The rest of the target is undefined afterwards.
+    var area: GPUPixelRect?
     var batches: [GPUBatch] = []
 }
 
@@ -135,6 +153,9 @@ protocol GPUDevice: AnyObject {
 
     /// The texture's pixels as R, G, B, A bytes, top row first. Waits for the GPU.
     func readPixels(of texture: GPUTexture) -> [UInt8]?
+
+    /// Waits for the GPU and frees what was released since the last frame, which otherwise waits for the next one.
+    func freeReleasedResources()
 
     /// The screen's size in pixels, from its drawable; nil while there is nothing to draw into.
     var screenPixelSize: (width: Int, height: Int)? { get }
