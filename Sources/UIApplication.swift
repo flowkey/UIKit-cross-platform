@@ -92,31 +92,17 @@ private func drainDispatchMainQueue(_ message: UnsafeMutableRawPointer?)
 @_silgen_name("_dispatch_get_main_queue_handle_4CF")
 private func dispatchMainQueueEventFileDescriptor() -> Int32
 
-@_silgen_name("ALooper_forThread")
-private func ALooper_forThread() -> OpaquePointer?
+@_cdecl("Java_org_libsdl_app_SDLActivity_nativeMainQueueFileDescriptor")
+public func nativeMainQueueFileDescriptor(env: UnsafeMutablePointer<JNIEnv>?, javaClass: JavaObject?) -> JavaInt {
+    JavaInt(dispatchMainQueueEventFileDescriptor())
+}
 
-@_silgen_name("ALooper_addFd")
-private func ALooper_addFd(
-    _ looper: OpaquePointer, _ fileDescriptor: Int32, _ ident: Int32, _ events: Int32,
-    _ callback: @convention(c) (Int32, Int32, UnsafeMutableRawPointer?) -> Int32, _ data: UnsafeMutableRawPointer?
-) -> Int32
-
-private let ALOOPER_POLL_CALLBACK: Int32 = -2
-private let ALOOPER_EVENT_INPUT: Int32 = 1
-@MainActor private var mainQueueRunsOnLooper = false
-
-/// Runs the main queue from the UI thread's looper whenever work arrives, as a CFRunLoop does on Apple platforms, rather
-/// than only when a frame is drawn. Called on the UI thread, which is the process's main thread.
-@MainActor
-func runMainQueueOnLooper() {
-    guard !mainQueueRunsOnLooper, let looper = ALooper_forThread() else { return }
-    mainQueueRunsOnLooper = true
-    _ = ALooper_addFd(looper, dispatchMainQueueEventFileDescriptor(), ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT, { fileDescriptor, _, _ in
-        var signalCount: UInt64 = 0
-        _ = read(fileDescriptor, &signalCount, MemoryLayout<UInt64>.size)
-        drainDispatchMainQueue(nil)
-        return 1
-    }, nil)
+/// Called by the UI thread's looper whenever the main queue has work, as a CFRunLoop does on Apple platforms.
+@_cdecl("Java_org_libsdl_app_SDLActivity_nativeDrainMainQueue")
+public func nativeDrainMainQueue(env: UnsafeMutablePointer<JNIEnv>?, javaClass: JavaObject?) {
+    var signalCount: UInt64 = 0
+    _ = read(dispatchMainQueueEventFileDescriptor(), &signalCount, MemoryLayout<UInt64>.size)
+    drainDispatchMainQueue(nil)
 }
 
 @MainActor
