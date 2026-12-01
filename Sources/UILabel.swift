@@ -66,7 +66,7 @@ open class UILabel: UIView {
 
     /// Wrap width in device pixels for the attributed-text path (0 = single line = no wrapping).
     private var attributedWrapLength: Int {
-        Int((numberOfLines != 1 ? bounds.width : 0) * (UIScreen.lastKnownScreenScale ?? 2))
+        Int((numberOfLines != 1 ? bounds.width : 0) * (UIScreen.main.scale))
     }
 
     open override func draw() {
@@ -83,7 +83,7 @@ open class UILabel: UIView {
             // fit stores its width as `textPixels / scale`; multiplying back by scale can land a hair
             // below `textPixels` at fractional scales, so rounding up recovers the whole pixel and text
             // that fits isn't clipped.
-            let availableWidthInPixels = (bounds.width * (UIScreen.lastKnownScreenScale ?? 2)).rounded(.up)
+            let availableWidthInPixels = (bounds.width * (UIScreen.main.scale)).rounded(.up)
             textToRender = renderer.truncateTextIfNeeded(text, wrapLength: availableWidthInPixels)
         }
 
@@ -107,7 +107,7 @@ open class UILabel: UIView {
 
     override open func sizeThatFits(_ size: CGSize) -> CGSize {
         if let attributedText = attributedText {
-            return FontRenderer.getAttributedStringSize(attributedText, wrapLength: attributedWrapLength, defaultFont: font) / (UIScreen.lastKnownScreenScale ?? 2)
+            return FontRenderer.getAttributedStringSize(attributedText, wrapLength: attributedWrapLength, defaultFont: font) / (UIScreen.main.scale)
         }
 
         guard let text = self.text else { return .zero }

@@ -49,7 +49,7 @@ open class CAGradientLayer: CALayer {
             return
         }
 
-        guard let renderer = UIScreen.main?.renderer else { return }
+        guard let renderer = UIScreen.main.renderer else { return }
 
         let pixelWidth = Int(bounds.width * contentsScale)
         let pixelHeight = Int(bounds.height * contentsScale)

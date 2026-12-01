@@ -31,7 +31,7 @@ extension CALayer {
 
         // Don't render anything that's entirely offscreen:
         let absoluteFrame = renderedBoundsRelativeToAnchorPoint.applying(modelViewTransform)
-        guard let screenBounds = UIScreen.main?.bounds, absoluteFrame.intersects(screenBounds) else { return }
+        guard absoluteFrame.intersects(UIScreen.main.bounds) else { return }
 
         self.hasBeenRenderedInThisPartOfOverallLayerHierarchy = true
         renderer.transform = modelViewTransform

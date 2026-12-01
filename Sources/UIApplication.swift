@@ -47,16 +47,17 @@ open class UIApplication {
     // open var preferredContentSizeCategory: UIContentSizeCategory { get }
 
     public required init() {
-        UIScreen.main = UIScreen()
         UIFont.loadSystemFonts()
     }
 
-    deinit {
-        MainActor.assumeIsolated {
-            UIScreen.main = nil
-            UIFont.clearCachedFontFiles()
-            DisplayLink.activeDisplayLinks.removeAll()
-        }
+    isolated deinit {
+        UIView.completePendingAnimations()
+        UIView.layersWithAnimations.removeAll()
+        UIView.currentAnimationPrototype = nil
+        UIEvent.activeEvents.removeAll()
+        FontRenderer.cleanupSession()
+        UIFont.clearCachedFontFiles()
+        DisplayLink.activeDisplayLinks.removeAll()
     }
 }
 
@@ -97,7 +98,9 @@ public func dispatchMainQueueCallback(_ msg: UnsafeMutableRawPointer?) -> Void
 public func nativeProcessEventsAndRender(env: UnsafeMutablePointer<JNIEnv>?, view: JavaObject?) {
     let frameTime = Timer()
     UIApplication.shared?.handleEventsIfNeeded()
-    UIScreen.main?.render(window: UIApplication.shared?.keyWindow, atTime: frameTime)
+    if let keyWindow = UIApplication.shared?.keyWindow {
+        UIScreen.main.render(window: keyWindow, atTime: frameTime)
+    }
 
     // <Service the main queue / thread / actor>
     // Note: this would be more efficiently and effectively

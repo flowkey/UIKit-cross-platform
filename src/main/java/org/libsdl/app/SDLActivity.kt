@@ -48,7 +48,7 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
 
     private external fun nativeProcessEventsAndRender()
     private external fun nativeInit(): Int
-    private external fun nativeDestroyScreen() // from this state we can still reinit without issues
+    private external fun nativeEnterBackground()
     private external fun nativeQuit()
     private external fun nativeResume()
     private external fun onNativeResize(x: Int, y: Int, format: Int, rate: Float)
@@ -346,7 +346,7 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
         mIsSurfaceReady = false
         onNativeSurfaceLost()
         onNativeSurfaceDestroyed()
-        nativeDestroyScreen()
+        nativeEnterBackground()
         removeFrameCallback()
 
         repeat(10) {

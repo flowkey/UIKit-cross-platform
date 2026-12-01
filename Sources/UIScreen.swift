@@ -11,24 +11,26 @@ internal import SDL
 extension SDLWindowFlags: @retroactive OptionSet {}
 
 public extension UIScreen {
+    /// Made on first use and kept for the life of the process, as on iOS: apps come and go, the screen stays.
     @MainActor
-    internal(set) static var main: UIScreen! {
-        didSet {
+    internal(set) static var main: UIScreen {
+        get {
+            if let mainScreen { return mainScreen }
+            let screen = UIScreen()
+            mainScreen = screen
+            return screen
+        }
+        set {
+            mainScreen = newValue
             CALayer.layerTreeIsDirty = true
-            if let scale = main?.scale {
-                lastKnownScreenScale = scale
-            }
         }
     }
-
-    /// The last active screen's scale, kept so callers can fall back to it while `UIScreen.main` is
-    /// briefly nil (teardown/reinit). `nil` only before any screen has ever existed.
-    @MainActor
-    internal(set) static var lastKnownScreenScale: CGFloat?
 }
 
 @MainActor
 public final class UIScreen {
+    fileprivate static var mainScreen: UIScreen?
+
     /// Nil for a screen that draws nothing (tests).
     let renderer: GPURenderer?
     private let window: OpaquePointer?
@@ -48,12 +50,6 @@ public final class UIScreen {
     }
 
     convenience init() {
-        guard UIScreen.main == nil else {
-            // This is a problem because it means something else in the logic is probably incorrect
-            // For example, if you are restarting the app, you should ensure the previous app is fully deinited first
-            fatalError("Tried to reinit UIScreen.main when there is already a screen inited")
-        }
-
         SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)
 
         #if os(Android)
@@ -99,21 +95,13 @@ public final class UIScreen {
         self.init(window: window, renderer: GPURenderer(device: device), bounds: CGRect(origin: .zero, size: size), scale: scale)
     }
 
-    deinit {
-        let window = self.window
-        MainActor.assumeIsolated {
-            UIView.completePendingAnimations()
-            UIView.layersWithAnimations.removeAll()
-            UIView.currentAnimationPrototype = nil
-            UIEvent.activeEvents.removeAll()
-            FontRenderer.cleanupSession()
-            #if os(macOS)
-            (GPU.device as? MetalGPUDevice)?.detachScreen()
-            #if canImport(VulkanCore)
-            (GPU.device as? VulkanGPUDevice)?.detachScreen()
-            #endif
-            #endif
-        }
+    isolated deinit {
+        #if os(macOS)
+        (GPU.device as? MetalGPUDevice)?.detachScreen()
+        #if canImport(VulkanCore)
+        (GPU.device as? VulkanGPUDevice)?.detachScreen()
+        #endif
+        #endif
         if let window { SDL_DestroyWindow(window) }
     }
 }
