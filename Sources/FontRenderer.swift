@@ -129,7 +129,26 @@ public class FontRenderer {
 
     func render(_ text: String?, color: UIColor, wrapLength: Int = 0, alignment: NSTextAlignment = .left) -> CGImage? {
         guard let text = text else { return nil }
+        guard wrapLength <= 0 else { return renderUncached(text, color: color, wrapLength: wrapLength, alignment: alignment) }
+        let key = RenderedLine(text: text, color: color)
+        if let image = renderedLines[key] { return image }
+        let image = renderUncached(text, color: color, wrapLength: wrapLength, alignment: alignment)
+        if renderedLines.count >= Self.renderedLineLimit { renderedLines.removeAll() }
+        renderedLines[key] = image
+        return image
+    }
 
+    /// Single lines this font rendered lately. Labels such as note names show the same few strings over and over, and
+    /// each render makes a new GPU texture.
+    private var renderedLines: [RenderedLine: CGImage?] = [:]
+    private static let renderedLineLimit = 64
+
+    private struct RenderedLine: Hashable {
+        let text: String
+        let color: UIColor
+    }
+
+    private func renderUncached(_ text: String, color: UIColor, wrapLength: Int, alignment: NSTextAlignment) -> CGImage? {
         if wrapLength <= 0 && needsFallback(text) {
             return renderWithFallback(text, color: color)
         }
