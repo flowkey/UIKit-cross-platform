@@ -10,7 +10,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/SwiftAndroid/swift-jni", from: "3.0.0"),
         .package(path: "./SDL"),
-        .package(url: "https://github.com/flowkey/VulkanCore.git", branch: "uikit-renderer"),
+        .package(url: "https://github.com/flowkey/VulkanCore.git", branch: "main"),
     ],
     targets: [
         .target(
