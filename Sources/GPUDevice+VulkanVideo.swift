@@ -24,44 +24,26 @@ final class VulkanVideoConverter {
         self.sampler = sampler
         self.context = context
 
-        var immutableSampler: VulkanNullable<VkSampler> = sampler.sampler
+        let immutableSamplers: [VulkanNullable<VkSampler>] = [sampler.sampler]
+        var binding = VkDescriptorSetLayoutBinding()
+        binding.binding = 0
+        binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
+        binding.stageFlags = VkShaderStageFlags(VK_SHADER_STAGE_FRAGMENT_BIT.rawValue)
         var setLayout: VulkanNullable<VkDescriptorSetLayout> = VK_NULL_HANDLE
-        let setLayoutResult = withUnsafePointer(to: &immutableSampler) { samplerPointer in
-            var binding = VkDescriptorSetLayoutBinding()
-            binding.binding = 0
-            binding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
-            binding.descriptorCount = 1
-            binding.stageFlags = VkShaderStageFlags(VK_SHADER_STAGE_FRAGMENT_BIT.rawValue)
-            binding.pImmutableSamplers = samplerPointer
-            return withUnsafePointer(to: &binding) { bindingPointer in
-                var info = VkDescriptorSetLayoutCreateInfo()
-                info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO
-                info.bindingCount = 1
-                info.pBindings = bindingPointer
-                return functions.vkCreateDescriptorSetLayout(device, &info, nil, &setLayout)
-            }
-        }
+        let setLayoutResult = VulkanCoreCreateImmutableSamplerSetLayout(
+            functions.vkCreateDescriptorSetLayout, device, binding, immutableSamplers.span, &setLayout)
         guard setLayoutResult == VK_SUCCESS, let setLayout = nonNull(setLayout) else {
             sampler.destroy()
             return nil
         }
         self.setLayout = setLayout
 
-        var layoutPointer: VulkanNullable<VkDescriptorSetLayout> = setLayout
-        var pushConstants = VkPushConstantRange(
-            stageFlags: VkShaderStageFlags(VK_SHADER_STAGE_VERTEX_BIT.rawValue), offset: 0, size: UInt32(MemoryLayout<SIMD4<Float>>.size))
+        let setLayouts: [VulkanNullable<VkDescriptorSetLayout>] = [setLayout]
+        let pushConstants = [VkPushConstantRange(
+            stageFlags: VkShaderStageFlags(VK_SHADER_STAGE_VERTEX_BIT.rawValue), offset: 0, size: UInt32(MemoryLayout<SIMD4<Float>>.size))]
         var pipelineLayout: VulkanNullable<VkPipelineLayout> = VK_NULL_HANDLE
-        let pipelineLayoutResult = withUnsafePointer(to: &layoutPointer) { setLayoutPointer in
-            withUnsafePointer(to: &pushConstants) { pushConstantPointer in
-                var info = VkPipelineLayoutCreateInfo()
-                info.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO
-                info.setLayoutCount = 1
-                info.pSetLayouts = setLayoutPointer
-                info.pushConstantRangeCount = 1
-                info.pPushConstantRanges = pushConstantPointer
-                return functions.vkCreatePipelineLayout(device, &info, nil, &pipelineLayout)
-            }
-        }
+        let pipelineLayoutResult = VulkanCoreCreatePipelineLayout(
+            functions.vkCreatePipelineLayout, device, setLayouts.span, pushConstants.span, &pipelineLayout)
         guard pipelineLayoutResult == VK_SUCCESS, let pipelineLayout = nonNull(pipelineLayout) else {
             functions.vkDestroyDescriptorSetLayout(device, setLayout, nil)
             sampler.destroy()
@@ -70,17 +52,11 @@ final class VulkanVideoConverter {
         self.pipelineLayout = pipelineLayout
 
         // Immutable YCbCr samplers may take several descriptors each (one per plane).
-        var poolSize = VkDescriptorPoolSize(type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, descriptorCount: Self.setsInPool * 3)
+        let poolSizes = [VkDescriptorPoolSize(type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, descriptorCount: Self.setsInPool * 3)]
         var descriptorPool: VulkanNullable<VkDescriptorPool> = VK_NULL_HANDLE
-        let poolResult = withUnsafePointer(to: &poolSize) { sizePointer in
-            var info = VkDescriptorPoolCreateInfo()
-            info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO
-            info.flags = VkDescriptorPoolCreateFlags(VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT.rawValue)
-            info.maxSets = Self.setsInPool
-            info.poolSizeCount = 1
-            info.pPoolSizes = sizePointer
-            return functions.vkCreateDescriptorPool(device, &info, nil, &descriptorPool)
-        }
+        let poolResult = VulkanCoreCreateDescriptorPool(
+            functions.vkCreateDescriptorPool, device, VkDescriptorPoolCreateFlags(VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT.rawValue),
+            Self.setsInPool, poolSizes.span, &descriptorPool)
         guard poolResult == VK_SUCCESS, let descriptorPool = nonNull(descriptorPool),
               let pipeline = Self.makePipeline(layout: pipelineLayout, renderPass: renderPass, context: context) else {
             functions.vkDestroyPipelineLayout(device, pipelineLayout, nil)
@@ -99,43 +75,20 @@ final class VulkanVideoConverter {
         framebuffer: VkFramebuffer, commandBuffer: VkCommandBuffer
     ) -> (@Sendable () -> Void)? {
         let functions = context.functions, device = context.device
-        var layoutPointer: VulkanNullable<VkDescriptorSetLayout> = setLayout
+        let setLayouts: [VulkanNullable<VkDescriptorSetLayout>] = [setLayout]
         var set: VulkanNullable<VkDescriptorSet> = VK_NULL_HANDLE
-        let allocated = withUnsafePointer(to: &layoutPointer) { pointer in
-            var info = VkDescriptorSetAllocateInfo()
-            info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO
-            info.descriptorPool = descriptorPool
-            info.descriptorSetCount = 1
-            info.pSetLayouts = pointer
-            return functions.vkAllocateDescriptorSets(device, &info, &set)
-        }
+        let allocated = VulkanCoreAllocateDescriptorSets(functions.vkAllocateDescriptorSets, device, descriptorPool, setLayouts.span, &set)
         guard allocated == VK_SUCCESS, let set = nonNull(set) else { return nil }
-        var imageInfo = VkDescriptorImageInfo(sampler: VK_NULL_HANDLE, imageView: image.view, imageLayout: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
-        withUnsafePointer(to: &imageInfo) { imagePointer in
-            var write = VkWriteDescriptorSet()
-            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET
-            write.dstSet = set
-            write.dstBinding = 0
-            write.descriptorCount = 1
-            write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
-            write.pImageInfo = imagePointer
-            functions.vkUpdateDescriptorSets(device, 1, &write, 0, nil)
-        }
+        let images = [VkDescriptorImageInfo(sampler: VK_NULL_HANDLE, imageView: image.view, imageLayout: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)]
+        VulkanCoreWriteImageDescriptors(functions.vkUpdateDescriptorSets, device, set, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, images.span)
 
         image.acquireBarrier(in: commandBuffer)
         var clear = VkClearValue()
         clear.color = VkClearColorValue(float32: (0, 0, 0, 1))
         let area = VkRect2D(offset: VkOffset2D(x: 0, y: 0), extent: VkExtent2D(width: UInt32(target.width), height: UInt32(target.height)))
-        withUnsafePointer(to: &clear) { clearPointer in
-            var begin = VkRenderPassBeginInfo()
-            begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO
-            begin.renderPass = renderPass
-            begin.framebuffer = framebuffer
-            begin.renderArea = area
-            begin.clearValueCount = 1
-            begin.pClearValues = clearPointer
-            functions.vkCmdBeginRenderPass(commandBuffer, &begin, VK_SUBPASS_CONTENTS_INLINE)
-        }
+        let clearValues = [clear]
+        VulkanCoreCmdBeginRenderPass(
+            functions.vkCmdBeginRenderPass, commandBuffer, renderPass, framebuffer, area, clearValues.span, VK_SUBPASS_CONTENTS_INLINE)
         functions.vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline)
         var setPointer: VulkanNullable<VkDescriptorSet> = set
         functions.vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &setPointer, 0, nil)
@@ -188,14 +141,8 @@ final class VulkanVideoConverter {
     private static func makePipeline(layout: VkPipelineLayout, renderPass: VkRenderPass, context: VulkanContext) -> VkPipeline? {
         let functions = context.functions, device = context.device
         func shaderModule(_ code: Span<UInt32>) -> VkShaderModule? {
-            code.withUnsafeBufferPointer { buffer in
-                var info = VkShaderModuleCreateInfo()
-                info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO
-                info.codeSize = buffer.count * 4
-                info.pCode = buffer.baseAddress
-                var module: VulkanNullable<VkShaderModule> = VK_NULL_HANDLE
-                return functions.vkCreateShaderModule(device, &info, nil, &module) == VK_SUCCESS ? nonNull(module) : nil
-            }
+            var module: VulkanNullable<VkShaderModule> = VK_NULL_HANDLE
+            return VulkanCoreCreateShaderModule(functions.vkCreateShaderModule, device, code, &module) == VK_SUCCESS ? nonNull(module) : nil
         }
         guard let vertex = shaderModule(VulkanVideoShaders.vertex.span) else { return nil }
         defer { functions.vkDestroyShaderModule(device, vertex, nil) }

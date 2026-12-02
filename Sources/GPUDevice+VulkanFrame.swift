@@ -85,16 +85,10 @@ final class VulkanFrameResources {
                 descriptorPools.append(pool)
                 descriptorPoolsInUse = descriptorPools.count
             }
-            var layoutPointer: VulkanNullable<VkDescriptorSetLayout> = layout
+            let setLayouts: [VulkanNullable<VkDescriptorSetLayout>] = [layout]
             var set: VulkanNullable<VkDescriptorSet> = VK_NULL_HANDLE
-            let result = withUnsafePointer(to: &layoutPointer) { pointer in
-                var info = VkDescriptorSetAllocateInfo()
-                info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO
-                info.descriptorPool = descriptorPools[descriptorPoolsInUse - 1]
-                info.descriptorSetCount = 1
-                info.pSetLayouts = pointer
-                return functions.vkAllocateDescriptorSets(device, &info, &set)
-            }
+            let result = VulkanCoreAllocateDescriptorSets(
+                functions.vkAllocateDescriptorSets, device, descriptorPools[descriptorPoolsInUse - 1], setLayouts.span, &set)
             if result == VK_SUCCESS { return nonNull(set) }
             // This pool is full: the next one, made when there is none.
             descriptorPoolsInUse += 1
@@ -102,16 +96,10 @@ final class VulkanFrameResources {
     }
 
     private func makeDescriptorPool() -> VkDescriptorPool? {
-        var size = VkDescriptorPoolSize(type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, descriptorCount: Self.setsPerPool * 2)
+        let sizes = [VkDescriptorPoolSize(type: VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, descriptorCount: Self.setsPerPool * 2)]
         var pool: VulkanNullable<VkDescriptorPool> = VK_NULL_HANDLE
-        let result = withUnsafePointer(to: &size) { sizePointer in
-            var info = VkDescriptorPoolCreateInfo()
-            info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO
-            info.maxSets = Self.setsPerPool
-            info.poolSizeCount = 1
-            info.pPoolSizes = sizePointer
-            return context.functions.vkCreateDescriptorPool(context.device, &info, nil, &pool)
-        }
+        let result = VulkanCoreCreateDescriptorPool(
+            context.functions.vkCreateDescriptorPool, context.device, 0, Self.setsPerPool, sizes.span, &pool)
         return result == VK_SUCCESS ? nonNull(pool) : nil
     }
 }
@@ -186,19 +174,10 @@ extension VulkanGPUDevice {
     }
 
     func makeFramebuffer(view: VkImageView, renderPass: VkRenderPass, width: UInt32, height: UInt32) -> VkFramebuffer? {
-        var attachment: VulkanNullable<VkImageView> = view
+        let attachments: [VulkanNullable<VkImageView>] = [view]
         var framebuffer: VulkanNullable<VkFramebuffer> = VK_NULL_HANDLE
-        let result = withUnsafePointer(to: &attachment) { pointer in
-            var info = VkFramebufferCreateInfo()
-            info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO
-            info.renderPass = renderPass
-            info.attachmentCount = 1
-            info.pAttachments = pointer
-            info.width = width
-            info.height = height
-            info.layers = 1
-            return context.functions.vkCreateFramebuffer(context.device, &info, nil, &framebuffer)
-        }
+        let result = VulkanCoreCreateFramebuffer(
+            context.functions.vkCreateFramebuffer, context.device, renderPass, attachments.span, width, height, &framebuffer)
         return result == VK_SUCCESS ? nonNull(framebuffer) : nil
     }
 
@@ -255,45 +234,21 @@ extension VulkanGPUDevice {
         }
         _ = functions.vkEndCommandBuffer(commandBuffer)
 
-        var waitSemaphore: VulkanNullable<VkSemaphore> = resources.imageAvailable
-        var waitStage = VkPipelineStageFlags(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue)
-        var signalSemaphore: VulkanNullable<VkSemaphore> = swapchainResources.renderFinished[Int(imageIndex)]
-        var commands: VkCommandBuffer? = commandBuffer
-        let submitted = withUnsafePointer(to: &waitSemaphore) { waitPointer in
-            withUnsafePointer(to: &waitStage) { stagePointer in
-                withUnsafePointer(to: &signalSemaphore) { signalPointer in
-                    withUnsafePointer(to: &commands) { commandPointer in
-                        var submit = VkSubmitInfo()
-                        submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO
-                        submit.waitSemaphoreCount = 1
-                        submit.pWaitSemaphores = waitPointer
-                        submit.pWaitDstStageMask = stagePointer
-                        submit.commandBufferCount = 1
-                        submit.pCommandBuffers = commandPointer
-                        submit.signalSemaphoreCount = 1
-                        submit.pSignalSemaphores = signalPointer
-                        return context.withQueue { functions.vkQueueSubmit($0, 1, &submit, resources.fence) }
-                    }
-                }
-            }
+        let waitSemaphores: [VulkanNullable<VkSemaphore>] = [resources.imageAvailable]
+        let waitStages = [VkPipelineStageFlags(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue)]
+        let signalSemaphores: [VulkanNullable<VkSemaphore>] = [swapchainResources.renderFinished[Int(imageIndex)]]
+        let commandBuffers: [VkCommandBuffer?] = [commandBuffer]
+        let submitted = context.withQueue {
+            VulkanCoreQueueSubmit(
+                functions.vkQueueSubmit, $0, waitSemaphores.span, waitStages.span, commandBuffers.span, signalSemaphores.span,
+                resources.fence)
         }
         frameIndex = (frameIndex + 1) % frames.count
         guard submitted == VK_SUCCESS, let present = functions.vkQueuePresentKHR else { return false }
 
-        var swapchain: VulkanNullable<VkSwapchainKHR> = swapchainResources.swapchain
-        let presented = withUnsafePointer(to: &signalSemaphore) { signalPointer in
-            withUnsafePointer(to: &swapchain) { swapchainPointer in
-                withUnsafePointer(to: &imageIndex) { indexPointer in
-                    var info = VkPresentInfoKHR()
-                    info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR
-                    info.waitSemaphoreCount = 1
-                    info.pWaitSemaphores = signalPointer
-                    info.swapchainCount = 1
-                    info.pSwapchains = swapchainPointer
-                    info.pImageIndices = indexPointer
-                    return context.withQueue { present($0, &info) }
-                }
-            }
+        let swapchains: [VulkanNullable<VkSwapchainKHR>] = [swapchainResources.swapchain], imageIndices = [imageIndex]
+        let presented = context.withQueue {
+            VulkanCoreQueuePresent(present, $0, signalSemaphores.span, swapchains.span, imageIndices.span)
         }
         if presented == VK_ERROR_OUT_OF_DATE_KHR { screen.swapchain.isOutOfDate = true }
         if presented == VK_SUBOPTIMAL_KHR, screen.swapchain.surfaceDiffers() { screen.swapchain.extentChanged = true }
@@ -311,16 +266,10 @@ extension VulkanGPUDevice {
         clear.color = VkClearColorValue(float32: (0, 0, 0, 0))
         let area = pass.area ?? GPUPixelRect(x: 0, y: 0, width: width, height: height)
         let renderArea = Self.turned(area, width: width, height: height, by: transform)
-        withUnsafePointer(to: &clear) { clearPointer in
-            var begin = VkRenderPassBeginInfo()
-            begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO
-            begin.renderPass = renderPass
-            begin.framebuffer = framebuffer
-            begin.renderArea = renderArea
-            begin.clearValueCount = 1
-            begin.pClearValues = clearPointer
-            functions.vkCmdBeginRenderPass(commandBuffer, &begin, VK_SUBPASS_CONTENTS_INLINE)
-        }
+        let clearValues = [clear]
+        VulkanCoreCmdBeginRenderPass(
+            functions.vkCmdBeginRenderPass, commandBuffer, renderPass, framebuffer, renderArea, clearValues.span,
+            VK_SUBPASS_CONTENTS_INLINE)
         defer { functions.vkCmdEndRenderPass(commandBuffer) }
         guard let vertexBuffer, !pass.batches.isEmpty else { return }
         functions.vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline)
@@ -386,23 +335,12 @@ extension VulkanGPUDevice {
     }
 
     private func write(texture: VulkanTexture, sampler: VkSampler, mask: VulkanTexture, into set: VkDescriptorSet) {
-        var images = [
+        let images = [
             VkDescriptorImageInfo(sampler: sampler, imageView: texture.view, imageLayout: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
             VkDescriptorImageInfo(sampler: linearSampler, imageView: mask.view, imageLayout: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL),
         ]
-        images.withUnsafeMutableBufferPointer { buffer in
-            var writes = (0 ..< 2).map { binding in
-                var write = VkWriteDescriptorSet()
-                write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET
-                write.dstSet = set
-                write.dstBinding = UInt32(binding)
-                write.descriptorCount = 1
-                write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
-                write.pImageInfo = UnsafePointer(buffer.baseAddress! + binding)
-                return write
-            }
-            context.functions.vkUpdateDescriptorSets(context.device, 2, &writes, 0, nil)
-        }
+        VulkanCoreWriteImageDescriptors(
+            context.functions.vkUpdateDescriptorSets, context.device, set, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, images.span)
     }
 }
 

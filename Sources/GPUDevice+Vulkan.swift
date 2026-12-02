@@ -148,7 +148,7 @@ final class VulkanGPUDevice: GPUDevice {
         context.instanceFunctions.vkGetPhysicalDeviceProperties(context.physicalDevice, &properties)
         maxTextureSize = Int(properties.limits.maxImageDimension2D)
 
-        var bindings = (0 ..< 2).map { binding in
+        let bindings = (0 ..< 2).map { binding in
             var layoutBinding = VkDescriptorSetLayoutBinding()
             layoutBinding.binding = UInt32(binding)
             layoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
@@ -157,33 +157,18 @@ final class VulkanGPUDevice: GPUDevice {
             return layoutBinding
         }
         var setLayout: VulkanNullable<VkDescriptorSetLayout> = VK_NULL_HANDLE
-        let setLayoutResult = bindings.withUnsafeMutableBufferPointer { buffer in
-            var info = VkDescriptorSetLayoutCreateInfo()
-            info.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO
-            info.bindingCount = UInt32(buffer.count)
-            info.pBindings = UnsafePointer(buffer.baseAddress)
-            return functions.vkCreateDescriptorSetLayout(device, &info, nil, &setLayout)
-        }
+        let setLayoutResult = VulkanCoreCreateDescriptorSetLayout(functions.vkCreateDescriptorSetLayout, device, bindings.span, &setLayout)
         guard setLayoutResult == VK_SUCCESS, let setLayout = nonNull(setLayout) else { return nil }
         descriptorSetLayout = setLayout
 
-        var layoutPointer: VulkanNullable<VkDescriptorSetLayout> = setLayout
-        var pipelineLayoutInfo = VkPipelineLayoutCreateInfo()
-        pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO
+        let setLayouts: [VulkanNullable<VkDescriptorSetLayout>] = [setLayout]
         var madePipelineLayout: VulkanNullable<VkPipelineLayout> = VK_NULL_HANDLE
         // The quarter turns of the target, `Target` in the layer shader.
-        var pushConstants = VkPushConstantRange(
+        let pushConstants = [VkPushConstantRange(
             stageFlags: VkShaderStageFlags(VK_SHADER_STAGE_VERTEX_BIT.rawValue | VK_SHADER_STAGE_FRAGMENT_BIT.rawValue), offset: 0,
-            size: UInt32(MemoryLayout<UInt32>.size))
-        let pipelineLayoutResult = withUnsafePointer(to: &layoutPointer) { pointer in
-            withUnsafePointer(to: &pushConstants) { pushConstantPointer in
-                pipelineLayoutInfo.setLayoutCount = 1
-                pipelineLayoutInfo.pSetLayouts = pointer
-                pipelineLayoutInfo.pushConstantRangeCount = 1
-                pipelineLayoutInfo.pPushConstantRanges = pushConstantPointer
-                return functions.vkCreatePipelineLayout(device, &pipelineLayoutInfo, nil, &madePipelineLayout)
-            }
-        }
+            size: UInt32(MemoryLayout<UInt32>.size))]
+        let pipelineLayoutResult = VulkanCoreCreatePipelineLayout(
+            functions.vkCreatePipelineLayout, device, setLayouts.span, pushConstants.span, &madePipelineLayout)
         guard pipelineLayoutResult == VK_SUCCESS, let madePipelineLayout = nonNull(madePipelineLayout) else { return nil }
         pipelineLayout = madePipelineLayout
 
@@ -206,15 +191,8 @@ final class VulkanGPUDevice: GPUDevice {
         self.trilinearSampler = trilinearSampler
 
         func shaderModule(_ code: Span<UInt32>) -> VkShaderModule? {
-            code.withUnsafeBufferPointer { buffer in
-                var info = VkShaderModuleCreateInfo()
-                info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO
-                info.codeSize = buffer.count * 4
-                info.pCode = buffer.baseAddress
-                var module: VulkanNullable<VkShaderModule> = VK_NULL_HANDLE
-                guard functions.vkCreateShaderModule(device, &info, nil, &module) == VK_SUCCESS else { return nil }
-                return nonNull(module)
-            }
+            var module: VulkanNullable<VkShaderModule> = VK_NULL_HANDLE
+            return VulkanCoreCreateShaderModule(functions.vkCreateShaderModule, device, code, &module) == VK_SUCCESS ? nonNull(module) : nil
         }
         guard let vertex = shaderModule(VulkanLayerShaders.vertex.span), let fragment = shaderModule(VulkanLayerShaders.fragment.span)
         else { return nil }
@@ -451,16 +429,11 @@ final class VulkanGPUDevice: GPUDevice {
         let staging = recordPendingCommands(into: commandBuffer)
         record(commandBuffer)
         guard functions.vkEndCommandBuffer(commandBuffer) == VK_SUCCESS else { return false }
-        var commands: VkCommandBuffer? = commandBuffer
-        let result = withUnsafePointer(to: &commands) { pointer in
-            var submit = VkSubmitInfo()
-            submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO
-            submit.commandBufferCount = 1
-            submit.pCommandBuffers = pointer
-            return context.withQueue { queue in
-                let submitted = functions.vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE)
-                return submitted == VK_SUCCESS ? functions.vkQueueWaitIdle(queue) : submitted
-            }
+        let commandBuffers: [VkCommandBuffer?] = [commandBuffer]
+        let result = context.withQueue { queue in
+            let submitted = VulkanCoreQueueSubmit(
+                functions.vkQueueSubmit, queue, Span(), Span(), commandBuffers.span, Span(), VK_NULL_HANDLE)
+            return submitted == VK_SUCCESS ? functions.vkQueueWaitIdle(queue) : submitted
         }
         for buffer in staging { buffer.destroy(context: context) }
         return result == VK_SUCCESS
@@ -510,37 +483,19 @@ final class VulkanGPUDevice: GPUDevice {
         attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE
         attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
         attachment.finalLayout = presenting ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-        var colourReference = VkAttachmentReference(attachment: 0, layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)
+        let colourReferences = [VkAttachmentReference(attachment: 0, layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)]
+        // Earlier passes' writes (offscreen textures sampled here) and the previous use of the attachment come first.
+        var dependency = VkSubpassDependency()
+        dependency.srcSubpass = VK_SUBPASS_EXTERNAL
+        dependency.dstSubpass = 0
+        dependency.srcStageMask = VkPipelineStageFlags(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue | VK_PIPELINE_STAGE_TRANSFER_BIT.rawValue)
+        dependency.dstStageMask = VkPipelineStageFlags(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT.rawValue)
+        dependency.srcAccessMask = VkAccessFlags(VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT.rawValue | VK_ACCESS_TRANSFER_WRITE_BIT.rawValue)
+        dependency.dstAccessMask = VkAccessFlags(VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT.rawValue | VK_ACCESS_SHADER_READ_BIT.rawValue)
+        let attachments = [attachment], dependencies = [dependency]
         var pass: VulkanNullable<VkRenderPass> = VK_NULL_HANDLE
-        let passResult = withUnsafePointer(to: &colourReference) { colourPointer in
-            var subpass = VkSubpassDescription()
-            subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS
-            subpass.colorAttachmentCount = 1
-            subpass.pColorAttachments = colourPointer
-            // Earlier passes' writes (offscreen textures sampled here) and the previous use of the attachment come first.
-            var dependency = VkSubpassDependency()
-            dependency.srcSubpass = VK_SUBPASS_EXTERNAL
-            dependency.dstSubpass = 0
-            dependency.srcStageMask = VkPipelineStageFlags(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue | VK_PIPELINE_STAGE_TRANSFER_BIT.rawValue)
-            dependency.dstStageMask = VkPipelineStageFlags(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT.rawValue)
-            dependency.srcAccessMask = VkAccessFlags(VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT.rawValue | VK_ACCESS_TRANSFER_WRITE_BIT.rawValue)
-            dependency.dstAccessMask = VkAccessFlags(VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT.rawValue | VK_ACCESS_SHADER_READ_BIT.rawValue)
-            return withUnsafePointer(to: &attachment) { attachmentPointer in
-                withUnsafePointer(to: &subpass) { subpassPointer in
-                    withUnsafePointer(to: &dependency) { dependencyPointer in
-                        var info = VkRenderPassCreateInfo()
-                        info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO
-                        info.attachmentCount = 1
-                        info.pAttachments = attachmentPointer
-                        info.subpassCount = 1
-                        info.pSubpasses = subpassPointer
-                        info.dependencyCount = 1
-                        info.pDependencies = dependencyPointer
-                        return functions.vkCreateRenderPass(device, &info, nil, &pass)
-                    }
-                }
-            }
-        }
+        let passResult = VulkanCoreCreateRenderPass(
+            functions.vkCreateRenderPass, device, attachments.span, colourReferences.span, dependencies.span, &pass)
         guard passResult == VK_SUCCESS, let pass = nonNull(pass), let pipeline = makePipeline(for: pass) else { return nil }
         if presenting {
             presentingRenderPasses[format] = (pass, pipeline)
