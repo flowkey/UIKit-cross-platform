@@ -386,8 +386,13 @@ final class MediaPlayback: @unchecked Sendable {
                     videoPackets.removeAll()
                     audioPackets.removeAll()
                     demuxWake.signal()
-                    if let pending = video?.pendingOutput { _ = AMediaCodec_releaseOutputBuffer(video!.codec, pending.index, false) }
-                    video?.flush()
+                    if video != nil {
+                        // Qualcomm's decoders sometimes take no input again after a flush, so a seek that goes back starts
+                        // a new decoder. The old one goes first: the reader's window takes one producer at a time.
+                        video = nil
+                        video = videoFormat.flatMap { Decoder(format: $0, window: imageReader?.window) }
+                        if video == nil { onMain { $0.onFailure?() } }
+                    }
                     audio?.flush()
                 }
                 videoSeekTarget = video == nil ? nil : (target, seek.tolerance)
