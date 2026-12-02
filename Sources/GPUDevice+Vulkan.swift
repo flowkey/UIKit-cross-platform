@@ -1,4 +1,4 @@
-#if os(Android) || (os(macOS) && canImport(VulkanCore))
+#if os(Android)
 import CVulkan
 import Synchronization
 import VulkanCore
@@ -106,8 +106,7 @@ struct VulkanBuffer {
     }
 }
 
-/// The renderer's device on Vulkan: textures, uploads and frames into an Android window's swapchain (or, on a Mac, a
-/// `CAMetalLayer` through MoltenVK).
+/// The renderer's device on Vulkan: textures, uploads and frames into an Android window's swapchain.
 @MainActor
 final class VulkanGPUDevice: GPUDevice {
     let context: VulkanContext
@@ -217,9 +216,7 @@ final class VulkanGPUDevice: GPUDevice {
                 return nonNull(module)
             }
         }
-        // The shaders are `InlineArray`s, new in macOS 26.
-        guard #available(macOS 26, *),
-              let vertex = shaderModule(VulkanLayerShaders.vertex.span), let fragment = shaderModule(VulkanLayerShaders.fragment.span)
+        guard let vertex = shaderModule(VulkanLayerShaders.vertex.span), let fragment = shaderModule(VulkanLayerShaders.fragment.span)
         else { return nil }
         shaderModules = (vertex, fragment)
 

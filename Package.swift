@@ -20,8 +20,7 @@ let package = Package(
                 .product(name: "JNI", package: "swift-jni", condition: .when(platforms: [.android])),
                 .target(name: "UIKit_C_API", condition: .when(platforms: [.android])),
                 .target(name: "CAndroidMedia", condition: .when(platforms: [.android])),
-                // Vulkan draws on Android, and on a Mac through MoltenVK with UIKIT_GPU=vulkan; Metal is the Mac's default.
-                .product(name: "VulkanCore", package: "GPUCore", condition: .when(platforms: [.android, .macOS])),
+                .product(name: "VulkanCore", package: "GPUCore", condition: .when(platforms: [.android])),
             ],
             path: "Sources",
             exclude: ["Mac-Info.plist"],

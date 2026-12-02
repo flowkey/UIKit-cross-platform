@@ -18,10 +18,6 @@ enum GPU {
 
     private static func makeDevice() -> GPUDevice? {
         #if os(macOS)
-        #if canImport(VulkanCore)
-        // Vulkan through MoltenVK, to check the Android renderer on a Mac.
-        if getenv("UIKIT_GPU").map({ String(cString: $0) }) == "vulkan" { return VulkanGPUDevice() }
-        #endif
         return MetalGPUDevice()
         #elseif os(Android)
         return VulkanGPUDevice()

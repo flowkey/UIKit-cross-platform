@@ -82,9 +82,6 @@ public final class UIScreen {
         let scale = nsWindow.backingScaleFactor
         if let contentView = nsWindow.contentView {
             (device as? MetalGPUDevice)?.attach(to: contentView, scale: scale)
-            #if canImport(VulkanCore)
-            (device as? VulkanGPUDevice)?.attach(to: contentView, scale: scale)
-            #endif
         }
         #endif
 
@@ -98,9 +95,6 @@ public final class UIScreen {
     isolated deinit {
         #if os(macOS)
         (GPU.device as? MetalGPUDevice)?.detachScreen()
-        #if canImport(VulkanCore)
-        (GPU.device as? VulkanGPUDevice)?.detachScreen()
-        #endif
         #endif
         if let window { SDL_DestroyWindow(window) }
     }

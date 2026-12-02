@@ -131,7 +131,7 @@ struct GPUFrame {
     var passes: [GPUPass] = []
 }
 
-/// A GPU device the renderer draws with: Metal on Apple, Vulkan elsewhere (and on Apple through MoltenVK).
+/// A GPU device the renderer draws with: Metal on Apple, Vulkan on Android.
 ///
 /// Uploads and mipmap generation are queued and run at the start of the next frame, so they may be called at any time on the
 /// main actor. Textures are kept alive by the frames that use them.

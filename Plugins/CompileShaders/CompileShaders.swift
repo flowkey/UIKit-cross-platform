@@ -2,7 +2,7 @@ import Foundation
 import PackagePlugin
 
 /// Compiles each shader pair in `Shaders` (`<name>.vert` and `<name>.frag`) to SPIR-V with `glslc`, into a `Vulkan<Name>Shaders`
-/// enum. Without `glslc` it compiles nothing, which only the Vulkan backends (Android, and MoltenVK on a Mac) miss.
+/// enum. Without `glslc` it compiles nothing, which only Android's Vulkan backend misses.
 @main
 struct CompileShaders: BuildToolPlugin {
     func createBuildCommands(context: PluginContext, target: Target) throws -> [Command] {

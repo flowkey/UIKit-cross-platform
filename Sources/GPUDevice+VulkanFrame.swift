@@ -1,4 +1,4 @@
-#if os(Android) || (os(macOS) && canImport(VulkanCore))
+#if os(Android)
 import CVulkan
 import VulkanCore
 
@@ -411,24 +411,6 @@ private struct DescriptorKey: Hashable {
     let texture: ObjectIdentifier
     let mask: ObjectIdentifier
     let filter: GPUSamplerFilter
-}
-#endif
-
-#if os(macOS) && canImport(VulkanCore)
-import QuartzCore
-import class AppKit.NSView
-
-extension VulkanGPUDevice {
-    /// Presents into a `CAMetalLayer` backing `view`, through MoltenVK.
-    func attach(to view: NSView, scale: CGFloat) {
-        let layer = CAMetalLayer()
-        layer.isOpaque = false
-        layer.contentsScale = scale
-        view.wantsLayer = true
-        view.layer = layer
-        guard let surface = VulkanSurface.makeMetal(context: context, layer: Unmanaged.passUnretained(layer).toOpaque()) else { return }
-        attachScreen(surface: surface, releaseWindow: { withExtendedLifetime(layer) {} })
-    }
 }
 #endif
 
