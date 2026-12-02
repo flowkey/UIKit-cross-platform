@@ -67,7 +67,8 @@ private final class MetalLayerDrawable: CAMetalDrawable {
 }
 
 /// A layer whose contents another renderer draws on the GPU: `nextDrawable()` gives a texture of `drawableSize`, `present()`
-/// shows it. Each drawable is a new texture, so drawing never touches one a frame still shows.
+/// shows it. A drawable is never a texture a frame may still sample: a replaced one comes back for reuse only once the frames
+/// that may use it have finished.
 open class CAMetalLayer: CALayer {
     open var device: (any MTLDevice)?
     open var pixelFormat: MTLPixelFormat = .bgra8Unorm
@@ -76,16 +77,36 @@ open class CAMetalLayer: CALayer {
     /// Accepted for compatibility: a drawable here can always be sampled and copied.
     open var framebufferOnly = true
 
+    /// Textures this layer showed before and no frame uses any more, reused by `nextDrawable()` when their size matches.
+    private var reusableTextures: [VulkanTexture] = []
+    private static let reusableTextureLimit = 2
+
     fileprivate var presentedTexture: GPUTexture? {
-        didSet { CALayer.layerTreeIsDirty = true }
+        didSet {
+            CALayer.layerTreeIsDirty = true
+            guard let replaced = oldValue as? VulkanTexture, replaced !== presentedTexture, let device = device as? VulkanGPUDevice
+            else { return }
+            nonisolated(unsafe) let returning = (layer: self, texture: replaced)
+            device.retirement.retire { MainActor.assumeIsolated { returning.layer.reuse(returning.texture) } }
+        }
+    }
+
+    private func reuse(_ texture: VulkanTexture) {
+        reusableTextures.append(texture)
+        if reusableTextures.count > Self.reusableTextureLimit { reusableTextures.removeFirst() }
     }
 
     open func nextDrawable() -> (any CAMetalDrawable)? {
         guard let device = device as? VulkanGPUDevice else { return nil }
         let size = drawableSize == .zero ? CGSize(width: bounds.width * contentsScale, height: bounds.height * contentsScale) : drawableSize
+        let width = Int(size.width.rounded()), height = Int(size.height.rounded())
+        let format: GPUTextureFormat = pixelFormat == .bgra8Unorm ? .bgra8 : .rgba8
+        if let index = reusableTextures.firstIndex(where: { $0.width == width && $0.height == height && $0.format == format }) {
+            return MetalLayerDrawable(texture: reusableTextures.remove(at: index), layer: self)
+        }
         guard let texture = device.makeTexture(
-            width: Int(size.width.rounded()), height: Int(size.height.rounded()), format: pixelFormat == .bgra8Unorm ? .bgra8 : .rgba8,
-            mipmapped: false, isRenderTarget: true, pixels: nil, bytesPerRow: 0) as? VulkanTexture
+            width: width, height: height, format: format, mipmapped: false, isRenderTarget: true, pixels: nil, bytesPerRow: 0
+        ) as? VulkanTexture
         else { return nil }
         return MetalLayerDrawable(texture: texture, layer: self)
     }
