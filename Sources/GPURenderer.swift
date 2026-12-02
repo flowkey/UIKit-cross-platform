@@ -61,8 +61,79 @@ final class GPURenderer {
     func endFrame() -> Bool {
         guard let screen = passes.popLast() else { return false }
         frame.passes.append(screen.pass)
+        collapseQuadsCoveredByLaterOpaqueRectangles(in: screen)
         defer { frame = GPUFrame() }
         return device.draw(frame)
+    }
+
+    // MARK: Occlusion
+
+    /// Collapses each quad of `recording` that an opaque solid rectangle drawn after it covers entirely, and cuts a solid rectangle
+    /// back to what those leave uncovered, so the GPU doesn't fill pixels that are painted over anyway: filling pixels is most of a
+    /// frame's work on slow phones.
+    private func collapseQuadsCoveredByLaterOpaqueRectangles(in recording: PassRecording) {
+        let width = Float(recording.pointSize.width * recording.pixelsPerPoint.x)
+        let height = Float(recording.pointSize.height * recording.pixelsPerPoint.y)
+        var covers: [PixelBounds] = []
+        for batch in recording.pass.batches.reversed() {
+            let scissor = batch.scissor.map {
+                PixelBounds(minX: Float($0.x), minY: Float($0.y), maxX: Float($0.x + $0.width), maxY: Float($0.y + $0.height))
+            }
+            for first in stride(from: batch.firstVertex + batch.vertexCount - 6, through: batch.firstVertex, by: -6) {
+                guard var drawn = pixelBounds(ofQuadAt: first, width: width, height: height) else { continue }
+                if let scissor { drawn = drawn.intersection(scissor) }
+                if covers.contains(where: { $0.contains(drawn.outward) }) {
+                    for index in first ..< first + 6 { frame.vertices[index].position = SIMD4(0, 0, 0, 1) }
+                    continue
+                }
+                guard isSolidRectangle(at: first) else { continue }
+                let whole = drawn.outward, trimmed = whole.trimmed(by: covers)
+                if trimmed.isEmpty {
+                    for index in first ..< first + 6 { frame.vertices[index].position = SIMD4(0, 0, 0, 1) }
+                    continue
+                }
+                // Only the edges a cover moved change; the others stay where they were drawn.
+                let visible = PixelBounds(
+                    minX: trimmed.minX != whole.minX ? trimmed.minX : drawn.minX, minY: trimmed.minY != whole.minY ? trimmed.minY : drawn.minY,
+                    maxX: trimmed.maxX != whole.maxX ? trimmed.maxX : drawn.maxX, maxY: trimmed.maxY != whole.maxY ? trimmed.maxY : drawn.maxY)
+                if visible.minX != drawn.minX || visible.minY != drawn.minY || visible.maxX != drawn.maxX || visible.maxY != drawn.maxY {
+                    setQuad(at: first, to: visible, width: width, height: height)
+                    drawn = visible
+                }
+                if frame.vertices[first].colour.w >= 1, !drawn.inward.isEmpty { covers.append(drawn.inward) }
+            }
+        }
+    }
+
+    /// The quad's extent in the target's pixels; nil when a vertex is behind the viewer.
+    private func pixelBounds(ofQuadAt first: Int, width: Float, height: Float) -> PixelBounds? {
+        var bounds = PixelBounds(minX: .infinity, minY: .infinity, maxX: -.infinity, maxY: -.infinity)
+        for vertex in frame.vertices[first ..< first + 6] {
+            let position = vertex.position
+            guard position.w > 0 else { return nil }
+            // Clip space (y up) to pixels, top row first.
+            let x = (position.x / position.w + 1) / 2 * width, y = (1 - position.y / position.w) / 2 * height
+            bounds = PixelBounds(minX: min(bounds.minX, x), minY: min(bounds.minY, y), maxX: max(bounds.maxX, x), maxY: max(bounds.maxY, y))
+        }
+        return bounds
+    }
+
+    /// Moves the quad's corners onto `bounds`, in pixels.
+    private func setQuad(at first: Int, to bounds: PixelBounds, width: Float, height: Float) {
+        let left = bounds.minX / width * 2 - 1, right = bounds.maxX / width * 2 - 1
+        let top = 1 - bounds.minY / height * 2, bottom = 1 - bounds.maxY / height * 2
+        for (index, corner) in [(left, top), (right, top), (left, bottom), (left, bottom), (right, top), (right, bottom)].enumerated() {
+            frame.vertices[first + index].position = SIMD4(corner.0, corner.1, 0, 1)
+        }
+    }
+
+    /// An unmasked solid fill whose corners (in `appendTriangles`' order) line up with the axes.
+    private func isSolidRectangle(at first: Int) -> Bool {
+        let quad = frame.vertices[first ..< first + 6]
+        guard quad.allSatisfy({ Int($0.shape.w) == GPUDrawMode.solid.rawValue && $0.position.w == 1 }) else { return false }
+        let topLeft = quad[first].position, topRight = quad[first + 1].position
+        let bottomLeft = quad[first + 2].position, bottomRight = quad[first + 5].position
+        return topLeft.y == topRight.y && bottomLeft.y == bottomRight.y && topLeft.x == bottomLeft.x && topRight.x == bottomRight.x
     }
 
     // MARK: Offscreen passes
@@ -416,5 +487,63 @@ extension UIColor {
     /// Red, green, blue and alpha, 0...1, not premultiplied.
     var straightColour: SIMD4<Float> {
         SIMD4(redValue.toNormalisedFloat(), greenValue.toNormalisedFloat(), blueValue.toNormalisedFloat(), alphaValue.toNormalisedFloat())
+    }
+}
+
+/// A rectangle of the target in pixels, edges between pixels at whole numbers.
+private struct PixelBounds {
+    var minX: Float
+    var minY: Float
+    var maxX: Float
+    var maxY: Float
+
+    var isEmpty: Bool { maxX <= minX || maxY <= minY }
+    /// Edges within this many pixels of a pixel boundary are on it: clip space doesn't round-trip exactly.
+    private static let tolerance: Float = 0.01
+
+    /// The whole pixels any part of it touches.
+    var outward: PixelBounds {
+        let tolerance = Self.tolerance
+        return PixelBounds(
+            minX: (minX + tolerance).rounded(.down), minY: (minY + tolerance).rounded(.down),
+            maxX: (maxX - tolerance).rounded(.up), maxY: (maxY - tolerance).rounded(.up))
+    }
+
+    /// The whole pixels it covers completely.
+    var inward: PixelBounds {
+        let tolerance = Self.tolerance
+        return PixelBounds(
+            minX: (minX - tolerance).rounded(.up), minY: (minY - tolerance).rounded(.up),
+            maxX: (maxX + tolerance).rounded(.down), maxY: (maxY + tolerance).rounded(.down))
+    }
+
+    func intersection(_ other: PixelBounds) -> PixelBounds {
+        PixelBounds(minX: max(minX, other.minX), minY: max(minY, other.minY), maxX: min(maxX, other.maxX), maxY: min(maxY, other.maxY))
+    }
+
+    /// What `covers` leave of it, cut back along one axis wherever a cover spans the other axis and reaches one of its edges.
+    func trimmed(by covers: [PixelBounds]) -> PixelBounds {
+        var visible = self
+        var changed = true
+        while changed, !visible.isEmpty {
+            changed = false
+            for cover in covers {
+                let spansX = cover.minX <= visible.minX && cover.maxX >= visible.maxX
+                let spansY = cover.minY <= visible.minY && cover.maxY >= visible.maxY
+                let before = visible
+                if spansX, cover.minY <= visible.minY, cover.maxY > visible.minY { visible.minY = cover.maxY }
+                if spansX, cover.maxY >= visible.maxY, cover.minY < visible.maxY { visible.maxY = cover.minY }
+                if spansY, cover.minX <= visible.minX, cover.maxX > visible.minX { visible.minX = cover.maxX }
+                if spansY, cover.maxX >= visible.maxX, cover.minX < visible.maxX { visible.maxX = cover.minX }
+                if visible.minX != before.minX || visible.minY != before.minY || visible.maxX != before.maxX || visible.maxY != before.maxY {
+                    changed = true
+                }
+            }
+        }
+        return visible
+    }
+
+    func contains(_ other: PixelBounds) -> Bool {
+        other.isEmpty || (other.minX >= minX && other.minY >= minY && other.maxX <= maxX && other.maxY <= maxY)
     }
 }

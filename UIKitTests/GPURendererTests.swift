@@ -69,6 +69,57 @@ final class GPURendererTests: XCTestCase {
         XCTAssertEqual(frame.vertices.first?.colour, SIMD4(1, 0, 0, 1))
     }
 
+    func testOnlyAnOpaqueSolidRectangleCollapsesTheQuadsItCoversEntirely() throws {
+        let covered = CGRect(x: 10, y: 10, width: 20, height: 10)
+        let opaque = try recordFrame {
+            renderer.fill(covered, with: .red, cornerRadius: 0)
+            renderer.fill(CGRect(x: 40, y: 0, width: 20, height: 10), with: .red, cornerRadius: 0)
+            renderer.fill(CGRect(x: 0, y: 0, width: 50, height: 25), with: .blue, cornerRadius: 0)
+        }
+        XCTAssertTrue(isCollapsed(opaque, quad: 0))
+        XCTAssertFalse(isCollapsed(opaque, quad: 1), "partly covered")
+        XCTAssertFalse(isCollapsed(opaque, quad: 2), "the cover itself")
+
+        for cover in [
+            { self.renderer.fill(CGRect(x: 0, y: 0, width: 50, height: 25), with: UIColor.blue.withAlphaComponent(0.5), cornerRadius: 0) },
+            { self.renderer.fill(CGRect(x: 0, y: 0, width: 50, height: 25), with: .blue, cornerRadius: 4) },
+            {
+                self.renderer.clippingRect = CGRect(x: 0, y: 0, width: 20, height: 25)
+                self.renderer.fill(CGRect(x: 0, y: 0, width: 50, height: 25), with: .blue, cornerRadius: 0)
+            },
+        ] {
+            let frame = try recordFrame {
+                renderer.clippingRect = nil
+                renderer.fill(covered, with: .red, cornerRadius: 0)
+                cover()
+            }
+            XCTAssertFalse(isCollapsed(frame, quad: 0))
+        }
+    }
+
+    func testASolidFillIsCutBackToWhatALaterOpaqueRectangleLeavesUncovered() throws {
+        // The cover starts halfway into pixel row 24 (12.25 points at 2 pixels a point), so that row stays drawn.
+        let frame = try recordFrame {
+            renderer.fill(CGRect(x: 0, y: 10, width: 100, height: 40), with: .red, cornerRadius: 0)
+            renderer.fill(CGRect(x: 0, y: 12.25, width: 100, height: 37.75), with: .blue, cornerRadius: 0)
+        }
+        let tops = Set(frame.vertices[0 ..< 6].map(\.position.y)), bottoms = tops.min()
+        XCTAssertEqual(tops.max(), 1 - 20.0 / 50, "the top edge stays")
+        XCTAssertEqual(bottoms, 1 - 25.0 / 50, "cut back to the first row the cover fills")
+    }
+
+    func testACoverWhoseEdgeMissesAPixelBoundaryByARoundingErrorStillCovers() throws {
+        let frame = try recordFrame {
+            renderer.fill(CGRect(x: 0, y: 10, width: 100, height: 40), with: .red, cornerRadius: 0)
+            renderer.fill(CGRect(x: 0, y: 10, width: 99.999, height: 40), with: .blue, cornerRadius: 0)
+        }
+        XCTAssertTrue(isCollapsed(frame, quad: 0))
+    }
+
+    private func isCollapsed(_ frame: GPUFrame, quad: Int) -> Bool {
+        Set(frame.vertices[quad * 6 ..< quad * 6 + 6].map(\.position)).count == 1
+    }
+
     func testDrawsWithTheSameStateShareABatchAndAClipStartsANewOne() throws {
         let frame = try recordFrame {
             renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .red, cornerRadius: 0)
