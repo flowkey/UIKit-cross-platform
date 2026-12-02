@@ -178,8 +178,8 @@ extension VulkanGPUDevice {
         guard result == VK_SUCCESS, let resources = swapchain.resources,
               let renderPass = renderPass(for: swapchain.format, presenting: true)?.pass else { return false }
         for view in resources.views {
-            guard let framebuffer = makeFramebuffer(view: view, renderPass: renderPass, width: swapchain.extent.width,
-                                                    height: swapchain.extent.height) else { return false }
+            guard let framebuffer = makeFramebuffer(view: view, renderPass: renderPass, width: swapchain.imageExtent.width,
+                                                    height: swapchain.imageExtent.height) else { return false }
             screen.framebuffers.append(framebuffer)
         }
         return true
@@ -250,7 +250,7 @@ extension VulkanGPUDevice {
                 guard let (renderPass, pipeline) = renderPass(for: screen.swapchain.format, presenting: true) else { continue }
                 record(pass, renderPass: renderPass, pipeline: pipeline, framebuffer: screen.framebuffers[Int(imageIndex)],
                        width: Int(screen.swapchain.extent.width), height: Int(screen.swapchain.extent.height),
-                       vertexBuffer: vertexBuffer, resources: resources)
+                       transform: screen.swapchain.transform, vertexBuffer: vertexBuffer, resources: resources)
             }
         }
         _ = functions.vkEndCommandBuffer(commandBuffer)
@@ -296,21 +296,21 @@ extension VulkanGPUDevice {
             }
         }
         if presented == VK_ERROR_OUT_OF_DATE_KHR { screen.swapchain.isOutOfDate = true }
-        // Android reports SUBOPTIMAL for every frame of a rotated display; only a changed size makes a new swapchain.
-        if presented == VK_SUBOPTIMAL_KHR, screen.swapchain.surfaceExtentDiffers() { screen.swapchain.extentChanged = true }
+        if presented == VK_SUBOPTIMAL_KHR, screen.swapchain.surfaceDiffers() { screen.swapchain.extentChanged = true }
         return presented == VK_SUCCESS || presented == VK_SUBOPTIMAL_KHR
     }
 
+    /// Records `pass`, whose rectangles are in a `width` x `height` target that the framebuffer holds turned by `transform`.
     private func record(
         _ pass: GPUPass, renderPass: VkRenderPass, pipeline: VkPipeline, framebuffer: VkFramebuffer, width: Int, height: Int,
-        vertexBuffer: VulkanBuffer?, resources: VulkanFrameResources
+        transform: VkSurfaceTransformFlagBitsKHR = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR, vertexBuffer: VulkanBuffer?,
+        resources: VulkanFrameResources
     ) {
         let functions = context.functions, commandBuffer = resources.commandBuffer
         var clear = VkClearValue()
         clear.color = VkClearColorValue(float32: (0, 0, 0, 0))
         let area = pass.area ?? GPUPixelRect(x: 0, y: 0, width: width, height: height)
-        let renderArea = VkRect2D(
-            offset: VkOffset2D(x: Int32(area.x), y: Int32(area.y)), extent: VkExtent2D(width: UInt32(area.width), height: UInt32(area.height)))
+        let renderArea = Self.turned(area, width: width, height: height, by: transform)
         withUnsafePointer(to: &clear) { clearPointer in
             var begin = VkRenderPassBeginInfo()
             begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO
@@ -327,8 +327,19 @@ extension VulkanGPUDevice {
         var buffer: VulkanNullable<VkBuffer> = vertexBuffer.buffer
         var offset: VkDeviceSize = 0
         functions.vkCmdBindVertexBuffers(commandBuffer, 0, 1, &buffer, &offset)
+        var quarterTurns: UInt32 = switch transform {
+        case VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR: 1
+        case VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR: 2
+        case VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR: 3
+        default: 0
+        }
+        functions.vkCmdPushConstants(
+            commandBuffer, pipelineLayout, VkShaderStageFlags(VK_SHADER_STAGE_VERTEX_BIT.rawValue | VK_SHADER_STAGE_FRAGMENT_BIT.rawValue),
+            0, UInt32(MemoryLayout<UInt32>.size), &quarterTurns)
+        let framebufferWidth = quarterTurns % 2 == 1 ? height : width, framebufferHeight = quarterTurns % 2 == 1 ? width : height
         // Clip space is y up; a negative height maps its top onto the target's first row.
-        var viewport = VkViewport(x: 0, y: Float(height), width: Float(width), height: -Float(height), minDepth: 0, maxDepth: 1)
+        var viewport = VkViewport(
+            x: 0, y: Float(framebufferHeight), width: Float(framebufferWidth), height: -Float(framebufferHeight), minDepth: 0, maxDepth: 1)
         functions.vkCmdSetViewport(commandBuffer, 0, 1, &viewport)
 
         var descriptorSets: [DescriptorKey: VkDescriptorSet] = [:]
@@ -339,8 +350,8 @@ extension VulkanGPUDevice {
                 let clippedWidth = min(rect.x + rect.width, area.x + area.width) - x
                 let clippedHeight = min(rect.y + rect.height, area.y + area.height) - y
                 guard clippedWidth > 0, clippedHeight > 0 else { continue }
-                scissor = VkRect2D(
-                    offset: VkOffset2D(x: Int32(x), y: Int32(y)), extent: VkExtent2D(width: UInt32(clippedWidth), height: UInt32(clippedHeight)))
+                scissor = Self.turned(
+                    GPUPixelRect(x: x, y: y, width: clippedWidth, height: clippedHeight), width: width, height: height, by: transform)
             }
             functions.vkCmdSetScissor(commandBuffer, 0, 1, &scissor)
             let texture = batch.texture as? VulkanTexture ?? emptyTexture!
@@ -360,6 +371,18 @@ extension VulkanGPUDevice {
             functions.vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 0, 1, &setPointer, 0, nil)
             functions.vkCmdDraw(commandBuffer, UInt32(batch.vertexCount), 1, UInt32(batch.firstVertex), 0)
         }
+    }
+
+    /// Where `rect`, in a `width` x `height` target, lands in that target's pixels turned clockwise by `transform`.
+    static func turned(_ rect: GPUPixelRect, width: Int, height: Int, by transform: VkSurfaceTransformFlagBitsKHR) -> VkRect2D {
+        let (x, y, turnedWidth, turnedHeight) = switch transform {
+        case VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR: (height - rect.y - rect.height, rect.x, rect.height, rect.width)
+        case VK_SURFACE_TRANSFORM_ROTATE_180_BIT_KHR: (width - rect.x - rect.width, height - rect.y - rect.height, rect.width, rect.height)
+        case VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR: (rect.y, width - rect.x - rect.width, rect.height, rect.width)
+        default: (rect.x, rect.y, rect.width, rect.height)
+        }
+        return VkRect2D(
+            offset: VkOffset2D(x: Int32(x), y: Int32(y)), extent: VkExtent2D(width: UInt32(turnedWidth), height: UInt32(turnedHeight)))
     }
 
     private func write(texture: VulkanTexture, sampler: VkSampler, mask: VulkanTexture, into set: VkDescriptorSet) {

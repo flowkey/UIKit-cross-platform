@@ -13,6 +13,19 @@ layout(set = 0, binding = 1) uniform sampler2D mask;
 
 layout(location = 0) out vec4 result;
 
+// Quarter turns clockwise of the screen's swapchain images (0 for textures): Android shows them as drawn rather than turning
+// every frame on the GPU. Metal targets are never turned.
+layout(push_constant) uniform Target { uint quarterTurns; } target;
+
+// Where the fragment lands on the unturned target, as a fraction of it; `pixel` is one pixel's size in that fraction.
+vec2 targetCoordinate(vec2 pixel) {
+    vec2 fragment = gl_FragCoord.xy;
+    if (target.quarterTurns == 1u) return vec2(fragment.y * pixel.x, 1.0 - fragment.x * pixel.y);
+    if (target.quarterTurns == 2u) return 1.0 - fragment * pixel;
+    if (target.quarterTurns == 3u) return vec2(1.0 - fragment.y * pixel.x, fragment.x * pixel.y);
+    return fragment * pixel;
+}
+
 // Signed distance to a rounded box of `halfSize` centred on the origin.
 float roundedBoxDistance(vec2 point, vec2 halfSize, float radius) {
     vec2 outside = abs(point) - halfSize + radius;
@@ -32,7 +45,7 @@ void main() {
     uint mode = uint(shape.w);
     uint kind = mode & 3u;
     if (kind == 1u) {
-        vec2 coordinate = (mode & 16u) != 0u ? gl_FragCoord.xy * textureCoordinate : textureCoordinate;
+        vec2 coordinate = (mode & 16u) != 0u ? targetCoordinate(textureCoordinate) : textureCoordinate;
         vec4 texel = texture(image, coordinate);
         if ((mode & 4u) == 0u) { texel.rgb *= texel.a; }
         result = texel * vec4(colour.rgb, 1.0) * colour.a;

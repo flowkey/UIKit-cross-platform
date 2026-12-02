@@ -172,10 +172,18 @@ final class VulkanGPUDevice: GPUDevice {
         var pipelineLayoutInfo = VkPipelineLayoutCreateInfo()
         pipelineLayoutInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO
         var madePipelineLayout: VulkanNullable<VkPipelineLayout> = VK_NULL_HANDLE
+        // The quarter turns of the target, `Target` in the layer shader.
+        var pushConstants = VkPushConstantRange(
+            stageFlags: VkShaderStageFlags(VK_SHADER_STAGE_VERTEX_BIT.rawValue | VK_SHADER_STAGE_FRAGMENT_BIT.rawValue), offset: 0,
+            size: UInt32(MemoryLayout<UInt32>.size))
         let pipelineLayoutResult = withUnsafePointer(to: &layoutPointer) { pointer in
-            pipelineLayoutInfo.setLayoutCount = 1
-            pipelineLayoutInfo.pSetLayouts = pointer
-            return functions.vkCreatePipelineLayout(device, &pipelineLayoutInfo, nil, &madePipelineLayout)
+            withUnsafePointer(to: &pushConstants) { pushConstantPointer in
+                pipelineLayoutInfo.setLayoutCount = 1
+                pipelineLayoutInfo.pSetLayouts = pointer
+                pipelineLayoutInfo.pushConstantRangeCount = 1
+                pipelineLayoutInfo.pPushConstantRanges = pushConstantPointer
+                return functions.vkCreatePipelineLayout(device, &pipelineLayoutInfo, nil, &madePipelineLayout)
+            }
         }
         guard pipelineLayoutResult == VK_SUCCESS, let madePipelineLayout = nonNull(madePipelineLayout) else { return nil }
         pipelineLayout = madePipelineLayout
