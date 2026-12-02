@@ -206,7 +206,7 @@ final class VulkanGPUDevice: GPUDevice {
         self.linearSampler = linearSampler
         self.trilinearSampler = trilinearSampler
 
-        func shaderModule(_ code: [UInt32]) -> VkShaderModule? {
+        func shaderModule(_ code: Span<UInt32>) -> VkShaderModule? {
             code.withUnsafeBufferPointer { buffer in
                 var info = VkShaderModuleCreateInfo()
                 info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO
@@ -217,7 +217,9 @@ final class VulkanGPUDevice: GPUDevice {
                 return nonNull(module)
             }
         }
-        guard let vertex = shaderModule(VulkanLayerShaders.vertex), let fragment = shaderModule(VulkanLayerShaders.fragment)
+        // The shaders are `InlineArray`s, new in macOS 26.
+        guard #available(macOS 26, *),
+              let vertex = shaderModule(VulkanLayerShaders.vertex.span), let fragment = shaderModule(VulkanLayerShaders.fragment.span)
         else { return nil }
         shaderModules = (vertex, fragment)
 

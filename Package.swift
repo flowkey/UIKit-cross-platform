@@ -26,8 +26,11 @@ let package = Package(
             path: "Sources",
             exclude: ["Mac-Info.plist"],
             swiftSettings: [.interoperabilityMode(.Cxx, .when(platforms: [.android]))],
-            linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))]
+            linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))],
+            plugins: [.plugin(name: "CompileShaders")]
         ),
+        .plugin(name: "CompileShaders", capability: .buildTool(), dependencies: ["CompileShadersTool"], path: "Plugins/CompileShaders"),
+        .executableTarget(name: "CompileShadersTool", path: "Tools/CompileShaders"),
         .target(name: "UIKit_C_API", path: "UIKit_C_API"),
         .target(
             name: "CAndroidMedia",

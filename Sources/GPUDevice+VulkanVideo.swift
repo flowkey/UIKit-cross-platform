@@ -187,7 +187,7 @@ final class VulkanVideoConverter {
 
     private static func makePipeline(layout: VkPipelineLayout, renderPass: VkRenderPass, context: VulkanContext) -> VkPipeline? {
         let functions = context.functions, device = context.device
-        func shaderModule(_ code: [UInt32]) -> VkShaderModule? {
+        func shaderModule(_ code: Span<UInt32>) -> VkShaderModule? {
             code.withUnsafeBufferPointer { buffer in
                 var info = VkShaderModuleCreateInfo()
                 info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO
@@ -197,9 +197,9 @@ final class VulkanVideoConverter {
                 return functions.vkCreateShaderModule(device, &info, nil, &module) == VK_SUCCESS ? nonNull(module) : nil
             }
         }
-        guard let vertex = shaderModule(VulkanVideoShaders.vertex) else { return nil }
+        guard let vertex = shaderModule(VulkanVideoShaders.vertex.span) else { return nil }
         defer { functions.vkDestroyShaderModule(device, vertex, nil) }
-        guard let fragment = shaderModule(VulkanVideoShaders.fragment) else { return nil }
+        guard let fragment = shaderModule(VulkanVideoShaders.fragment.span) else { return nil }
         defer { functions.vkDestroyShaderModule(device, fragment, nil) }
 
         let entry = VulkanLoader.cString("main")
