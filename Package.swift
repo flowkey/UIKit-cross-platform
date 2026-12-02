@@ -10,7 +10,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/SwiftAndroid/swift-jni", from: "3.0.0"),
         .package(path: "./SDL"),
-        .package(url: "https://github.com/flowkey/GPUCore.git", branch: "uikit-renderer"),
+        .package(url: "https://github.com/flowkey/VulkanCore.git", branch: "uikit-renderer"),
     ],
     targets: [
         .target(
@@ -20,7 +20,7 @@ let package = Package(
                 .product(name: "JNI", package: "swift-jni", condition: .when(platforms: [.android])),
                 .target(name: "UIKit_C_API", condition: .when(platforms: [.android])),
                 .target(name: "CAndroidMedia", condition: .when(platforms: [.android])),
-                .product(name: "VulkanCore", package: "GPUCore", condition: .when(platforms: [.android])),
+                .product(name: "VulkanCore", package: "VulkanCore", condition: .when(platforms: [.android])),
             ],
             path: "Sources",
             exclude: ["Mac-Info.plist"],
