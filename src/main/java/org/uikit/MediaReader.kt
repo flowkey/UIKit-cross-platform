@@ -15,11 +15,13 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import okhttp3.Cache as OkHttpCache
+import okhttp3.JavaNetCookieJar
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import org.libsdl.app.SDLActivity
 import java.io.File
 import java.io.IOException
+import java.net.CookieHandler
 import java.nio.ByteBuffer
 
 /**
@@ -148,6 +150,7 @@ private object MediaCache {
         val client = okHttpClient ?: OkHttpClient.Builder()
             .cache(OkHttpCache(File(context.cacheDir, "http_http2_cache"), HTTP_CACHE_SIZE))
             .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+            .apply { CookieHandler.getDefault()?.let { cookieJar(JavaNetCookieJar(it)) } }
             .build()
             .also { okHttpClient = it }
         return CacheDataSource(
