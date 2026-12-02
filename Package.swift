@@ -24,7 +24,11 @@ let package = Package(
             ],
             path: "Sources",
             exclude: ["Mac-Info.plist"],
-            swiftSettings: [.interoperabilityMode(.Cxx, .when(platforms: [.android]))],
+            swiftSettings: [
+                .interoperabilityMode(.Cxx, .when(platforms: [.android])),
+                // Imports C pointer parameters annotated with __counted_by as Span.
+                .enableExperimentalFeature("SafeInteropWrappers"),
+            ],
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))],
             plugins: [.plugin(name: "CompileShaders")]
         ),

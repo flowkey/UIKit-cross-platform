@@ -203,7 +203,7 @@ final class VulkanVideoConverter {
         defer { functions.vkDestroyShaderModule(device, fragment, nil) }
 
         let entry = VulkanLoader.cString("main")
-        var stages = [
+        let stages = [
             VkPipelineShaderStageCreateInfo(
                 sType: VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, pNext: nil, flags: 0, stage: VK_SHADER_STAGE_VERTEX_BIT,
                 module: vertex, pName: entry, pSpecializationInfo: nil),
@@ -211,8 +211,6 @@ final class VulkanVideoConverter {
                 sType: VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, pNext: nil, flags: 0, stage: VK_SHADER_STAGE_FRAGMENT_BIT,
                 module: fragment, pName: entry, pSpecializationInfo: nil),
         ]
-        var vertexInput = VkPipelineVertexInputStateCreateInfo()
-        vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO
         var inputAssembly = VkPipelineInputAssemblyStateCreateInfo()
         inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO
         inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST
@@ -230,43 +228,13 @@ final class VulkanVideoConverter {
         multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT
         var blend = VkPipelineColorBlendAttachmentState()
         blend.colorWriteMask = VkColorComponentFlags(0xF)
-        var dynamicStates = [VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR]
+        let blendAttachments = [blend]
+        let dynamicStates = [VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR]
         var pipeline: VulkanNullable<VkPipeline> = VK_NULL_HANDLE
-        let result = withUnsafePointer(to: &blend) { blendPointer in
-            dynamicStates.withUnsafeMutableBufferPointer { dynamicBuffer in
-                stages.withUnsafeMutableBufferPointer { stageBuffer in
-                    var colourBlend = VkPipelineColorBlendStateCreateInfo()
-                    colourBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO
-                    colourBlend.attachmentCount = 1
-                    colourBlend.pAttachments = blendPointer
-                    var dynamic = VkPipelineDynamicStateCreateInfo()
-                    dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO
-                    dynamic.dynamicStateCount = UInt32(dynamicBuffer.count)
-                    dynamic.pDynamicStates = UnsafePointer(dynamicBuffer.baseAddress)
-                    var info = VkGraphicsPipelineCreateInfo()
-                    info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO
-                    info.stageCount = UInt32(stageBuffer.count)
-                    info.pStages = UnsafePointer(stageBuffer.baseAddress)
-                    info.layout = layout
-                    info.renderPass = renderPass
-                    return withUnsafePointer(to: &vertexInput) { info.pVertexInputState = $0
-                        return withUnsafePointer(to: &inputAssembly) { info.pInputAssemblyState = $0
-                            return withUnsafePointer(to: &viewportState) { info.pViewportState = $0
-                                return withUnsafePointer(to: &rasterization) { info.pRasterizationState = $0
-                                    return withUnsafePointer(to: &multisample) { info.pMultisampleState = $0
-                                        return withUnsafePointer(to: &colourBlend) { info.pColorBlendState = $0
-                                            return withUnsafePointer(to: &dynamic) { info.pDynamicState = $0
-                                                return functions.vkCreateGraphicsPipelines(device, context.pipelineCache, 1, &info, nil, &pipeline)
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        let result = VulkanCoreCreateGraphicsPipeline(
+            functions.vkCreateGraphicsPipelines, device, context.pipelineCache, layout, renderPass, stages.span,
+            [VkVertexInputBindingDescription]().span, [VkVertexInputAttributeDescription]().span, inputAssembly, viewportState,
+            rasterization, multisample, blendAttachments.span, dynamicStates.span, &pipeline)
         return result == VK_SUCCESS ? nonNull(pipeline) : nil
     }
 }

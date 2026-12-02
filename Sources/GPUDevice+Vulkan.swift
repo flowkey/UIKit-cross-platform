@@ -553,7 +553,7 @@ final class VulkanGPUDevice: GPUDevice {
     private func makePipeline(for renderPass: VkRenderPass) -> VkPipeline? {
         let functions = context.functions
         let entry = VulkanLoader.cString("main")
-        var stages = [
+        let stages = [
             VkPipelineShaderStageCreateInfo(
                 sType: VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, pNext: nil, flags: 0, stage: VK_SHADER_STAGE_VERTEX_BIT,
                 module: shaderModules.vertex, pName: entry, pSpecializationInfo: nil),
@@ -561,8 +561,8 @@ final class VulkanGPUDevice: GPUDevice {
                 sType: VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, pNext: nil, flags: 0, stage: VK_SHADER_STAGE_FRAGMENT_BIT,
                 module: shaderModules.fragment, pName: entry, pSpecializationInfo: nil),
         ]
-        var binding = VkVertexInputBindingDescription(binding: 0, stride: UInt32(GPUVertex.stride), inputRate: VK_VERTEX_INPUT_RATE_VERTEX)
-        var attributes = (0 ..< 6).map {
+        let bindings = [VkVertexInputBindingDescription(binding: 0, stride: UInt32(GPUVertex.stride), inputRate: VK_VERTEX_INPUT_RATE_VERTEX)]
+        let attributes = (0 ..< 6).map {
             VkVertexInputAttributeDescription(location: UInt32($0), binding: 0, format: VK_FORMAT_R32G32B32A32_SFLOAT, offset: UInt32($0 * 16))
         }
         var inputAssembly = VkPipelineInputAssemblyStateCreateInfo()
@@ -590,54 +590,13 @@ final class VulkanGPUDevice: GPUDevice {
         blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
         blend.alphaBlendOp = VK_BLEND_OP_ADD
         blend.colorWriteMask = VkColorComponentFlags(0xF)
-        var dynamicStates = [VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR]
+        let blendAttachments = [blend]
+        let dynamicStates = [VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR]
         var pipeline: VulkanNullable<VkPipeline> = VK_NULL_HANDLE
-        let result = withUnsafePointer(to: &binding) { bindingPointer in
-            attributes.withUnsafeMutableBufferPointer { attributeBuffer in
-                withUnsafePointer(to: &blend) { blendPointer in
-                    dynamicStates.withUnsafeMutableBufferPointer { dynamicBuffer in
-                        var vertexInput = VkPipelineVertexInputStateCreateInfo()
-                        vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO
-                        vertexInput.vertexBindingDescriptionCount = 1
-                        vertexInput.pVertexBindingDescriptions = bindingPointer
-                        vertexInput.vertexAttributeDescriptionCount = UInt32(attributeBuffer.count)
-                        vertexInput.pVertexAttributeDescriptions = UnsafePointer(attributeBuffer.baseAddress)
-                        var colourBlend = VkPipelineColorBlendStateCreateInfo()
-                        colourBlend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO
-                        colourBlend.attachmentCount = 1
-                        colourBlend.pAttachments = blendPointer
-                        var dynamic = VkPipelineDynamicStateCreateInfo()
-                        dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO
-                        dynamic.dynamicStateCount = UInt32(dynamicBuffer.count)
-                        dynamic.pDynamicStates = UnsafePointer(dynamicBuffer.baseAddress)
-                        return stages.withUnsafeMutableBufferPointer { stageBuffer in
-                            var info = VkGraphicsPipelineCreateInfo()
-                            info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO
-                            info.stageCount = UInt32(stageBuffer.count)
-                            info.pStages = UnsafePointer(stageBuffer.baseAddress)
-                            info.layout = pipelineLayout
-                            info.renderPass = renderPass
-                            return withUnsafePointer(to: &vertexInput) { info.pVertexInputState = $0
-                                return withUnsafePointer(to: &inputAssembly) { info.pInputAssemblyState = $0
-                                    return withUnsafePointer(to: &viewportState) { info.pViewportState = $0
-                                        return withUnsafePointer(to: &rasterization) { info.pRasterizationState = $0
-                                            return withUnsafePointer(to: &multisample) { info.pMultisampleState = $0
-                                                return withUnsafePointer(to: &colourBlend) { info.pColorBlendState = $0
-                                                    return withUnsafePointer(to: &dynamic) { info.pDynamicState = $0
-                                                        return functions.vkCreateGraphicsPipelines(
-                                                            context.device, context.pipelineCache, 1, &info, nil, &pipeline)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        let result = VulkanCoreCreateGraphicsPipeline(
+            functions.vkCreateGraphicsPipelines, context.device, context.pipelineCache, pipelineLayout, renderPass, stages.span,
+            bindings.span, attributes.span, inputAssembly, viewportState, rasterization, multisample, blendAttachments.span,
+            dynamicStates.span, &pipeline)
         return result == VK_SUCCESS ? nonNull(pipeline) : nil
     }
 }
