@@ -135,9 +135,17 @@ public final class AVPlayerItem {
     /// Accepted for compatibility. A changed rate always keeps the pitch through time-domain stretching.
     public var audioTimePitchAlgorithm: AVAudioTimePitchAlgorithm = .timeDomain
 
-    /// The video's size, once a player has read it from the file; zero until then.
+    /// The video's size, once a player has read it from the file. Zero until then.
     public internal(set) var presentationSize: CGSize = .zero {
-        didSet { if presentationSize != oldValue { presentationSizeObservers.values.forEach { $0() } } }
+        didSet {
+            if presentationSize == oldValue {
+                return
+            }
+
+            for observer in presentationSizeObservers.values {
+                observer()
+            }
+        }
     }
 
     private var presentationSizeObservers: [Int: () -> Void] = [:]
@@ -147,17 +155,23 @@ public final class AVPlayerItem {
         self.asset = asset
     }
 
-    /// Calls `changeHandler` whenever `presentationSize`, the one observable property, changes.
+    /// Calls `changeHandler` whenever `presentationSize` changes.
+    ///
+    /// `presentationSize` is the only property that can be observed.
     public func observe<Value>(
         _ keyPath: KeyPath<AVPlayerItem, Value>,
         changeHandler: @escaping (AVPlayerItem, NSKeyValueObservedChange<Value>) -> Void
     ) -> NSKeyValueObservation {
         precondition(keyPath == \AVPlayerItem.presentationSize, "Only presentationSize can be observed")
+
         lastObserverIdentifier += 1
         let identifier = lastObserverIdentifier
         presentationSizeObservers[identifier] = { [unowned self] in changeHandler(self, NSKeyValueObservedChange()) }
+
         return NSKeyValueObservation { [weak self] in
-            MainActor.assumeIsolated { _ = self?.presentationSizeObservers.removeValue(forKey: identifier) }
+            MainActor.assumeIsolated {
+                _ = self?.presentationSizeObservers.removeValue(forKey: identifier)
+            }
         }
     }
 }
