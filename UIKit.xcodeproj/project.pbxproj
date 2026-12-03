@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */; };
 		E59247E9CB52C37F2FC58672 /* ClampingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0A6787CF9FCBB088CC8B57 /* ClampingTests.swift */; };
+		E099A26A4BD8F7517902441D /* MetalLayerShadersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E96C293FCB5F254A9D2AFEF /* MetalLayerShadersTests.swift */; };
 		079B5681B2DD073D4CDEB12D /* SaturatingArithmeticTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */; };
 		50811C32BDF0C0EB65662642 /* StringPathExtensionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 086118200EB90B5A6BE9A8EE /* StringPathExtensionTests.swift */; };
 		F63A06AC61D4D7DA61997A30 /* TimeStretchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */; };
@@ -265,6 +266,7 @@
 /* Begin PBXFileReference section */
 		E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURendererTests.swift; sourceTree = "<group>"; };
 		2D0A6787CF9FCBB088CC8B57 /* ClampingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClampingTests.swift; sourceTree = "<group>"; };
+		8E96C293FCB5F254A9D2AFEF /* MetalLayerShadersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalLayerShadersTests.swift; sourceTree = "<group>"; };
 		C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaturatingArithmeticTests.swift; sourceTree = "<group>"; };
 		086118200EB90B5A6BE9A8EE /* StringPathExtensionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StringPathExtensionTests.swift; sourceTree = "<group>"; };
 		88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeStretchTests.swift; sourceTree = "<group>"; };
@@ -719,6 +721,7 @@
 				5CB6E1BF2031ECCE001FEAC9 /* TransformTests.swift */,
 				E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */,
 				2D0A6787CF9FCBB088CC8B57 /* ClampingTests.swift */,
+				8E96C293FCB5F254A9D2AFEF /* MetalLayerShadersTests.swift */,
 				C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */,
 				086118200EB90B5A6BE9A8EE /* StringPathExtensionTests.swift */,
 				88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */,
@@ -1228,6 +1231,7 @@
 				5CB6E1C02031ECCE001FEAC9 /* TransformTests.swift in Sources */,
 				0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */,
 				E59247E9CB52C37F2FC58672 /* ClampingTests.swift in Sources */,
+				E099A26A4BD8F7517902441D /* MetalLayerShadersTests.swift in Sources */,
 				079B5681B2DD073D4CDEB12D /* SaturatingArithmeticTests.swift in Sources */,
 				50811C32BDF0C0EB65662642 /* StringPathExtensionTests.swift in Sources */,
 				F63A06AC61D4D7DA61997A30 /* TimeStretchTests.swift in Sources */,
