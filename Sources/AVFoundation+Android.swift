@@ -1,0 +1,135 @@
+#if os(Android)
+import CAndroidMedia
+
+public struct CMTime: Equatable, Sendable {
+    public var value: Int64
+    public var timescale: Int32
+
+    public init(value: Int64, timescale: Int32) {
+        self.value = value
+        self.timescale = timescale
+    }
+
+    public init(seconds: Double, preferredTimescale: Int32) {
+        self.init(value: Int64((seconds * Double(preferredTimescale)).rounded()), timescale: preferredTimescale)
+    }
+
+    public static let zero = CMTime(value: 0, timescale: 1)
+
+    public var seconds: Double { timescale == 0 ? .nan : Double(value) / Double(timescale) }
+
+    var microseconds: Int64 { timescale == 0 ? 0 : value * 1_000_000 / Int64(timescale) }
+
+    init(microseconds: Int64) {
+        self.init(value: microseconds, timescale: 1_000_000)
+    }
+}
+
+public struct CMTimeRange: Equatable, Sendable {
+    public var start: CMTime
+    public var duration: CMTime
+
+    public init(start: CMTime, duration: CMTime) {
+        self.start = start
+        self.duration = duration
+    }
+
+    public var end: CMTime { CMTime(microseconds: start.microseconds + duration.microseconds) }
+}
+
+public enum AVMediaType: Sendable {
+    case video, audio, text
+}
+
+/// A property of an asset that loads asynchronously, as `AVAsset.load(_:)` takes it.
+public struct AVAsyncProperty<Root, Value>: Sendable {
+    fileprivate let load: @Sendable (AVAsset) async throws -> Value
+}
+
+extension AVAsyncProperty where Root == AVAsset, Value == [AVAssetTrack] {
+    public static var tracks: AVAsyncProperty<AVAsset, [AVAssetTrack]> { AVAsyncProperty { try await $0.loadTracks() } }
+}
+
+public final class AVAssetTrack: Sendable {
+    public let mediaType: AVMediaType
+    public let timeRange: CMTimeRange
+
+    init(mediaType: AVMediaType, timeRange: CMTimeRange) {
+        self.mediaType = mediaType
+        self.timeRange = timeRange
+    }
+}
+
+public class AVAsset: @unchecked Sendable {
+    public func load<Value>(_ property: AVAsyncProperty<AVAsset, Value>) async throws -> Value {
+        try await property.load(self)
+    }
+
+    func loadTracks() async throws -> [AVAssetTrack] { [] }
+}
+
+public enum AVAssetError: Error {
+    case unreadable(url: String)
+}
+
+/// A media file at a URL (http, https or a file path), read through the shared disk cache.
+public final class AVURLAsset: AVAsset, @unchecked Sendable {
+    public let url: URL
+
+    @MainActor
+    public init(url: URL) {
+        self.url = url
+    }
+
+    @MainActor
+    func makeReader() -> MediaReader? {
+        try? MediaReader(url: url)
+    }
+
+    override func loadTracks() async throws -> [AVAssetTrack] {
+        guard let reader = await makeReader() else { throw AVAssetError.unreadable(url: url) }
+        return try await Task.detached {
+            guard let extractor = MediaExtractor(reader: reader) else {
+                throw AVAssetError.unreadable(url: reader.url)
+            }
+            return extractor.tracks.map { track in
+                AVAssetTrack(
+                    mediaType: track.isVideo ? .video : track.isAudio ? .audio : .text,
+                    timeRange: CMTimeRange(start: .zero, duration: CMTime(microseconds: track.durationMicroseconds)))
+            }
+        }.value
+    }
+}
+
+public enum AVAudioTimePitchAlgorithm: Sendable {
+    case spectral, timeDomain, varispeed
+}
+
+public final class AVPlayerItem {
+    public let asset: AVAsset
+    /// Accepted for compatibility: a changed rate keeps the pitch, by time-domain stretching.
+    public var audioTimePitchAlgorithm: AVAudioTimePitchAlgorithm = .timeDomain
+
+    public init(asset: AVAsset) {
+        self.asset = asset
+    }
+}
+
+/// An observation made by `observe(_:changeHandler:)`; it ends with `invalidate()` or when released.
+public final class NSKeyValueObservation {
+    private var onInvalidate: (() -> Void)?
+
+    init(onInvalidate: @escaping () -> Void) {
+        self.onInvalidate = onInvalidate
+    }
+
+    public func invalidate() {
+        onInvalidate?()
+        onInvalidate = nil
+    }
+
+    deinit { invalidate() }
+}
+
+public struct NSKeyValueObservedChange<Value> {}
+#endif

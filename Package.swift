@@ -22,6 +22,7 @@ let package = Package(
                 .product(name: "GPUCore", package: "GPUCore"),
                 .product(name: "GPUCoreMetal", package: "GPUCore", condition: .when(platforms: [.macOS])),
                 .product(name: "GPUCoreVulkan", package: "GPUCore", condition: .when(platforms: [.android])),
+                .target(name: "CAndroidMedia", condition: .when(platforms: [.android])),
             ],
             path: "Sources",
             exclude: ["Mac-Info.plist"],
@@ -34,6 +35,15 @@ let package = Package(
             plugins: [.plugin(name: "CompileShaders", package: "GPUCore")]
         ),
         .target(name: "UIKit_C_API", path: "UIKit_C_API"),
+        .target(
+            name: "CAndroidMedia",
+            path: "CAndroidMedia",
+            linkerSettings: [
+                .linkedLibrary("mediandk", .when(platforms: [.android])),
+                .linkedLibrary("aaudio", .when(platforms: [.android])),
+                .linkedLibrary("nativewindow", .when(platforms: [.android])),
+            ]
+        ),
     ],
     swiftLanguageModes: [.v5]
 )
