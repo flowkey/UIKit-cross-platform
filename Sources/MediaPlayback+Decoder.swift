@@ -146,6 +146,26 @@ extension MediaPlayback {
         /// The time between the last two video sync samples demuxed.
         var syncSampleInterval: Int64?
 
+        /// Drops the next video packets while they are frames no other frame refers to, before the seek's target.
+        ///
+        /// They would only be decoded to be dropped. Returns the bytes dropped.
+        mutating func skipDisposableVideoPackets() -> Int {
+            guard let video, let target = videoSeekTarget else {
+                return 0
+            }
+
+            let firstShown = target.microseconds.saturatingSubtracting(target.tolerance)
+            var skippedBytes = 0
+            while let packet = videoPackets.first, packet.isDisposable, packet.microseconds < firstShown {
+                // A seek back to a skipped frame restarts, so the decoder counts as past it.
+                video.decodedUpTo = max(video.decodedUpTo, packet.microseconds)
+                skippedBytes += packet.bytes.count
+                videoPackets.removeFirst()
+            }
+
+            return skippedBytes
+        }
+
         /// Takes `packets` from the demuxer, and notes the sync samples among them.
         mutating func take(videoPackets packets: [Packet]) {
             for packet in packets where packet.isSync {

@@ -104,9 +104,9 @@ extension MediaPlayback {
     ///
     /// `waitMicroseconds` shrinks to the time until a kept video frame is due.
     private func advance(_ decoding: inout DecodingState, waitMicroseconds: inout Int64) throws(Failure) -> Bool {
-        var fedBytes = 0
+        var fedBytes = decoding.skipDisposableVideoPackets()
         while let bytes = try decoding.video?.feed(from: &decoding.videoPackets) {
-            fedBytes += bytes
+            fedBytes += bytes + decoding.skipDisposableVideoPackets()
         }
 
         if decoding.video?.takesNoInputAfterFlush == true {

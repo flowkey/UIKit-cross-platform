@@ -25,7 +25,7 @@ extension MediaPlayback {
                     _ = AMediaCodec_releaseOutputBuffer(video.codec, Int(index), false)
                 } else {
                     video.pendingOutput = (Int(index), bufferInfo.presentationTimeUs)
-                    video.decodedUpTo = bufferInfo.presentationTimeUs
+                    video.decodedUpTo = max(video.decodedUpTo, bufferInfo.presentationTimeUs)
                 }
 
                 progressed = true

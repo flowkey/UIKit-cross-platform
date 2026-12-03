@@ -91,6 +91,8 @@ final class MediaPlayback: @unchecked Sendable {
         var isEnd: Bool
         /// Whether decoding can start at this sample, a video keyframe.
         var isSync: Bool
+        /// Whether this is a video frame no other frame refers to, which a seek may skip on its way to the target.
+        var isDisposable = false
     }
 
     struct Shared {

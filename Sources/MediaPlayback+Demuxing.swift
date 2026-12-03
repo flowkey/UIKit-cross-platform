@@ -61,7 +61,11 @@ extension MediaPlayback {
             }
 
             let trackIndex = Int(AMediaExtractor_getSampleTrackIndex(extractor.extractor))
-            let packet = readPacket(from: extractor, trackIndex: trackIndex)
+            var packet = readPacket(from: extractor, trackIndex: trackIndex)
+            if trackIndex == videoTrack?.index, videoTrack?.mime == "video/avc" {
+                packet.isDisposable = isDisposableH264Sample(packet.bytes)
+            }
+
             reachedEnd = packet.isEnd
 
             shared.withLock { state in
