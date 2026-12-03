@@ -33,18 +33,6 @@ public struct CATransform3D {
     public var m41: Float; public var m42: Float; public var m43: Float; public var m44: Float
 }
 
-extension CATransform3D {
-    init(unsafePointer: UnsafePointer<Float>) {
-        let buffer = UnsafeBufferPointer(start: unsafePointer, count: 16)
-        self.init(
-            m11: buffer[0], m12: buffer[1], m13: buffer[2], m14: buffer[3],
-            m21: buffer[4], m22: buffer[5], m23: buffer[6], m24: buffer[7],
-            m31: buffer[8], m32: buffer[9], m33: buffer[10], m34: buffer[11],
-            m41: buffer[12], m42: buffer[13], m43: buffer[14], m44: buffer[15]
-        )
-    }
-}
-
 internal extension CATransform3D {
     func transformingVector(x: CGFloat, y: CGFloat, z: CGFloat) -> (x: CGFloat, y: CGFloat, z: CGFloat) {
         let newX = Double(m11) * Double(x) + Double(m21) * Double(y) + Double(m31) * Double(z) + Double(m41)

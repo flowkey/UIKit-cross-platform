@@ -10,6 +10,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/SwiftAndroid/swift-jni", from: "3.0.0"),
         .package(path: "./SDL"),
+        .package(url: "https://github.com/flowkey/VulkanCore.git", branch: "main"),
     ],
     targets: [
         .target(
@@ -18,11 +19,20 @@ let package = Package(
                 .product(name: "SDL", package: "SDL"),
                 .product(name: "JNI", package: "swift-jni", condition: .when(platforms: [.android])),
                 .target(name: "UIKit_C_API", condition: .when(platforms: [.android])),
+                .product(name: "VulkanCore", package: "VulkanCore", condition: .when(platforms: [.android])),
             ],
             path: "Sources",
             exclude: ["Mac-Info.plist"],
-            swiftSettings: [.interoperabilityMode(.Cxx, .when(platforms: [.android]))]
+            swiftSettings: [
+                .interoperabilityMode(.Cxx, .when(platforms: [.android])),
+                // Imports C pointer parameters annotated with __counted_by as Span.
+                .enableExperimentalFeature("SafeInteropWrappers"),
+            ],
+            linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))],
+            plugins: [.plugin(name: "CompileShaders")]
         ),
+        .plugin(name: "CompileShaders", capability: .buildTool(), dependencies: ["CompileShadersTool"], path: "Plugins/CompileShaders"),
+        .executableTarget(name: "CompileShadersTool", path: "Tools/CompileShaders"),
         .target(name: "UIKit_C_API", path: "UIKit_C_API"),
     ],
     swiftLanguageModes: [.v5]

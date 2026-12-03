@@ -152,7 +152,7 @@ class TextRenderingTests: XCTestCase {
         let label = UILabel()
         label.numberOfLines = 2
         label.text = "one two three four five six"
-        let width = renderer.singleLineSize(of: "one two").width / (UIScreen.lastKnownScreenScale ?? 2)
+        let width = renderer.singleLineSize(of: "one two").width / UIScreen.main.scale
 
         let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
         XCTAssertGreaterThan(size.height, label.font.lineHeight * 1.5)

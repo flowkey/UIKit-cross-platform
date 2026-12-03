@@ -6,16 +6,16 @@ open class UIFont {
     }
     public var pointSize: CGFloat
     public var lineHeight: CGFloat {
-        return CGFloat(renderer?.getLineHeight() ?? 0) / (UIScreen.lastKnownScreenScale ?? 2)
+        return CGFloat(renderer?.getLineHeight() ?? 0) / (UIScreen.main.scale)
     }
     public var ascender: CGFloat {
-        CGFloat(renderer?.getAscent() ?? 0) / (UIScreen.lastKnownScreenScale ?? 2)
+        CGFloat(renderer?.getAscent() ?? 0) / (UIScreen.main.scale)
     }
     public var descender: CGFloat {
-        CGFloat(renderer?.getDescent() ?? 0) / (UIScreen.lastKnownScreenScale ?? 2)
+        CGFloat(renderer?.getDescent() ?? 0) / (UIScreen.main.scale)
     }
     public var capHeight: CGFloat {
-        CGFloat(renderer?.getCapHeight() ?? 0) / (UIScreen.lastKnownScreenScale ?? 2)
+        CGFloat(renderer?.getCapHeight() ?? 0) / (UIScreen.main.scale)
     }
 
     /**
@@ -36,7 +36,7 @@ open class UIFont {
 
     public init?(name: String, size: CGFloat) {
         let name = name.lowercased()
-        let size = Int32(size * (UIScreen.lastKnownScreenScale ?? 2))
+        let size = Int32(size * (UIScreen.main.scale))
 
         self.fontName = name
         self.pointSize = CGFloat(size)
@@ -164,10 +164,8 @@ extension UIFont {
 extension String {
     @MainActor
     public func size(with font: UIFont) -> CGSize {
-        guard
-            let renderer = font.renderer,
-            let screen = UIScreen.main
-        else { return .zero }
+        guard let renderer = font.renderer else { return .zero }
+        let screen = UIScreen.main
 
         return renderer.singleLineSize(of: self) / screen.scale
     }

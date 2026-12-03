@@ -128,6 +128,25 @@ public class FontRenderer {
     }
 
     func render(_ text: String, color: UIColor) -> CGImage? {
+        let key = RenderedLine(text: text, color: color)
+        if let image = renderedLines[key] { return image }
+        let image = renderUncached(text, color: color)
+        if renderedLines.count >= Self.renderedLineLimit { renderedLines.removeAll() }
+        renderedLines[key] = image
+        return image
+    }
+
+    /// Single lines this font rendered lately. Labels such as note names show the same few strings over and over, and
+    /// each render makes a new GPU texture.
+    private var renderedLines: [RenderedLine: CGImage?] = [:]
+    private static let renderedLineLimit = 64
+
+    private struct RenderedLine: Hashable {
+        let text: String
+        let color: UIColor
+    }
+
+    private func renderUncached(_ text: String, color: UIColor) -> CGImage? {
         if needsFallback(text) { return renderWithFallback(text, color: color) }
         guard let surface = TTF_RenderUTF8_Blended(rawPointer, text, color.sdlColor) else { return nil }
         defer { SDL_FreeSurface(surface) }
@@ -282,6 +301,7 @@ private func alignmentStartX(surfaceWidth: Int32, contentWidth: Int32, alignment
 
 /// Creates an ARGB target surface of `width`×`height`, lets `draw` composite glyph surfaces onto
 /// it, and returns a `CGImage` copy. Returns nil for empty dimensions; the target is always freed.
+@MainActor
 private func composeImage(width: Int32, height: Int32, draw: (UnsafeMutablePointer<SDLSurface>) -> Void) -> CGImage? {
     guard width > 0, height > 0 else { return nil }
     guard let target = SDL_CreateRGBSurfaceWithFormat(0, width, height, 32, UInt32(SDL_PIXELFORMAT_ARGB8888)) else { return nil }
