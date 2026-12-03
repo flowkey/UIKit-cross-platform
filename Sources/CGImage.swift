@@ -99,9 +99,9 @@ public class CGImage {
         self.init(pointer, sourceData: nil)
     }
 
-    public func replacePixels(with bytes: UnsafePointer<UInt8>, bytesPerPixel: Int) {
+    public func replacePixels(with bytes: UnsafePointer<UInt8>, bytesPerPixel: Int, bytesPerRow: Int? = nil) {
         var rect = GPU_Rect(x: 0, y: 0, w: Float(rawPointer.pointee.w), h: Float(rawPointer.pointee.h))
-        GPU_UpdateImageBytes(rawPointer, &rect, bytes, Int32(rawPointer.pointee.w) * Int32(bytesPerPixel))
+        GPU_UpdateImageBytes(rawPointer, &rect, bytes, Int32(bytesPerRow ?? Int(rawPointer.pointee.w) * bytesPerPixel))
         // Otherwise the mip chain keeps serving the pixels we just replaced.
         if rawPointer.pointee.has_mipmaps { GPU_GenerateMipmaps(rawPointer) }
     }
