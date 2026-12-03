@@ -1,0 +1,149 @@
+extension GPURenderer {
+    func fill(_ rect: CGRect, with color: UIColor, cornerRadius: CGFloat, maskedCorners: CACornerMask = .all) {
+        guard cornerRadius >= 1 else {
+            appendQuad(
+                rect,
+                textureRect: .zero,
+                color: color.straightColor,
+                mode: .solid,
+                texture: nil,
+                filter: .linear
+            )
+
+            return
+        }
+
+        // A border at least half the smaller side leaves no hole, so this draws a solid fill.
+        let snapped = pixelSnapped(rect)
+        appendShape(
+            snapped,
+            mode: .roundedRect,
+            color: color.straightColor,
+            cornerRadius: cornerRadius,
+            edgeWidth: max(snapped.width, snapped.height),
+            maskedCorners: maskedCorners
+        )
+    }
+
+    /// The border drawn inside `rect`, as CSS and iOS borders are.
+    func outline(
+        _ rect: CGRect,
+        lineColor: UIColor,
+        lineThickness: CGFloat,
+        cornerRadius: CGFloat,
+        maskedCorners: CACornerMask = .all
+    ) {
+        appendShape(
+            pixelSnapped(rect),
+            mode: .roundedRect,
+            color: lineColor.straightColor,
+            cornerRadius: max(cornerRadius, 0),
+            edgeWidth: lineThickness,
+            maskedCorners: maskedCorners
+        )
+    }
+
+    /// A feathered drop shadow.
+    ///
+    /// It is opaque inside `shapeRect` and fades to zero over `blurRadius` outside it. It also fades in over the same
+    /// distance inside the edge.
+    func shadow(
+        _ shapeRect: CGRect,
+        color: UIColor,
+        cornerRadius: CGFloat,
+        maskedCorners: CACornerMask = .all,
+        blurRadius: CGFloat
+    ) {
+        appendShape(
+            shapeRect,
+            mode: .shadow,
+            color: color.straightColor,
+            cornerRadius: cornerRadius,
+            edgeWidth: blurRadius,
+            maskedCorners: maskedCorners,
+            quadOutset: blurRadius
+        )
+    }
+
+    func lines(
+        _ segments: [(from: CGPoint, to: CGPoint)],
+        offsetBy offset: CGPoint,
+        color: UIColor,
+        lineThickness: CGFloat
+    ) {
+        let straightColor = color.straightColor
+        let halfThickness = lineThickness / 2
+
+        for segment in segments {
+            let from = segment.from + offset
+            let to = segment.to + offset
+            let deltaX = to.x - from.x
+            let deltaY = to.y - from.y
+            let length = (deltaX * deltaX + deltaY * deltaY).squareRoot()
+            guard length > 0 else {
+                continue
+            }
+
+            let normal = CGPoint(x: -deltaY / length * halfThickness, y: deltaX / length * halfThickness)
+            appendTriangles(
+                corners: [from + normal, to + normal, from - normal, to - normal],
+                textureCorners: nil,
+                color: straightColor,
+                shapeRect: .zero,
+                shape: SIMD4(0, 0, 0, 0),
+                texture: nil,
+                filter: .linear
+            )
+        }
+    }
+
+    /// Draws the part of `image` in `textureRect` over `rect`, in layer coordinates.
+    ///
+    /// `textureRect` spans 0...1 on both axes. With `snapsToPixels`, a quad that is untransformed, or only translated
+    /// and scaled, lands on whole device pixels, which keeps text crisp.
+    func blit(
+        _ image: CGImage,
+        in rect: CGRect,
+        textureRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1),
+        opacity: Float,
+        snapsToPixels: Bool = true
+    ) {
+        guard let texture = image.texture else {
+            return
+        }
+
+        blit(
+            texture,
+            isPremultiplied: image.isPremultiplied,
+            filter: image.samplerFilter,
+            in: rect,
+            textureRect: textureRect,
+            opacity: opacity,
+            snapsToPixels: snapsToPixels
+        )
+    }
+
+    func blit(
+        _ texture: GPUTexture,
+        isPremultiplied: Bool,
+        filter: GPUSamplerFilter,
+        in rect: CGRect,
+        textureRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1),
+        opacity: Float,
+        snapsToPixels: Bool = true
+    ) {
+        var mode: GPUDrawMode = .textured
+        if isPremultiplied {
+            mode.insert(.premultipliedTexture)
+        }
+
+        appendQuad(
+            snapsToPixels ? pixelSnapped(rect) : rect,
+            textureRect: textureRect,
+            color: SIMD4(1, 1, 1, opacity),
+            mode: mode,
+            texture: texture,
+            filter: filter
+        )
+    }
+}

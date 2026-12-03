@@ -8,13 +8,36 @@
 
 /* Begin PBXBuildFile section */
 		7C3FFAC598BCAE8F8F93EE29 /* GPUDevice+VulkanFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3AB5C92360A652D16C3B35B /* GPUDevice+VulkanFrame.swift */; };
+		81F4B0B9A5E6FF356B5F8167 /* GPUDevice+VulkanScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C141EAA52BFE7A6AEEDA9388 /* GPUDevice+VulkanScreen.swift */; };
+		0A495F40D971A02DE65C6468 /* GPUDevice+VulkanDraw.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B75CB7DF2A4C6A95B6964BC /* GPUDevice+VulkanDraw.swift */; };
+		B4132A5FDC8252945FB4741C /* GPUDevice+VulkanRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = 22A4D2C05C42C9DD93F56E6A /* GPUDevice+VulkanRecording.swift */; };
 		4A35E725EBA1EAEC019D387C /* GPUDevice+Vulkan.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F7649B4E9DF116D0ED1597 /* GPUDevice+Vulkan.swift */; };
+		94709C03DE52305A8451601E /* GPUDevice+VulkanResources.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EDCD2EC50866A356A075E52 /* GPUDevice+VulkanResources.swift */; };
+		EB16DDB1C716B80E68103DAC /* GPUDevice+VulkanTextures.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2898486883B63F93B1339ED /* GPUDevice+VulkanTextures.swift */; };
+		2BAF47E8282DD6506071C437 /* GPUDevice+VulkanMipmaps.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7BC0603E1BBB17E8DC60856 /* GPUDevice+VulkanMipmaps.swift */; };
+		1E1D397FC5743CEAF40BE655 /* GPUDevice+VulkanCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F21F1B73A0C6DF82CF36896 /* GPUDevice+VulkanCommands.swift */; };
+		BC043DAEE3368C4031ED1F05 /* GPUDevice+VulkanPipelines.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1388F8EA30F1A0C2A6C738E /* GPUDevice+VulkanPipelines.swift */; };
 		0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */; };
+		9027CF5824BFAE891859B895 /* GPURendererTests+OffscreenGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1057ED1E45EE0D113446FD4A /* GPURendererTests+OffscreenGroups.swift */; };
+		132ADFBA59AB75BE6F06D704 /* GPURendererTests+Drawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 942E80B4C510EBE05513E975 /* GPURendererTests+Drawing.swift */; };
 		8190E99AE1EEB3D8DA0C127A /* CALayer+render.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0440E8DCBD561BD0FE3DE55E /* CALayer+render.swift */; };
+		08366374CA01FDAA2C04ACD0 /* CALayer+renderNineSlice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06BE2C64DD91EB61F3739BE3 /* CALayer+renderNineSlice.swift */; };
 		D350D0837156D34C840AEAA0 /* MetalLayerShaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1F3050A14D85E3B4D2D930 /* MetalLayerShaders.swift */; };
 		0BDE22D1849AA9C1410C3B83 /* GPUDevice+Metal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18B3CCF9A9A30D13C7438209 /* GPUDevice+Metal.swift */; };
+		6164EC1CDFD97EF52ED770A7 /* GPUDevice+MetalTextures.swift in Sources */ = {isa = PBXBuildFile; fileRef = F74AD8A5A3AD9C55620DBAE7 /* GPUDevice+MetalTextures.swift */; };
+		A964358E8641D9D61FDF1F07 /* GPUDevice+MetalFrames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BD79DBED858919146C86722 /* GPUDevice+MetalFrames.swift */; };
 		B1236FF742B5C3B6D82C5416 /* GPURenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5636775C182FE1F2B0E9CF14 /* GPURenderer.swift */; };
+		B4A496B9347C49F1C4C62769 /* GPURenderer+Occlusion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A8283B825538BC037479F5E /* GPURenderer+Occlusion.swift */; };
+		57DAE1EBCEC6D65BE064D2A2 /* GPURenderer+OffscreenGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = D447211E724CF38B024D828F /* GPURenderer+OffscreenGroups.swift */; };
+		1A1A897E5C7D5041E8CEDBD0 /* GPURenderer+OffscreenTextures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ACF23E00F4E9BD3998C4D9A /* GPURenderer+OffscreenTextures.swift */; };
+		E52DA3AB20EF771CB80E1852 /* GPURenderer+Drawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0792E8B0A265852B84F7235 /* GPURenderer+Drawing.swift */; };
+		756C97F09434D08C2B7B4D44 /* GPURenderer+Gradients.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7371ABE9EF4A3D7CA44F8F7B /* GPURenderer+Gradients.swift */; };
+		C93E34F8ECD706A2C2E1617A /* GPURenderer+Vertices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CF4BEE891E5F801280FE984 /* GPURenderer+Vertices.swift */; };
+		8A182DA4B171D359ADD0855E /* GPURenderer+PixelSnapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8A7510BEB262CE40EEB8F7A /* GPURenderer+PixelSnapping.swift */; };
+		02BBA5B7DE5DF86FA3C88E0E /* UIColor+straightColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69F88D980A17DF81F3CE4245 /* UIColor+straightColor.swift */; };
+		B52897909C1FC1C265147AE3 /* PixelBounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76CB99BBEF6398B56706E2B3 /* PixelBounds.swift */; };
 		62979EFC7C5A0A49EA43C2F1 /* GPUBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB50748E72519F22FE83795E /* GPUBackend.swift */; };
+		A1E4531E7D8BC38AAB98E157 /* GPUDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D8878A0D32BDE9A22290400 /* GPUDevice.swift */; };
 		034898331FB5C11F00E8975C /* UITouchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03CC73971FB5B2C6000A2C91 /* UITouchTests.swift */; };
 		0371D2291F793E5F005DDFED /* UIScrollView+velocity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0371D2281F793E5F005DDFED /* UIScrollView+velocity.swift */; };
 		03760AE71F67E8A700F36283 /* UIScrollViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03760AE51F67E73300F36283 /* UIScrollViewTests.swift */; };
@@ -153,6 +176,7 @@
 		832A7F0D1F16368D0041916B /* ButtonContentAlignmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 832A7F031F1632250041916B /* ButtonContentAlignmentTests.swift */; };
 		832A7F0E1F1636900041916B /* ButtonSizeToFitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 832A7F011F1632070041916B /* ButtonSizeToFitTests.swift */; };
 		8337A8131F39F37500475F80 /* UIScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8337A8121F39F37500475F80 /* UIScreen.swift */; };
+		BE9B44FE58B09F8ECC93DE61 /* CGSize+deviceSizes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F5AE4F7039C8DD81EF7C8BB /* CGSize+deviceSizes.swift */; };
 		8337A8591F3B143400475F80 /* UIActivityIndicatorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8337A8581F3B143400475F80 /* UIActivityIndicatorView.swift */; };
 		833860B41F0D55BC004DD55E /* ButtonTestsConstants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83B76ED21F0BCD4C0096736C /* ButtonTestsConstants.swift */; };
 		834C94971F6BDE6200F5B40F /* ButtonLayoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 834C94961F6BDE6200F5B40F /* ButtonLayoutingTests.swift */; };
@@ -167,6 +191,8 @@
 		83AB7B5C1F2B6A2000C7997D /* UIGestureRecognizerDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83AB7B5B1F2B6A2000C7997D /* UIGestureRecognizerDelegate.swift */; };
 		83B76ED31F0BCD4C0096736C /* ButtonTestsConstants.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83B76ED21F0BCD4C0096736C /* ButtonTestsConstants.swift */; };
 		83E5F7EB1EF8156400279C59 /* CGImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83E5F7EA1EF8156400279C59 /* CGImage.swift */; };
+		A98A64AC2D3AC7286C5B18D8 /* GPU.swift in Sources */ = {isa = PBXBuildFile; fileRef = F01F630BFDD264E337744732 /* GPU.swift */; };
+		1DC212C69823959ABD41669A /* CGImage+Pixels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F283A336140C7E8E6BA153FF /* CGImage+Pixels.swift */; };
 		83E5F7F31EF8188400279C59 /* UILabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83E5F7F21EF8188400279C59 /* UILabel.swift */; };
 		83E5F7F61EF81AB500279C59 /* UIFont.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83E5F7F51EF81AB500279C59 /* UIFont.swift */; };
 		83E5F8151EF8322800279C59 /* CGSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83E5F8121EF8316C00279C59 /* CGSize.swift */; };
@@ -222,13 +248,36 @@
 
 /* Begin PBXFileReference section */
 		B3AB5C92360A652D16C3B35B /* GPUDevice+VulkanFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+VulkanFrame.swift"; sourceTree = "<group>"; };
+		C141EAA52BFE7A6AEEDA9388 /* GPUDevice+VulkanScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+VulkanScreen.swift"; sourceTree = "<group>"; };
+		4B75CB7DF2A4C6A95B6964BC /* GPUDevice+VulkanDraw.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+VulkanDraw.swift"; sourceTree = "<group>"; };
+		22A4D2C05C42C9DD93F56E6A /* GPUDevice+VulkanRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+VulkanRecording.swift"; sourceTree = "<group>"; };
 		F3F7649B4E9DF116D0ED1597 /* GPUDevice+Vulkan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+Vulkan.swift"; sourceTree = "<group>"; };
+		4EDCD2EC50866A356A075E52 /* GPUDevice+VulkanResources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+VulkanResources.swift"; sourceTree = "<group>"; };
+		E2898486883B63F93B1339ED /* GPUDevice+VulkanTextures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+VulkanTextures.swift"; sourceTree = "<group>"; };
+		A7BC0603E1BBB17E8DC60856 /* GPUDevice+VulkanMipmaps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+VulkanMipmaps.swift"; sourceTree = "<group>"; };
+		6F21F1B73A0C6DF82CF36896 /* GPUDevice+VulkanCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+VulkanCommands.swift"; sourceTree = "<group>"; };
+		D1388F8EA30F1A0C2A6C738E /* GPUDevice+VulkanPipelines.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+VulkanPipelines.swift"; sourceTree = "<group>"; };
 		E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURendererTests.swift; sourceTree = "<group>"; };
+		1057ED1E45EE0D113446FD4A /* GPURendererTests+OffscreenGroups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURendererTests+OffscreenGroups.swift"; sourceTree = "<group>"; };
+		942E80B4C510EBE05513E975 /* GPURendererTests+Drawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURendererTests+Drawing.swift"; sourceTree = "<group>"; };
 		0440E8DCBD561BD0FE3DE55E /* CALayer+render.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CALayer+render.swift"; sourceTree = "<group>"; };
+		06BE2C64DD91EB61F3739BE3 /* CALayer+renderNineSlice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CALayer+renderNineSlice.swift"; sourceTree = "<group>"; };
 		7E1F3050A14D85E3B4D2D930 /* MetalLayerShaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalLayerShaders.swift; sourceTree = "<group>"; };
 		18B3CCF9A9A30D13C7438209 /* GPUDevice+Metal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+Metal.swift"; sourceTree = "<group>"; };
+		F74AD8A5A3AD9C55620DBAE7 /* GPUDevice+MetalTextures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+MetalTextures.swift"; sourceTree = "<group>"; };
+		2BD79DBED858919146C86722 /* GPUDevice+MetalFrames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPUDevice+MetalFrames.swift"; sourceTree = "<group>"; };
 		5636775C182FE1F2B0E9CF14 /* GPURenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURenderer.swift; sourceTree = "<group>"; };
+		4A8283B825538BC037479F5E /* GPURenderer+Occlusion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURenderer+Occlusion.swift"; sourceTree = "<group>"; };
+		D447211E724CF38B024D828F /* GPURenderer+OffscreenGroups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURenderer+OffscreenGroups.swift"; sourceTree = "<group>"; };
+		4ACF23E00F4E9BD3998C4D9A /* GPURenderer+OffscreenTextures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURenderer+OffscreenTextures.swift"; sourceTree = "<group>"; };
+		D0792E8B0A265852B84F7235 /* GPURenderer+Drawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURenderer+Drawing.swift"; sourceTree = "<group>"; };
+		7371ABE9EF4A3D7CA44F8F7B /* GPURenderer+Gradients.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURenderer+Gradients.swift"; sourceTree = "<group>"; };
+		1CF4BEE891E5F801280FE984 /* GPURenderer+Vertices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURenderer+Vertices.swift"; sourceTree = "<group>"; };
+		A8A7510BEB262CE40EEB8F7A /* GPURenderer+PixelSnapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURenderer+PixelSnapping.swift"; sourceTree = "<group>"; };
+		69F88D980A17DF81F3CE4245 /* UIColor+straightColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIColor+straightColor.swift"; sourceTree = "<group>"; };
+		76CB99BBEF6398B56706E2B3 /* PixelBounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelBounds.swift; sourceTree = "<group>"; };
 		DB50748E72519F22FE83795E /* GPUBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUBackend.swift; sourceTree = "<group>"; };
+		1D8878A0D32BDE9A22290400 /* GPUDevice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUDevice.swift; sourceTree = "<group>"; };
 		0371D2281F793E5F005DDFED /* UIScrollView+velocity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "UIScrollView+velocity.swift"; path = "Sources/UIScrollView+velocity.swift"; sourceTree = SOURCE_ROOT; };
 		03760AE51F67E73300F36283 /* UIScrollViewTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIScrollViewTests.swift; sourceTree = "<group>"; };
 		03C487291F750C8D004BAA0C /* UIPanGestureRecognizerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIPanGestureRecognizerTests.swift; sourceTree = "<group>"; };
@@ -367,6 +416,7 @@
 		832A7F031F1632250041916B /* ButtonContentAlignmentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ButtonContentAlignmentTests.swift; sourceTree = "<group>"; };
 		833075391F69768E002089AC /* AVPlayer+Android.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AVPlayer+Android.swift"; path = "Sources/AVPlayer+Android.swift"; sourceTree = SOURCE_ROOT; };
 		8337A8121F39F37500475F80 /* UIScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = UIScreen.swift; path = Sources/UIScreen.swift; sourceTree = SOURCE_ROOT; };
+		3F5AE4F7039C8DD81EF7C8BB /* CGSize+deviceSizes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CGSize+deviceSizes.swift"; path = "Sources/CGSize+deviceSizes.swift"; sourceTree = SOURCE_ROOT; };
 		8337A8581F3B143400475F80 /* UIActivityIndicatorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = UIActivityIndicatorView.swift; path = Sources/UIActivityIndicatorView.swift; sourceTree = SOURCE_ROOT; };
 		833860AC1F0D55B3004DD55E /* iOSTestTarget.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iOSTestTarget.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		834C94961F6BDE6200F5B40F /* ButtonLayoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ButtonLayoutingTests.swift; sourceTree = "<group>"; };
@@ -380,6 +430,8 @@
 		83AB7B5B1F2B6A2000C7997D /* UIGestureRecognizerDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = UIGestureRecognizerDelegate.swift; path = Sources/UIGestureRecognizerDelegate.swift; sourceTree = SOURCE_ROOT; };
 		83B76ED21F0BCD4C0096736C /* ButtonTestsConstants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ButtonTestsConstants.swift; sourceTree = "<group>"; };
 		83E5F7EA1EF8156400279C59 /* CGImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CGImage.swift; path = Sources/CGImage.swift; sourceTree = SOURCE_ROOT; };
+		F01F630BFDD264E337744732 /* GPU.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = GPU.swift; path = Sources/GPU.swift; sourceTree = SOURCE_ROOT; };
+		F283A336140C7E8E6BA153FF /* CGImage+Pixels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CGImage+Pixels.swift"; path = "Sources/CGImage+Pixels.swift"; sourceTree = SOURCE_ROOT; };
 		83E5F7F21EF8188400279C59 /* UILabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = UILabel.swift; path = Sources/UILabel.swift; sourceTree = SOURCE_ROOT; };
 		83E5F7F51EF81AB500279C59 /* UIFont.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = UIFont.swift; path = Sources/UIFont.swift; sourceTree = SOURCE_ROOT; };
 		83E5F8101EF8316C00279C59 /* CGPoint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CGPoint.swift; path = Sources/CGPoint.swift; sourceTree = SOURCE_ROOT; };
@@ -530,6 +582,8 @@
 				5BA87A942018FC980080C876 /* CATransform3D+animations.swift */,
 				83E5F8141EF831CE00279C59 /* CGAffineTransform.swift */,
 				83E5F7EA1EF8156400279C59 /* CGImage.swift */,
+				F01F630BFDD264E337744732 /* GPU.swift */,
+				F283A336140C7E8E6BA153FF /* CGImage+Pixels.swift */,
 				5C6AB77B1ED70F97006F90AC /* DisplayLink.swift */,
 				83E5F7FF1EF826CC00279C59 /* Geometry */,
 				5BD476341F4D94F40055EE27 /* Logging.swift */,
@@ -561,14 +615,36 @@
 				5B115C5C1F61DBF800AAB895 /* UIProgressView.swift */,
 				5C6AB7701ED680BC006F90AC /* UIResponder.swift */,
 				8337A8121F39F37500475F80 /* UIScreen.swift */,
+				3F5AE4F7039C8DD81EF7C8BB /* CGSize+deviceSizes.swift */,
 				5C915955218B6C9B00AFEB7E /* UIScreen+render.swift */,
 				0440E8DCBD561BD0FE3DE55E /* CALayer+render.swift */,
+				06BE2C64DD91EB61F3739BE3 /* CALayer+renderNineSlice.swift */,
 				7E1F3050A14D85E3B4D2D930 /* MetalLayerShaders.swift */,
 				18B3CCF9A9A30D13C7438209 /* GPUDevice+Metal.swift */,
+				F74AD8A5A3AD9C55620DBAE7 /* GPUDevice+MetalTextures.swift */,
+				2BD79DBED858919146C86722 /* GPUDevice+MetalFrames.swift */,
 				5636775C182FE1F2B0E9CF14 /* GPURenderer.swift */,
+				4A8283B825538BC037479F5E /* GPURenderer+Occlusion.swift */,
+				D447211E724CF38B024D828F /* GPURenderer+OffscreenGroups.swift */,
+				4ACF23E00F4E9BD3998C4D9A /* GPURenderer+OffscreenTextures.swift */,
+				D0792E8B0A265852B84F7235 /* GPURenderer+Drawing.swift */,
+				7371ABE9EF4A3D7CA44F8F7B /* GPURenderer+Gradients.swift */,
+				1CF4BEE891E5F801280FE984 /* GPURenderer+Vertices.swift */,
+				A8A7510BEB262CE40EEB8F7A /* GPURenderer+PixelSnapping.swift */,
+				69F88D980A17DF81F3CE4245 /* UIColor+straightColor.swift */,
+				76CB99BBEF6398B56706E2B3 /* PixelBounds.swift */,
 				B3AB5C92360A652D16C3B35B /* GPUDevice+VulkanFrame.swift */,
+				C141EAA52BFE7A6AEEDA9388 /* GPUDevice+VulkanScreen.swift */,
+				4B75CB7DF2A4C6A95B6964BC /* GPUDevice+VulkanDraw.swift */,
+				22A4D2C05C42C9DD93F56E6A /* GPUDevice+VulkanRecording.swift */,
 				F3F7649B4E9DF116D0ED1597 /* GPUDevice+Vulkan.swift */,
+				4EDCD2EC50866A356A075E52 /* GPUDevice+VulkanResources.swift */,
+				E2898486883B63F93B1339ED /* GPUDevice+VulkanTextures.swift */,
+				A7BC0603E1BBB17E8DC60856 /* GPUDevice+VulkanMipmaps.swift */,
+				6F21F1B73A0C6DF82CF36896 /* GPUDevice+VulkanCommands.swift */,
+				D1388F8EA30F1A0C2A6C738E /* GPUDevice+VulkanPipelines.swift */,
 				DB50748E72519F22FE83795E /* GPUBackend.swift */,
+				1D8878A0D32BDE9A22290400 /* GPUDevice.swift */,
 				5C6AB75E1ED575CF006F90AC /* UIScrollView.swift */,
 				5CC7463D20BDB286000D21AF /* UIScrollView+indicatorsInternal.swift */,
 				0371D2281F793E5F005DDFED /* UIScrollView+velocity.swift */,
@@ -610,6 +686,8 @@
 				C61A00012F0A000000CA11E5 /* CGImageTests.swift */,
 				5CB6E1BF2031ECCE001FEAC9 /* TransformTests.swift */,
 				E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */,
+				1057ED1E45EE0D113446FD4A /* GPURendererTests+OffscreenGroups.swift */,
+				942E80B4C510EBE05513E975 /* GPURendererTests+Drawing.swift */,
 				5CF2BEED1F8D1BD7009FCA1E /* UIFontTests.swift */,
 				83F02DB81F1799D200347AA8 /* UIImage+testImage.swift */,
 				03760AE51F67E73300F36283 /* UIScrollViewTests.swift */,
@@ -958,12 +1036,33 @@
 				5C6AB71C1ED3BECD006F90AC /* UIImage.swift in Sources */,
 				5C915956218B6C9B00AFEB7E /* UIScreen+render.swift in Sources */,
 				8190E99AE1EEB3D8DA0C127A /* CALayer+render.swift in Sources */,
+				08366374CA01FDAA2C04ACD0 /* CALayer+renderNineSlice.swift in Sources */,
 				D350D0837156D34C840AEAA0 /* MetalLayerShaders.swift in Sources */,
 				0BDE22D1849AA9C1410C3B83 /* GPUDevice+Metal.swift in Sources */,
+				6164EC1CDFD97EF52ED770A7 /* GPUDevice+MetalTextures.swift in Sources */,
+				A964358E8641D9D61FDF1F07 /* GPUDevice+MetalFrames.swift in Sources */,
 				B1236FF742B5C3B6D82C5416 /* GPURenderer.swift in Sources */,
+				B4A496B9347C49F1C4C62769 /* GPURenderer+Occlusion.swift in Sources */,
+				57DAE1EBCEC6D65BE064D2A2 /* GPURenderer+OffscreenGroups.swift in Sources */,
+				1A1A897E5C7D5041E8CEDBD0 /* GPURenderer+OffscreenTextures.swift in Sources */,
+				E52DA3AB20EF771CB80E1852 /* GPURenderer+Drawing.swift in Sources */,
+				756C97F09434D08C2B7B4D44 /* GPURenderer+Gradients.swift in Sources */,
+				C93E34F8ECD706A2C2E1617A /* GPURenderer+Vertices.swift in Sources */,
+				8A182DA4B171D359ADD0855E /* GPURenderer+PixelSnapping.swift in Sources */,
+				02BBA5B7DE5DF86FA3C88E0E /* UIColor+straightColor.swift in Sources */,
+				B52897909C1FC1C265147AE3 /* PixelBounds.swift in Sources */,
 				7C3FFAC598BCAE8F8F93EE29 /* GPUDevice+VulkanFrame.swift in Sources */,
+				81F4B0B9A5E6FF356B5F8167 /* GPUDevice+VulkanScreen.swift in Sources */,
+				0A495F40D971A02DE65C6468 /* GPUDevice+VulkanDraw.swift in Sources */,
+				B4132A5FDC8252945FB4741C /* GPUDevice+VulkanRecording.swift in Sources */,
 				4A35E725EBA1EAEC019D387C /* GPUDevice+Vulkan.swift in Sources */,
+				94709C03DE52305A8451601E /* GPUDevice+VulkanResources.swift in Sources */,
+				EB16DDB1C716B80E68103DAC /* GPUDevice+VulkanTextures.swift in Sources */,
+				2BAF47E8282DD6506071C437 /* GPUDevice+VulkanMipmaps.swift in Sources */,
+				1E1D397FC5743CEAF40BE655 /* GPUDevice+VulkanCommands.swift in Sources */,
+				BC043DAEE3368C4031ED1F05 /* GPUDevice+VulkanPipelines.swift in Sources */,
 				62979EFC7C5A0A49EA43C2F1 /* GPUBackend.swift in Sources */,
+				A1E4531E7D8BC38AAB98E157 /* GPUDevice.swift in Sources */,
 				61C9D3B921B052750012018B /* Notification.swift in Sources */,
 				5B1F87051F4C889F0051A1A2 /* CAMediaTimingFunction.swift in Sources */,
 				5C6AB7191ED3BECD006F90AC /* CALayer.swift in Sources */,
@@ -1021,6 +1120,8 @@
 				5BD3D1F31F5979E0007671D4 /* AnimationKeyPath.swift in Sources */,
 				5CBEB3E229149DD900D0CC3F /* AffineTransform.swift in Sources */,
 				83E5F7EB1EF8156400279C59 /* CGImage.swift in Sources */,
+				A98A64AC2D3AC7286C5B18D8 /* GPU.swift in Sources */,
+				1DC212C69823959ABD41669A /* CGImage+Pixels.swift in Sources */,
 				61EE7A2E21B18940003A5FFD /* UIApplication+Notifications.swift in Sources */,
 				5C6AB75F1ED575CF006F90AC /* UIScrollView.swift in Sources */,
 				5CDB31B71F1CE8050081A605 /* Bundle.swift in Sources */,
@@ -1028,6 +1129,7 @@
 				5C3DCD1D20920F07001DEDAF /* UIAlertControllerBackdrop.swift in Sources */,
 				5C6AB7651ED5A0C3006F90AC /* UIEvent.swift in Sources */,
 				8337A8131F39F37500475F80 /* UIScreen.swift in Sources */,
+				BE9B44FE58B09F8ECC93DE61 /* CGSize+deviceSizes.swift in Sources */,
 				83E5F8151EF8322800279C59 /* CGSize.swift in Sources */,
 				5CF33D6B2CE556CE00BCAC3C /* Math.swift in Sources */,
 				5C4CD51120615FCF00217B4C /* UIApplication+handleSDLEvents.swift in Sources */,
@@ -1072,6 +1174,8 @@
 				61EE7A1821B15BC9003A5FFD /* UIApplication+NSNotificationTests.swift in Sources */,
 				5CB6E1C02031ECCE001FEAC9 /* TransformTests.swift in Sources */,
 				0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */,
+				9027CF5824BFAE891859B895 /* GPURendererTests+OffscreenGroups.swift in Sources */,
+				132ADFBA59AB75BE6F06D704 /* GPURendererTests+Drawing.swift in Sources */,
 				034898331FB5C11F00E8975C /* UITouchTests.swift in Sources */,
 				5CFFFA172017457100D989BC /* UIViewTests+subviews.swift in Sources */,
 				5C6AB7801EDBDF40006F90AC /* UIViewTests+hitTest.swift in Sources */,
