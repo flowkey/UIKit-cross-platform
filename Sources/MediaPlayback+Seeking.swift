@@ -30,7 +30,7 @@ extension MediaPlayback {
         }
     }
 
-    /// Drops every queued packet, has the demuxer go on from the sync sample before `target`, and resets the decoders.
+    /// Drops every queued packet, has the demuxer go on from the sync sample before `target`, and flushes the decoders.
     private func restartDemuxing(at target: Int64, decoding: inout DecodingState) {
         shared.withLock { state in
             state.generation &+= 1
@@ -44,18 +44,23 @@ extension MediaPlayback {
         decoding.audioPackets.removeAll()
         demuxWake.signal()
 
-        if decoding.video != nil {
-            // Qualcomm's decoders sometimes take no input again after a flush, so a seek the decoder can't reach by
-            // decoding forward starts a new decoder. The old one goes first, as the reader's window takes one
-            // producer at a time.
-            decoding.video = nil
-            decoding.video = decoding.videoFormat.flatMap { makeDecoder($0, decoding.imageReader?.window) }
-            if decoding.video == nil {
-                onMain { $0.onFailure?() }
-            }
-        }
-
+        decoding.video?.flush()
         decoding.audio?.flush()
+    }
+
+    /// Replaces the video decoder with a new one, which takes the packets the old one didn't.
+    ///
+    /// A Nokia X20's `c2.qti.avc.decoder` (Snapdragon 480) sometimes took no input again after a flush, so its seek
+    /// never showed a frame. The old decoder goes first, as the reader's window takes one producer at a time.
+    func remakeVideoDecoder(_ decoding: inout DecodingState) {
+        print("The video decoder took no input after a flush, so a new one is made")
+        let decodedUpTo = decoding.video?.decodedUpTo ?? 0
+        decoding.video = nil
+        decoding.video = decoding.videoFormat.flatMap { makeDecoder($0, decoding.imageReader?.window) }
+        decoding.video?.decodedUpTo = decodedUpTo
+        if decoding.video == nil {
+            onMain { $0.onFailure?() }
+        }
     }
 }
 #endif

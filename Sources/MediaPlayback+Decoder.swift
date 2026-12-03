@@ -13,6 +13,10 @@ extension MediaPlayback {
         var pendingOutput: (index: Int, microseconds: Int64)?
         /// Microseconds after the last output, for deciding whether a seek can decode forward.
         var decodedUpTo: Int64 = 0
+        /// Whether the codec has taken no input since it was flushed.
+        private var isAwaitingInputAfterFlush = false
+        /// When the flushed codec, with a packet to take, first had no input buffer for it.
+        private var inputWaitStart: Int64?
 
         init?(format: OpaquePointer, window: OpaquePointer?) {
             var mime: UnsafePointer<CChar>?
@@ -40,6 +44,19 @@ extension MediaPlayback {
             _ = AMediaCodec_flush(codec)
             inputEnded = false
             outputEnded = false
+            isAwaitingInputAfterFlush = true
+            inputWaitStart = nil
+        }
+
+        /// Whether the codec, flushed, has had no input buffer for a waiting packet for 200 ms.
+        ///
+        /// A flushed codec gets all its input buffers back at once, so a healthy one never waits that long.
+        var takesNoInputAfterFlush: Bool {
+            guard let inputWaitStart else {
+                return false
+            }
+
+            return MediaPlayback.nanoseconds().saturatingSubtracting(inputWaitStart) > 200_000_000
         }
 
         deinit {
@@ -62,8 +79,15 @@ extension MediaPlayback {
 
             let index = AMediaCodec_dequeueInputBuffer(codec, 0)
             guard index >= 0 else {
+                if isAwaitingInputAfterFlush, inputWaitStart == nil {
+                    inputWaitStart = MediaPlayback.nanoseconds()
+                }
+
                 return nil
             }
+
+            isAwaitingInputAfterFlush = false
+            inputWaitStart = nil
 
             var capacity = 0
             guard let buffer = AMediaCodec_getInputBuffer(codec, Int(index), &capacity) else {

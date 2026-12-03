@@ -131,6 +131,10 @@ extension MediaPlayback {
             fedBytes += bytes
         }
 
+        if decoding.video?.takesNoInputAfterFlush == true {
+            remakeVideoDecoder(&decoding)
+        }
+
         while let bytes = try decoding.audio?.feed(from: &decoding.audioPackets) {
             fedBytes += bytes
         }
