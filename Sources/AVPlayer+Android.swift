@@ -67,6 +67,7 @@ public final class AVPlayer {
         }
 
         playback.onFailure = { [weak self] in self?.status = .failed }
+        playback.onVideoSize = { [weak self] in self?.currentItem?.presentationSize = $0 }
 
         playback.onReady = { [weak self] in
             guard let self, status == .unknown else {

@@ -19,7 +19,13 @@ extension MediaPlayback {
             _ = AMediaExtractor_selectTrack(extractor.extractor, track.index)
         }
 
-        let imageReader = videoTrack.flatMap { makeImageReader(for: $0) }
+        let videoSize = videoTrack.flatMap { self.videoSize(of: $0) }
+        let imageReader = videoSize.flatMap { makeImageReader(width: $0.width, height: $0.height) }
+        if let videoSize {
+            let size = CGSize(width: CGFloat(videoSize.width), height: CGFloat(videoSize.height))
+            onMain { $0.onVideoSize?(size) }
+        }
+
         shared.withLock {
             $0.extractor = extractor
             $0.videoFormat = imageReader == nil ? nil : videoTrack?.format
@@ -79,7 +85,7 @@ extension MediaPlayback {
         }
     }
 
-    private func makeImageReader(for videoTrack: MediaExtractor.Track) -> VideoImageReader? {
+    private func videoSize(of videoTrack: MediaExtractor.Track) -> (width: Int, height: Int)? {
         guard
             let width = mediaFormatInteger(videoTrack.format, AMEDIAFORMAT_KEY_WIDTH),
             let height = mediaFormatInteger(videoTrack.format, AMEDIAFORMAT_KEY_HEIGHT)
@@ -87,7 +93,12 @@ extension MediaPlayback {
             return nil
         }
 
-        return VideoImageReader(width: width, height: height, onImage: { [weak self] in
+        return (width, height)
+    }
+
+    /// A reader for the decoder's images, which reports each one as a frame.
+    private func makeImageReader(width: Int, height: Int) -> VideoImageReader? {
+        VideoImageReader(width: width, height: height, onImage: { [weak self] in
             self?.onMain { $0.onFrame?() }
         })
     }

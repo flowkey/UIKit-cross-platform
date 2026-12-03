@@ -129,35 +129,64 @@ public enum AVAudioTimePitchAlgorithm: Sendable {
     case spectral, timeDomain, varispeed
 }
 
+@MainActor
 public final class AVPlayerItem {
     public let asset: AVAsset
     /// Accepted for compatibility. A changed rate always keeps the pitch through time-domain stretching.
     public var audioTimePitchAlgorithm: AVAudioTimePitchAlgorithm = .timeDomain
 
+    /// The video's size, once a player has read it from the file. Zero until then.
+    public internal(set) var presentationSize: CGSize = .zero {
+        didSet {
+            if presentationSize == oldValue {
+                return
+            }
+
+            for observer in presentationSizeObservers.values {
+                observer()
+            }
+        }
+    }
+
+    private var presentationSizeObservers: [Int: () -> Void] = [:]
+    private var lastObserverIdentifier = 0
+
     public init(asset: AVAsset) {
         self.asset = asset
     }
-}
 
-/// An observation made by `observe(_:changeHandler:)`.
-///
-/// It ends with `invalidate()` or when it is released.
-public final class NSKeyValueObservation {
-    private var onInvalidate: (() -> Void)?
+    /// Calls `changeHandler` whenever `presentationSize` changes.
+    ///
+    /// `keyPath` is there to match AVFoundation's signature. `presentationSize` is the only property it observes.
+    /// A key path to any other `CGSize` property, such as one an extension adds, gives an observation that never
+    /// reports.
+    public func observe(
+        _ keyPath: KeyPath<AVPlayerItem, CGSize>,
+        changeHandler: @escaping (AVPlayerItem, NSKeyValueObservedChange<CGSize>) -> Void
+    ) -> NSKeyValueObservation {
+        if keyPath != \AVPlayerItem.presentationSize {
+            return NSKeyValueObservation(onInvalidate: {})
+        }
 
-    init(onInvalidate: @escaping () -> Void) {
-        self.onInvalidate = onInvalidate
+        lastObserverIdentifier &+= 1
+        let identifier = lastObserverIdentifier
+
+        // An observation may be released off the main thread, so its entry goes on the next main turn.
+        let observation = NSKeyValueObservation(onInvalidate: { [weak self] in
+            guard let self else {
+                return
+            }
+
+            Task { @MainActor in _ = self.presentationSizeObservers.removeValue(forKey: identifier) }
+        })
+
+        presentationSizeObservers[identifier] = { [unowned self, weak observation] in
+            if observation?.isValid == true {
+                changeHandler(self, NSKeyValueObservedChange())
+            }
+        }
+
+        return observation
     }
-
-    var isValid: Bool { onInvalidate != nil }
-
-    public func invalidate() {
-        onInvalidate?()
-        onInvalidate = nil
-    }
-
-    deinit { invalidate() }
 }
-
-public struct NSKeyValueObservedChange<Value> {}
 #endif
