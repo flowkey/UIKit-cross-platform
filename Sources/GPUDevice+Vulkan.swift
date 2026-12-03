@@ -7,7 +7,7 @@ import VulkanCore
 @MainActor
 final class VulkanGPUDevice: GPUDevice {
     let context: VulkanContext
-    let retirement = VulkanRetirement()
+    let retirement: VulkanRetirement
     let maxTextureSize: Int
 
     let descriptorSetLayout: VkDescriptorSetLayout
@@ -23,15 +23,15 @@ final class VulkanGPUDevice: GPUDevice {
     var renderPasses: [VkFormat: (pass: VkRenderPass, pipeline: VkPipeline)] = [:]
     var presentingRenderPasses: [VkFormat: (pass: VkRenderPass, pipeline: VkPipeline)] = [:]
     /// Bound where a batch has no texture or mask.
-    private(set) var emptyTexture: VulkanTexture!
+    let emptyTexture: VulkanTexture
 
     /// Uploads, layout changes and mipmap generation, recorded at the start of the next command buffer.
     var pendingCommands: [(VkCommandBuffer) -> Void] = []
     /// Staging buffers of the pending uploads, destroyed once the frame that copies them has finished.
     var pendingStaging: [VulkanBuffer] = []
 
+    /// The frames in flight, the next one to draw first.
     var frames: [VulkanFrameResources] = []
-    var frameIndex = 0
     var screen: VulkanScreen?
 
     init?() {
@@ -42,17 +42,34 @@ final class VulkanGPUDevice: GPUDevice {
             return nil
         }
 
+        let retirement = VulkanRetirement()
+        let emptyTexture = VulkanTexture.make(
+            context: context,
+            retirement: retirement,
+            width: 1,
+            height: 1,
+            format: .rgba8,
+            mipLevelCount: 1,
+            isRenderTarget: false
+        )
+
+        guard let emptyTexture else {
+            return nil
+        }
+
         self.context = context
+        self.retirement = retirement
+        self.emptyTexture = emptyTexture
         let functions = context.functions
         let device = context.device
 
         var properties = VkPhysicalDeviceProperties()
         context.instanceFunctions.vkGetPhysicalDeviceProperties(context.physicalDevice, &properties)
-        maxTextureSize = Int(properties.limits.maxImageDimension2D)
+        maxTextureSize = Int(clamping: properties.limits.maxImageDimension2D)
 
-        let bindings = (0 ..< 2).map { binding in
+        let bindings = (0 ..< UInt32(2)).map { binding in
             var layoutBinding = VkDescriptorSetLayoutBinding()
-            layoutBinding.binding = UInt32(binding)
+            layoutBinding.binding = binding
             layoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
             layoutBinding.descriptorCount = 1
             layoutBinding.stageFlags = VkShaderStageFlags(VK_SHADER_STAGE_FRAGMENT_BIT.rawValue)
@@ -149,24 +166,10 @@ final class VulkanGPUDevice: GPUDevice {
             frames.append(frame)
         }
 
-        let white: [UInt8] = [255, 255, 255, 255]
-        let empty = white.withUnsafeBytes {
-            makeTexture(
-                width: 1,
-                height: 1,
-                format: .rgba8,
-                mipmapped: false,
-                isRenderTarget: false,
-                pixels: $0,
-                bytesPerRow: 4
-            )
+        // Opaque white, so an untextured batch samples 1 and keeps its color.
+        withUnsafeBytes(of: UInt32.max) {
+            replacePixels(of: emptyTexture, with: $0, bytesPerRow: 4)
         }
-
-        guard let empty = empty as? VulkanTexture else {
-            return nil
-        }
-
-        emptyTexture = empty
     }
 }
 #endif

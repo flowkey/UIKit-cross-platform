@@ -46,57 +46,39 @@ public final class UIScreen {
         self.maxTextureSize = CGFloat(renderer?.device.maxTextureSize ?? 16384)
     }
 
+    /// The screen of the app's window.
+    ///
+    /// Without a window or GPU device it draws nothing. The app still runs, and the error is logged.
     convenience init() {
         SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)
 
-        #if os(Android)
-        // The window is the whole screen, in pixels.
-        let androidScreenDimension = getAndroidScreenDimension()
-        let options: SDLWindowFlags = SDL_WINDOW_FULLSCREEN
-        var size = CGSize(width: androidScreenDimension.width, height: androidScreenDimension.height)
-        #else
-        var size = CGSize.pixel7Pro.landscape
-        let options: SDLWindowFlags = [SDL_WINDOW_ALLOW_HIGHDPI, SDL_WINDOW_RESIZABLE]
-        #endif
-
-        guard let window = __SDL_CreateWindow("", 0, 0, Int32(size.width), Int32(size.height), options.rawValue) else {
-            print(SDLError())
-            fatalError("SDL_CreateWindow failed")
+        let window: ScreenWindow
+        do {
+            window = try ScreenWindow()
+        } catch {
+            print("The screen draws nothing: \(error)")
+            self.init(window: nil, renderer: nil, bounds: .zero, scale: ScreenWindow.fallbackScale)
+            return
         }
 
         guard let device = GPU.device else {
-            fatalError("No GPU device")
+            print("The screen draws nothing: \(UIScreenError.noGPUDevice)")
+            self.init(window: window.handle, renderer: nil, bounds: window.bounds, scale: window.scale)
+            return
         }
 
-        #if os(Android)
-        // Bounds snap to whole points and `scale` is derived back from them.
-        // Then `bounds.width * scale` is the physical width exactly, and a fractional density such as 2.125 doesn't
-        // leave the rightmost physical column unrasterized.
-        let densityScale = androidScreenDimension.scale
-        let pointWidth = (size.width / densityScale).rounded()
-        let pointHeight = (size.height / densityScale).rounded()
-        let scale = size.width / pointWidth
-        size = CGSize(width: pointWidth, height: pointHeight)
-
-        // The window's surface reaches the device from the SurfaceView, in `onNativeSurfaceReady`.
-        #else
-        let nsWindow = Self.nsWindow(of: window)
-        let scale = nsWindow.backingScaleFactor
-
-        if let contentView = nsWindow.contentView {
-            (device as? MetalGPUDevice)?.attach(to: contentView, scale: scale)
+        #if os(macOS)
+        // On Android the window's surface reaches the device from the SurfaceView, in `onNativeSurfaceReady`.
+        if let contentView = Self.nsWindow(of: window.handle)?.contentView {
+            (device as? MetalGPUDevice)?.attach(to: contentView, scale: window.scale)
         }
         #endif
 
-        if size == .zero {
-            preconditionFailure("You need window dimensions to run")
-        }
-
         self.init(
-            window: window,
+            window: window.handle,
             renderer: GPURenderer(device: device),
-            bounds: CGRect(origin: .zero, size: size),
-            scale: scale
+            bounds: window.bounds,
+            scale: window.scale
         )
     }
 
@@ -123,41 +105,6 @@ extension UIScreen {
         #endif
     }
 }
-
-#if os(macOS)
-import class AppKit.NSWindow
-extension UIScreen {
-    static func nsWindow(of window: OpaquePointer) -> NSWindow {
-        var info = SDL_SysWMinfo()
-        var version = SDL_version()
-        SDL_GetVersion(&version)
-        info.version.major = version.major
-        info.version.minor = version.minor
-        info.version.patch = version.patch
-        SDL_GetWindowWMInfo(window, &info)
-        return info.info.cocoa.window.takeUnretainedValue()
-    }
-}
-#endif
-
-#if os(Android)
-import JNI
-
-fileprivate func getAndroidScreenDimension() -> (width: CGFloat, height: CGFloat, scale: CGFloat) {
-    guard
-        let dimension = try? jni.call(
-            "getScreenDimension",
-            on: getSDLView(),
-            returningObjectType: "org.libsdl.app.ScreenDimension"
-        ),
-        let width: JavaFloat = try? jni.GetField("width", from: dimension),
-        let height: JavaFloat = try? jni.GetField("height", from: dimension),
-        let scale: JavaFloat = try? jni.GetField("scale", from: dimension)
-    else { return(0, 0, 2) }
-
-    return (CGFloat(width), CGFloat(height), CGFloat(scale))
-}
-#endif
 
 @MainActor
 extension UIScreen {

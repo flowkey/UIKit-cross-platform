@@ -14,8 +14,10 @@ final class GPURenderer {
     var mask: (image: CGImage, frame: CGRect)?
 
     var frame = GPUFrame()
-    /// The pass being recorded last, and those it interrupted.
-    var passes: [PassRecording] = []
+    /// The pass being recorded.
+    var current = PassRecording.screen(pointSize: .zero, pixelsPerPoint: (1, 1))
+    /// The passes `current` interrupted, the one it returns to last.
+    var interruptedPasses: [PassRecording] = []
 
     /// Offscreen textures for group opacity, reused across frames. Each group in a frame gets its own.
     var groupTextures: [GPUTexture] = []
@@ -33,15 +35,21 @@ final class GPURenderer {
 
         /// The first of the frame's vertices recorded into this pass.
         var firstVertex = 0
+
+        static func screen(pointSize: CGSize, pixelsPerPoint: (x: CGFloat, y: CGFloat)) -> PassRecording {
+            PassRecording(
+                pass: GPUPass(target: nil),
+                pointSize: pointSize,
+                pixelsPerPoint: pixelsPerPoint,
+                savedTransform: CATransform3DIdentity,
+                savedClippingRect: nil,
+                savedMask: nil
+            )
+        }
     }
 
     init(device: GPUDevice) {
         self.device = device
-    }
-
-    var current: PassRecording {
-        get { passes[passes.count - 1] }
-        set { passes[passes.count - 1] = newValue }
     }
 
     var pixelsPerPoint: (x: CGFloat, y: CGFloat) { current.pixelsPerPoint }
@@ -65,29 +73,37 @@ final class GPURenderer {
             CGFloat(screenPixels.height) / pointSize.height
         )
 
-        let screen = PassRecording(
-            pass: GPUPass(target: nil),
-            pointSize: pointSize,
-            pixelsPerPoint: pixelsPerPoint,
-            savedTransform: transform,
-            savedClippingRect: nil,
-            savedMask: nil
-        )
-
-        passes = [screen]
+        current = .screen(pointSize: pointSize, pixelsPerPoint: pixelsPerPoint)
+        interruptedPasses = []
         return true
     }
 
     /// Draws the recorded frame. Returns false when the screen could not be drawn.
     func endFrame() -> Bool {
-        guard let screen = passes.popLast() else {
-            return false
+        frame.passes.append(current.pass)
+        collapseQuadsCoveredByLaterOpaqueRectangles(in: current)
+
+        defer {
+            frame = GPUFrame()
+            current.pass.batches = []
         }
 
-        frame.passes.append(screen.pass)
-        collapseQuadsCoveredByLaterOpaqueRectangles(in: screen)
-
-        defer { frame = GPUFrame() }
         return device.draw(frame)
+    }
+
+    /// Records into `recording` until `endPass`.
+    func beginPass(_ recording: PassRecording) {
+        interruptedPasses.append(current)
+        current = recording
+    }
+
+    /// Returns the recorded pass and goes back to the one it interrupted. Nil when no pass was begun.
+    func endPass() -> PassRecording? {
+        guard let interrupted = interruptedPasses.popLast() else {
+            return nil
+        }
+
+        defer { current = interrupted }
+        return current
     }
 }

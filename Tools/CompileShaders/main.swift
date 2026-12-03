@@ -34,26 +34,37 @@ func run(_ executable: String, _ arguments: [String]) throws {
     process.waitUntilExit()
 
     guard process.terminationStatus == 0 else {
-        let commandLine = "\(executable) \(arguments.joined(separator: " "))"
-        FileHandle.standardError.write(Data("\(commandLine) failed\n".utf8))
-        exit(1)
+        fail("\(executable) \(arguments.joined(separator: " ")) failed")
     }
 }
 
-/// The SPIR-V file's little-endian bytes as 32-bit words.
-func words(of bytes: [UInt8]) -> [UInt32] {
-    stride(from: 0, to: bytes.count, by: 4).map { index in
-        (0 ..< 4).reduce(UInt32(0)) { word, byte in word | UInt32(bytes[index + byte]) << (8 * byte) }
+/// The SPIR-V file's little-endian bytes as 32-bit words. Nil when the file isn't whole words.
+func words(of bytes: [UInt8]) -> [UInt32]? {
+    guard bytes.count.isMultiple(of: 4) else {
+        return nil
     }
+
+    return stride(from: 0, to: bytes.count, by: 4).map { littleEndianWord(bytes[$0 ..< $0 + 4]) }
+}
+
+func littleEndianWord(_ bytes: ArraySlice<UInt8>) -> UInt32 {
+    bytes.reversed().reduce(0) { $0 << 8 | UInt32($1) }
+}
+
+/// Writes `message` to standard error and exits with a failure.
+func fail(_ message: String) -> Never {
+    FileHandle.standardError.write(Data("\(message)\n".utf8))
+    exit(1)
 }
 
 /// The words as array literal lines, eight to a line.
 func literalLines(of words: [UInt32]) -> [String] {
-    stride(from: 0, to: words.count, by: 8).map { start in
-        let lineWords = words[start ..< min(start + 8, words.count)]
-        let literals = lineWords.map { "0x" + String(format: "%08x", $0) + "," }
-        return "        " + literals.joined(separator: " ")
-    }
+    stride(from: 0, to: words.count, by: 8).map { literalLine(of: words[$0 ..< min($0 + 8, words.count)]) }
+}
+
+func literalLine(of words: ArraySlice<UInt32>) -> String {
+    let literals = words.map { "0x" + String(format: "%08x", $0) + "," }
+    return "        " + literals.joined(separator: " ")
 }
 
 let sources = stages.map { "Shaders/\($0.source.lastPathComponent)" }.joined(separator: " and ")
@@ -65,19 +76,26 @@ var swift = """
 
     """
 
-for stage in stages {
-    let spirv = output.deletingLastPathComponent().appending(path: "\(typeName).\(stage.name).spv")
-    let spirvPath = spirv.path(percentEncoded: false)
-    try run(glslc, ["--target-env=vulkan1.1", "-O", "-o", spirvPath, stage.source.path(percentEncoded: false)])
+do {
+    for stage in stages {
+        let spirv = output.deletingLastPathComponent().appending(path: "\(typeName).\(stage.name).spv")
+        let spirvPath = spirv.path(percentEncoded: false)
+        try run(glslc, ["--target-env=vulkan1.1", "-O", "-o", spirvPath, stage.source.path(percentEncoded: false)])
 
-    if !validator.isEmpty {
-        try run(validator, ["--target-env", "vulkan1.1", spirvPath])
+        if !validator.isEmpty {
+            try run(validator, ["--target-env", "vulkan1.1", spirvPath])
+        }
+
+        guard let stageWords = words(of: [UInt8](try Data(contentsOf: spirv))) else {
+            fail("\(spirvPath) isn't whole 32-bit words")
+        }
+
+        let lines = literalLines(of: stageWords).joined(separator: "\n")
+        swift += "    static let \(stage.name): InlineArray<\(stageWords.count), UInt32> = [\n\(lines)\n    ]\n"
     }
 
-    let stageWords = words(of: [UInt8](try Data(contentsOf: spirv)))
-    let lines = literalLines(of: stageWords).joined(separator: "\n")
-    swift += "    static let \(stage.name): InlineArray<\(stageWords.count), UInt32> = [\n\(lines)\n    ]\n"
+    swift += "}\n#endif\n"
+    try swift.write(to: output, atomically: true, encoding: .utf8)
+} catch {
+    fail("CompileShadersTool: \(error)")
 }
-
-swift += "}\n#endif\n"
-try swift.write(to: output, atomically: true, encoding: .utf8)

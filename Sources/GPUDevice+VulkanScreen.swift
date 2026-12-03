@@ -67,14 +67,16 @@ extension VulkanGPUDevice {
             return nil
         }
 
-        return (Int(extent.width), Int(extent.height))
+        return (Int(clamping: extent.width), Int(clamping: extent.height))
     }
 
     /// A swapchain of the window's size, made again when it went out of date or the window's size changed.
     func readySwapchain(of screen: VulkanScreen, pixelSize: (width: Int, height: Int)) -> Bool {
         let swapchain = screen.swapchain
-        let widthChanged = swapchain.extent.width != UInt32(pixelSize.width)
-        let heightChanged = swapchain.extent.height != UInt32(pixelSize.height)
+        let width = UInt32(clamping: pixelSize.width)
+        let height = UInt32(clamping: pixelSize.height)
+        let widthChanged = swapchain.extent.width != width
+        let heightChanged = swapchain.extent.height != height
         let sizeChanged = widthChanged || heightChanged
         if swapchain.resources != nil, !swapchain.isOutOfDate, !swapchain.extentChanged, !sizeChanged {
             return true
@@ -83,11 +85,7 @@ extension VulkanGPUDevice {
         _ = context.functions.vkDeviceWaitIdle(context.device)
         destroyFramebuffers(of: screen)
 
-        let (result, previousResources) = swapchain.recreate(
-            width: UInt32(pixelSize.width),
-            height: UInt32(pixelSize.height)
-        )
-
+        let (result, previousResources) = swapchain.recreate(width: width, height: height)
         previousResources?.destroy(context: context)
         guard
             result == VK_SUCCESS,

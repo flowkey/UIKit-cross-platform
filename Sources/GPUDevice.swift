@@ -42,3 +42,14 @@ protocol GPUDevice: AnyObject {
     /// then draws the frame again later.
     func draw(_ frame: GPUFrame) -> Bool
 }
+
+extension UnsafeRawBufferPointer {
+    /// Whether the buffer holds `rowCount` rows that start `bytesPerRow` apart and are `packedBytesPerRow` long.
+    ///
+    /// Callers hand in pixels with their own sizes, and a texture upload must not read past them.
+    func holdsRows(_ rowCount: Int, bytesPerRow: Int, packedBytesPerRow: Int) -> Bool {
+        let (byteCount, overflowed) = bytesPerRow.multipliedReportingOverflow(by: rowCount)
+        let rowsFit = !overflowed && byteCount <= count
+        return rowCount >= 0 && packedBytesPerRow >= 0 && bytesPerRow >= packedBytesPerRow && rowsFit
+    }
+}

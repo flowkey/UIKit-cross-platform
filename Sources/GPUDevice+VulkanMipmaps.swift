@@ -30,7 +30,11 @@ extension VulkanGPUDevice {
             var region = VkImageCopy()
             region.srcSubresource = Self.colorLayers(mipLevel: 0)
             region.dstSubresource = Self.colorLayers(mipLevel: 0)
-            region.extent = VkExtent3D(width: UInt32(source.width), height: UInt32(source.height), depth: 1)
+            region.extent = VkExtent3D(
+                width: UInt32(clamping: source.width),
+                height: UInt32(clamping: source.height),
+                depth: 1
+            )
 
             context.functions.vkCmdCopyImage(
                 commandBuffer,
@@ -54,8 +58,8 @@ extension VulkanGPUDevice {
     /// Level 0 starts in `TRANSFER_DST_OPTIMAL`. Each level is blitted from the one before at half its size.
     func finishLevels(of texture: VulkanTexture, in commandBuffer: VkCommandBuffer) {
         let functions = context.functions
-        var width = Int32(texture.width)
-        var height = Int32(texture.height)
+        var width = Int32(clamping: texture.width)
+        var height = Int32(clamping: texture.height)
 
         for level in 1 ..< max(texture.mipLevelCount, 1) {
             barrier(
@@ -70,9 +74,9 @@ extension VulkanGPUDevice {
             let nextHeight = max(height / 2, 1)
 
             var blit = VkImageBlit()
-            blit.srcSubresource = Self.colorLayers(mipLevel: UInt32(level - 1))
+            blit.srcSubresource = Self.colorLayers(mipLevel: UInt32(clamping: level - 1))
             blit.srcOffsets = (VkOffset3D(x: 0, y: 0, z: 0), VkOffset3D(x: width, y: height, z: 1))
-            blit.dstSubresource = Self.colorLayers(mipLevel: UInt32(level))
+            blit.dstSubresource = Self.colorLayers(mipLevel: UInt32(clamping: level))
             blit.dstOffsets = (VkOffset3D(x: 0, y: 0, z: 0), VkOffset3D(x: nextWidth, y: nextHeight, z: 1))
 
             functions.vkCmdBlitImage(
@@ -160,8 +164,8 @@ extension VulkanGPUDevice {
         barrier.image = texture.image
         barrier.subresourceRange = VkImageSubresourceRange(
             aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue),
-            baseMipLevel: UInt32(levels.lowerBound),
-            levelCount: UInt32(levels.count),
+            baseMipLevel: UInt32(clamping: levels.lowerBound),
+            levelCount: UInt32(clamping: levels.count),
             baseArrayLayer: 0,
             layerCount: 1
         )

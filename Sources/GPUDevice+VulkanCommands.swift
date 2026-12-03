@@ -40,7 +40,11 @@ extension VulkanGPUDevice {
 
             var region = VkBufferImageCopy()
             region.imageSubresource = Self.colorLayers(mipLevel: 0)
-            region.imageExtent = VkExtent3D(width: UInt32(texture.width), height: UInt32(texture.height), depth: 1)
+            region.imageExtent = VkExtent3D(
+                width: UInt32(clamping: texture.width),
+                height: UInt32(clamping: texture.height),
+                depth: 1
+            )
 
             context.functions.vkCmdCopyImageToBuffer(
                 commandBuffer,

@@ -77,13 +77,17 @@ public class UIImage {
     /// The image's alpha, filled with `color`.
     @MainActor
     public func withTintColor(_ color: UIColor, renderingMode: RenderingMode) -> UIImage {
-        guard let pixels = cgImage.rgbaPixels() else {
+        let width = cgImage.width
+        let height = cgImage.height
+        guard
+            let pixels = cgImage.rgbaPixels(),
+            let byteCount = CGImage.byteCount(width: width, height: height, bytesPerPixel: 4),
+            pixels.count == byteCount
+        else {
             return self
         }
 
-        let width = cgImage.width
-        let height = cgImage.height
-        var tinted = [UInt8](repeating: 0, count: width * height * 4)
+        var tinted = [UInt8](repeating: 0, count: byteCount)
         for pixel in 0 ..< width * height {
             tinted[pixel * 4] = color.redValue
             tinted[pixel * 4 + 1] = color.greenValue

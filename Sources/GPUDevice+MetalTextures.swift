@@ -45,6 +45,11 @@ extension MetalGPUDevice {
     func replacePixels(of texture: GPUTexture, with pixels: UnsafeRawBufferPointer, bytesPerRow: Int) {
         guard
             let texture = texture as? MetalTexture,
+            pixels.holdsRows(
+                texture.height,
+                bytesPerRow: bytesPerRow,
+                packedBytesPerRow: texture.width * texture.format.bytesPerPixel
+            ),
             let baseAddress = pixels.baseAddress,
             let staging = device.makeBuffer(
                 bytes: baseAddress,

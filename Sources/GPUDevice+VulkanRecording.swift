@@ -96,8 +96,8 @@ extension VulkanGPUDevice {
 
             functions.vkCmdSetScissor(commandBuffer, 0, 1, &scissor)
 
-            let texture = batch.texture as? VulkanTexture ?? emptyTexture!
-            let mask = batch.mask as? VulkanTexture ?? emptyTexture!
+            let texture = batch.texture as? VulkanTexture ?? emptyTexture
+            let mask = batch.mask as? VulkanTexture ?? emptyTexture
             let sampler = batch.filter == .trilinear ? trilinearSampler : linearSampler
             let key = DescriptorKey(
                 texture: ObjectIdentifier(texture),
@@ -130,7 +130,14 @@ extension VulkanGPUDevice {
                 nil
             )
 
-            functions.vkCmdDraw(commandBuffer, UInt32(batch.vertexCount), 1, UInt32(batch.firstVertex), 0)
+            guard
+                let vertexCount = UInt32(exactly: batch.vertexCount),
+                let firstVertex = UInt32(exactly: batch.firstVertex)
+            else {
+                continue
+            }
+
+            functions.vkCmdDraw(commandBuffer, vertexCount, 1, firstVertex, 0)
         }
     }
 
@@ -150,8 +157,8 @@ extension VulkanGPUDevice {
         default: (rect.x, rect.y, rect.width, rect.height)
         }
 
-        let offset = VkOffset2D(x: Int32(x), y: Int32(y))
-        let extent = VkExtent2D(width: UInt32(turnedWidth), height: UInt32(turnedHeight))
+        let offset = VkOffset2D(x: Int32(clamping: x), y: Int32(clamping: y))
+        let extent = VkExtent2D(width: UInt32(clamping: turnedWidth), height: UInt32(clamping: turnedHeight))
         return VkRect2D(offset: offset, extent: extent)
     }
 

@@ -107,8 +107,8 @@ final class MetalGPUDevice: GPUDevice {
         }
 
         let size = screenLayer.bounds.size
-        let width = Int((size.width * screenLayer.contentsScale).rounded())
-        let height = Int((size.height * screenLayer.contentsScale).rounded())
+        let width = Int(clamping: (size.width * screenLayer.contentsScale).rounded())
+        let height = Int(clamping: (size.height * screenLayer.contentsScale).rounded())
         guard width > 0, height > 0 else {
             return nil
         }

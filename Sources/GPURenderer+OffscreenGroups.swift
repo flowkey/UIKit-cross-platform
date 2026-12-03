@@ -22,7 +22,7 @@ extension GPURenderer {
             firstVertex: frame.vertices.count
         )
 
-        passes.append(group)
+        beginPass(group)
         return true
     }
 
@@ -30,7 +30,7 @@ extension GPURenderer {
     ///
     /// Only that part is cleared, drawn and blended. With a `clip`, only where the clip lets it through.
     func endOffscreenGroup(opacity: Float, clip: GPUGroupClip? = nil) {
-        guard passes.count > 1, var group = passes.popLast(), let texture = group.pass.target else {
+        guard var group = endPass(), let texture = group.pass.target else {
             return
         }
 
@@ -127,7 +127,7 @@ extension GPURenderer {
         for vertex in frame.vertices[firstVertex...] {
             let position = vertex.position
             guard position.w > 0 else {
-                return GPUPixelRect(x: 0, y: 0, width: Int(targetWidth), height: Int(targetHeight))
+                return GPUPixelRect(x: 0, y: 0, width: Int(clamping: targetWidth), height: Int(clamping: targetHeight))
             }
 
             // Clip space has y up. The unit square has the top row first.
@@ -147,6 +147,11 @@ extension GPURenderer {
             return nil
         }
 
-        return GPUPixelRect(x: Int(left), y: Int(top), width: Int(right - left), height: Int(bottom - top))
+        return GPUPixelRect(
+            x: Int(clamping: left),
+            y: Int(clamping: top),
+            width: Int(clamping: right - left),
+            height: Int(clamping: bottom - top)
+        )
     }
 }

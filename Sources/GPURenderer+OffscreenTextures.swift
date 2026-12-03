@@ -45,7 +45,7 @@ extension GPURenderer {
     /// The image is cleared first, and drawn in its own pixels with no transform, clip or mask. The pass runs before
     /// the frame's screen pass.
     func drawIntoTexture(_ image: CGImage, _ body: () -> Void) {
-        guard let texture = image.texture, !passes.isEmpty else {
+        guard let texture = image.texture else {
             return
         }
 
@@ -58,14 +58,17 @@ extension GPURenderer {
             savedMask: mask
         )
 
-        passes.append(recording)
+        beginPass(recording)
         transform = CATransform3DIdentity
         clippingRect = nil
         mask = nil
 
         body()
 
-        let recorded = passes.removeLast()
+        guard let recorded = endPass() else {
+            return
+        }
+
         frame.passes.append(recorded.pass)
         transform = recorded.savedTransform
         clippingRect = recorded.savedClippingRect

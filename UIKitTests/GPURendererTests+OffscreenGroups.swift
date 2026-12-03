@@ -78,4 +78,24 @@ extension GPURendererTests {
         XCTAssertEqual(frame.passes.count, 1)
         XCTAssertNil(frame.passes.first?.target)
     }
+
+    func testEndingAGroupThatWasNeverBegunKeepsDrawingToTheScreen() throws {
+        let frame = try recordFrame {
+            renderer.endOffscreenGroup(opacity: 0.5)
+            renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .red, cornerRadius: 0)
+        }
+
+        XCTAssertEqual(frame.passes.count, 1)
+        XCTAssertEqual(frame.passes.first?.batches.first?.vertexCount, 6)
+    }
+
+    func testAnInfiniteClipIsKeptToTheTarget() throws {
+        let frame = try recordFrame {
+            renderer.clippingRect = CGRect(x: 10, y: -10, width: .infinity, height: .infinity)
+            renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .red, cornerRadius: 0)
+        }
+
+        let scissor = try XCTUnwrap(frame.passes.last?.batches.first?.scissor)
+        XCTAssertEqual(scissor, GPUPixelRect(x: 20, y: 0, width: 180, height: 100))
+    }
 }

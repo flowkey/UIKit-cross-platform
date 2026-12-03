@@ -138,15 +138,15 @@ extension GPURenderer {
         let firstVertex = frame.vertices.count - vertexCount
 
         if
-            var last = current.pass.batches.last,
+            let lastIndex = current.pass.batches.indices.last,
+            let last = current.pass.batches.last,
             last.texture === texture,
             last.mask === maskTexture,
             last.filter == filter,
             last.scissor == scissor,
             last.firstVertex + last.vertexCount == firstVertex
         {
-            last.vertexCount += vertexCount
-            current.pass.batches[current.pass.batches.count - 1] = last
+            current.pass.batches[lastIndex].vertexCount += vertexCount
         } else {
             let batch = GPUBatch(
                 texture: texture,
@@ -161,12 +161,23 @@ extension GPURenderer {
         }
     }
 
+    /// `rect` in the target's whole pixels, kept within the target.
+    ///
+    /// Layer geometry can be infinite, and a scissor beyond the target would overflow the backends' pixel arithmetic.
     private func scissorRect(for rect: CGRect) -> GPUPixelRect {
         let pixelsPerPoint = current.pixelsPerPoint
-        let minX = max(0, (rect.minX * pixelsPerPoint.x).rounded())
-        let minY = max(0, (rect.minY * pixelsPerPoint.y).rounded())
-        let maxX = max(minX, (rect.maxX * pixelsPerPoint.x).rounded())
-        let maxY = max(minY, (rect.maxY * pixelsPerPoint.y).rounded())
-        return GPUPixelRect(x: Int(minX), y: Int(minY), width: Int(maxX - minX), height: Int(maxY - minY))
+        let targetWidth = (current.pointSize.width * pixelsPerPoint.x).rounded()
+        let targetHeight = (current.pointSize.height * pixelsPerPoint.y).rounded()
+        let minX = min(max((rect.minX * pixelsPerPoint.x).rounded(), 0), targetWidth)
+        let minY = min(max((rect.minY * pixelsPerPoint.y).rounded(), 0), targetHeight)
+        let maxX = min(max((rect.maxX * pixelsPerPoint.x).rounded(), minX), targetWidth)
+        let maxY = min(max((rect.maxY * pixelsPerPoint.y).rounded(), minY), targetHeight)
+
+        return GPUPixelRect(
+            x: Int(clamping: minX),
+            y: Int(clamping: minY),
+            width: Int(clamping: maxX - minX),
+            height: Int(clamping: maxY - minY)
+        )
     }
 }

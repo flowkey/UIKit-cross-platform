@@ -128,11 +128,13 @@ final class VulkanFrameResources {
         let functions = context.functions
         let device = context.device
         while true {
-            if descriptorPoolsInUse == 0 || descriptorPoolsInUse > descriptorPools.count {
-                guard let pool = makeDescriptorPool() else {
-                    return nil
-                }
+            let poolIndex = descriptorPoolsInUse - 1
+            let poolInUse = descriptorPools.indices.contains(poolIndex) ? descriptorPools[poolIndex] : nil
+            guard let pool = poolInUse ?? makeDescriptorPool() else {
+                return nil
+            }
 
+            if poolInUse == nil {
                 descriptorPools.append(pool)
                 descriptorPoolsInUse = descriptorPools.count
             }
@@ -142,7 +144,7 @@ final class VulkanFrameResources {
             let result = VulkanCoreAllocateDescriptorSets(
                 functions.vkAllocateDescriptorSets,
                 device,
-                descriptorPools[descriptorPoolsInUse - 1],
+                pool,
                 setLayouts.span,
                 &descriptorSet
             )

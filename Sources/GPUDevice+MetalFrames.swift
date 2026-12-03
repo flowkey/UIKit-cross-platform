@@ -65,10 +65,14 @@ extension MetalGPUDevice {
         commandBuffer: any MTLCommandBuffer
     ) {
         let descriptor = MTLRenderPassDescriptor()
-        descriptor.colorAttachments[0].texture = target
-        descriptor.colorAttachments[0].loadAction = .clear
-        descriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-        descriptor.colorAttachments[0].storeAction = .store
+        guard let colorAttachment = descriptor.colorAttachments[0] else {
+            return
+        }
+
+        colorAttachment.texture = target
+        colorAttachment.loadAction = .clear
+        colorAttachment.clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
+        colorAttachment.storeAction = .store
 
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else {
             return
@@ -119,13 +123,21 @@ extension MetalGPUDevice {
         }
 
         let vertexDescriptor = MTLVertexDescriptor()
-        for attribute in 0 ..< 6 {
-            vertexDescriptor.attributes[attribute].format = .float4
-            vertexDescriptor.attributes[attribute].offset = attribute * 16
-            vertexDescriptor.attributes[attribute].bufferIndex = 0
+        for attributeIndex in 0 ..< 6 {
+            guard let attribute = vertexDescriptor.attributes[attributeIndex] else {
+                return nil
+            }
+
+            attribute.format = .float4
+            attribute.offset = attributeIndex * 16
+            attribute.bufferIndex = 0
         }
 
-        vertexDescriptor.layouts[0].stride = GPUVertex.stride
+        guard let layout = vertexDescriptor.layouts[0] else {
+            return nil
+        }
+
+        layout.stride = GPUVertex.stride
 
         let descriptor = MTLRenderPipelineDescriptor()
         descriptor.vertexFunction = library.makeFunction(name: "layerVertex")

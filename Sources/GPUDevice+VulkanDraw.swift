@@ -4,13 +4,12 @@ import VulkanCore
 
 extension VulkanGPUDevice {
     func draw(_ frame: GPUFrame) -> Bool {
-        guard let screen, let pixelSize = screenPixelSize else {
+        guard let screen, let pixelSize = screenPixelSize, let resources = frames.first else {
             return false
         }
 
         let functions = context.functions
         let device = context.device
-        let resources = frames[frameIndex]
         resources.recycle()
         // What was released since the last frame is destroyed once this frame, and so every earlier one, has finished.
         resources.retired.append(contentsOf: retirement.takeAll())
@@ -37,7 +36,13 @@ extension VulkanGPUDevice {
             screen.swapchain.isOutOfDate = true
         }
 
-        guard acquireResult == VK_SUCCESS || acquireResult == VK_SUBOPTIMAL_KHR else {
+        let imageIsAcquired = acquireResult == VK_SUCCESS || acquireResult == VK_SUBOPTIMAL_KHR
+        guard
+            imageIsAcquired,
+            let framebufferIndex = Int(exactly: imageIndex),
+            screen.framebuffers.indices.contains(framebufferIndex),
+            swapchainResources.renderFinished.indices.contains(framebufferIndex)
+        else {
             return false
         }
 
@@ -74,8 +79,8 @@ extension VulkanGPUDevice {
                     texture.framebuffer = makeFramebuffer(
                         view: texture.view,
                         renderPass: renderPass,
-                        width: UInt32(texture.width),
-                        height: UInt32(texture.height)
+                        width: UInt32(clamping: texture.width),
+                        height: UInt32(clamping: texture.height)
                     )
                 }
 
@@ -104,7 +109,7 @@ extension VulkanGPUDevice {
                     pass,
                     renderPass: renderPass,
                     pipeline: pipeline,
-                    framebuffer: screen.framebuffers[Int(imageIndex)],
+                    framebuffer: screen.framebuffers[framebufferIndex],
                     width: Int(screen.swapchain.extent.width),
                     height: Int(screen.swapchain.extent.height),
                     transform: screen.swapchain.transform,
@@ -118,7 +123,7 @@ extension VulkanGPUDevice {
 
         let waitSemaphores: [VulkanNullable<VkSemaphore>] = [resources.imageAvailable]
         let waitStages = [VkPipelineStageFlags(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue)]
-        let signalSemaphores: [VulkanNullable<VkSemaphore>] = [swapchainResources.renderFinished[Int(imageIndex)]]
+        let signalSemaphores: [VulkanNullable<VkSemaphore>] = [swapchainResources.renderFinished[framebufferIndex]]
         let commandBuffers: [VkCommandBuffer?] = [commandBuffer]
         let submitResult = context.withQueue {
             VulkanCoreQueueSubmit(
@@ -132,7 +137,7 @@ extension VulkanGPUDevice {
             )
         }
 
-        frameIndex = (frameIndex + 1) % frames.count
+        frames = Array(frames.dropFirst()) + [resources]
         guard submitResult == VK_SUCCESS, let present = functions.vkQueuePresentKHR else {
             return false
         }

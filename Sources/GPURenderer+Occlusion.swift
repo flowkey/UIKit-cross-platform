@@ -65,18 +65,35 @@ extension GPURenderer {
         }
     }
 
+    /// The indices of the quad's six vertices. Nil when the frame doesn't hold them all.
+    private func quadVertices(at firstVertex: Int) -> Range<Int>? {
+        guard firstVertex >= 0, firstVertex <= frame.vertices.count - 6 else {
+            return nil
+        }
+
+        return firstVertex ..< firstVertex + 6
+    }
+
     /// Moves all six vertices of the quad onto one point, so it draws nothing.
     private func collapseQuad(at firstVertex: Int) {
-        for index in firstVertex ..< firstVertex + 6 {
+        guard let quad = quadVertices(at: firstVertex) else {
+            return
+        }
+
+        for index in quad {
             frame.vertices[index].position = SIMD4(0, 0, 0, 1)
         }
     }
 
     /// The quad's extent in the target's pixels. Nil when a vertex is behind the viewer.
     private func pixelBounds(ofQuadAt firstVertex: Int, width: Float, height: Float) -> PixelBounds? {
+        guard let quad = quadVertices(at: firstVertex) else {
+            return nil
+        }
+
         var bounds = PixelBounds(minX: .infinity, minY: .infinity, maxX: -.infinity, maxY: -.infinity)
 
-        for vertex in frame.vertices[firstVertex ..< firstVertex + 6] {
+        for vertex in frame.vertices[quad] {
             let position = vertex.position
             guard position.w > 0 else {
                 return nil
@@ -98,29 +115,37 @@ extension GPURenderer {
 
     /// Moves the quad's corners onto `bounds`, in pixels.
     private func setQuad(at firstVertex: Int, to bounds: PixelBounds, width: Float, height: Float) {
+        guard let quad = quadVertices(at: firstVertex) else {
+            return
+        }
+
         let left = bounds.minX / width * 2 - 1
         let right = bounds.maxX / width * 2 - 1
         let top = 1 - bounds.minY / height * 2
         let bottom = 1 - bounds.maxY / height * 2
         let corners = [(left, top), (right, top), (left, bottom), (left, bottom), (right, top), (right, bottom)]
 
-        for (index, corner) in corners.enumerated() {
-            frame.vertices[firstVertex + index].position = SIMD4(corner.0, corner.1, 0, 1)
+        for (index, corner) in zip(quad, corners) {
+            frame.vertices[index].position = SIMD4(corner.0, corner.1, 0, 1)
         }
     }
 
     /// Whether the quad is an unmasked solid fill whose corners, in `appendTriangles`' order, line up with the axes.
     private func isSolidRectangle(at firstVertex: Int) -> Bool {
-        let quad = frame.vertices[firstVertex ..< firstVertex + 6]
-        let isSolid = quad.allSatisfy { Int($0.shape.w) == GPUDrawMode.solid.rawValue && $0.position.w == 1 }
+        guard let quad = quadVertices(at: firstVertex) else {
+            return false
+        }
+
+        let solid = Float(GPUDrawMode.solid.rawValue)
+        let isSolid = frame.vertices[quad].allSatisfy { $0.shape.w == solid && $0.position.w == 1 }
         guard isSolid else {
             return false
         }
 
-        let topLeft = quad[firstVertex].position
-        let topRight = quad[firstVertex + 1].position
-        let bottomLeft = quad[firstVertex + 2].position
-        let bottomRight = quad[firstVertex + 5].position
+        let topLeft = frame.vertices[quad.lowerBound].position
+        let topRight = frame.vertices[quad.lowerBound + 1].position
+        let bottomLeft = frame.vertices[quad.lowerBound + 2].position
+        let bottomRight = frame.vertices[quad.lowerBound + 5].position
 
         let edgesAreHorizontal = topLeft.y == topRight.y && bottomLeft.y == bottomRight.y
         let edgesAreVertical = topLeft.x == bottomLeft.x && topRight.x == bottomRight.x

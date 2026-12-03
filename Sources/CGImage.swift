@@ -71,8 +71,10 @@ public class CGImage {
         var channels: Int32 = 0
 
         let decoded = sourceData.withUnsafeBufferPointer { buffer -> UnsafeMutablePointer<UInt8>? in
-            let byteCount = Int32(buffer.count)
-            guard stbi_info_from_memory(buffer.baseAddress, byteCount, &width, &height, &channels) != 0 else {
+            guard
+                let byteCount = Int32(exactly: buffer.count),
+                stbi_info_from_memory(buffer.baseAddress, byteCount, &width, &height, &channels) != 0
+            else {
                 return nil
             }
 
@@ -159,11 +161,15 @@ public class CGImage {
     /// It mirrors the iOS CoreGraphics factory of the same name, so callers have one path.
     @MainActor
     public static func premultipliedRGBA(_ bytes: UnsafePointer<UInt8>, width: Int, height: Int) -> CGImage? {
-        CGImage(
+        guard let byteCount = byteCount(width: width, height: height, bytesPerPixel: 4) else {
+            return nil
+        }
+
+        return CGImage(
             width: width,
             height: height,
             format: .rgba8,
-            pixels: UnsafeRawBufferPointer(start: bytes, count: width * height * 4),
+            pixels: UnsafeRawBufferPointer(start: bytes, count: byteCount),
             bytesPerRow: width * 4,
             alphaInfo: .premultipliedLast,
             sourceData: nil
@@ -183,7 +189,6 @@ public class CGImage {
             samplerFilter = .trilinear
         }
     }
-
 }
 
 public enum CGImageAlphaInfo: UInt32 {

@@ -66,7 +66,7 @@ open class UILabel: UIView {
     // below `textPixels` at fractional scales, so rounding up recovers the whole pixel and text
     // that fits isn't clipped.
     private func wrapLengthInPixels(width: CGFloat) -> Int {
-        Int(min((width * (UIScreen.main.scale)).rounded(.up), CGFloat(Int32.max)))
+        Int(clamping: min((width * UIScreen.main.scale).rounded(.up), CGFloat(Int32.max)))
     }
 
     /// Wrap width in device pixels for the attributed-text path (0 = single line = no wrapping).
@@ -124,7 +124,7 @@ open class UILabel: UIView {
             return sizeInPixels / UIScreen.main.scale
         }
         if let lines = wrappedLines(width: size.width > 0 ? size.width : bounds.width), let renderer = font.fontRenderer {
-            return renderer.size(ofLines: lines) / (UIScreen.main.scale)
+            return renderer.size(ofLines: lines) / UIScreen.main.scale
         }
 
         guard let text = self.text else { return .zero }

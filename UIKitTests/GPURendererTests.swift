@@ -46,13 +46,8 @@ private final class RecordingDevice: GPUDevice {
 
 @MainActor
 final class GPURendererTests: XCTestCase {
-    private var device: RecordingDevice!
-    var renderer: GPURenderer!
-
-    override func setUp() async throws {
-        device = RecordingDevice()
-        renderer = GPURenderer(device: device)
-    }
+    private lazy var device = RecordingDevice()
+    lazy var renderer = GPURenderer(device: device)
 
     /// The screen is 100 x 50 points at 2 pixels a point.
     func recordFrame(_ body: () -> Void) throws -> GPUFrame {

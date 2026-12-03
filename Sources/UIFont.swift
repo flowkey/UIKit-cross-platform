@@ -36,7 +36,7 @@ open class UIFont {
 
     public init?(name: String, size: CGFloat) {
         let name = name.lowercased()
-        let size = Int32(size * UIScreen.main.scale)
+        let size = Int32(clamping: size * UIScreen.main.scale)
 
         self.fontName = name
         self.pointSize = CGFloat(size)
