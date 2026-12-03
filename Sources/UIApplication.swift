@@ -82,16 +82,28 @@ public enum UIStatusBarStyle {
 
 
 #if os(Android)
+import Android
 import JNI
 
-private let maxFrameRenderTimeInSeconds = 1.0 / 60.0
-
-// ******************
-// Requires Dispatch
-import Dispatch
 @_silgen_name("_dispatch_main_queue_callback_4CF")
-public func dispatchMainQueueCallback(_ msg: UnsafeMutableRawPointer?) -> Void
-// ******************
+private func drainDispatchMainQueue(_ message: UnsafeMutableRawPointer?)
+
+/// The eventfd libdispatch signals whenever the main queue (and so the main actor) has work.
+@_silgen_name("_dispatch_get_main_queue_handle_4CF")
+private func dispatchMainQueueEventFileDescriptor() -> Int32
+
+@_cdecl("Java_org_libsdl_app_SDLActivity_nativeMainQueueFileDescriptor")
+public func nativeMainQueueFileDescriptor(env: UnsafeMutablePointer<JNIEnv>?, javaClass: JavaObject?) -> JavaInt {
+    JavaInt(dispatchMainQueueEventFileDescriptor())
+}
+
+/// Called by the UI thread's looper whenever the main queue has work, as a CFRunLoop does on Apple platforms.
+@_cdecl("Java_org_libsdl_app_SDLActivity_nativeDrainMainQueue")
+public func nativeDrainMainQueue(env: UnsafeMutablePointer<JNIEnv>?, javaClass: JavaObject?) {
+    var signalCount: UInt64 = 0
+    _ = read(dispatchMainQueueEventFileDescriptor(), &signalCount, MemoryLayout<UInt64>.size)
+    drainDispatchMainQueue(nil)
+}
 
 @MainActor
 @_cdecl("Java_org_libsdl_app_SDLActivity_nativeProcessEventsAndRender")
@@ -99,29 +111,5 @@ public func nativeProcessEventsAndRender(env: UnsafeMutablePointer<JNIEnv>?, vie
     let frameTime = Timer()
     UIApplication.shared?.handleEventsIfNeeded()
     UIScreen.main?.render(window: UIApplication.shared?.keyWindow, atTime: frameTime)
-
-    // <Service the main queue / thread / actor>
-    // Note: this would be more efficiently and effectively
-    // served by the newer Swift executor APIs
-
-    // Arbitrary, but designed to get "a lot" of work done if needed
-    // without boosting baseline CPU usage noticeably above 0%:
-    let N = 64
-
-    for _ in 0 ..< N {
-        // This loop is designed to ensure the main queue is serviced
-        // thoroughly, especially on shutdown where the frame callback is no
-        // longer called regularly but there might still be cleanup work to
-        // do on the Main Actor e.g. upon deinit.
-        dispatchMainQueueCallback(nil)
-        if frameTime.elapsedTimeInMilliseconds > 8 {
-            // Process the main queue at least once per frame, up to N times
-            // provided that processing doesn't take us beyond 50% of the
-            // frame budget @60fps.
-            break
-        }
-    }
-
-    // </Service the main queue / thread / actor>
 }
 #endif

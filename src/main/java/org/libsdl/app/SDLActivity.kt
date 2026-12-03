@@ -11,9 +11,10 @@ import android.view.KeyEvent.*
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
+import android.os.Looper
+import android.os.MessageQueue
+import android.os.ParcelFileDescriptor
 import main.java.org.libsdl.app.*
 
 private const val TAG = "SDLActivity"
@@ -39,6 +40,26 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
         // and it is a major overhaul to change the native C code (there are a lot of dependencies)
         @JvmStatic
         internal var mSeparateMouseAndTouch = false
+
+        private var mainQueueFileDescriptor: ParcelFileDescriptor? = null
+        @JvmStatic private external fun nativeMainQueueFileDescriptor(): Int
+        @JvmStatic private external fun nativeDrainMainQueue()
+
+        /**
+         * Runs the main queue from the UI thread's looper whenever work arrives, as a CFRunLoop does on Apple platforms.
+         * Registered from Kotlin so the drain runs under the app's class loader, which JNI's FindClass looks classes up in.
+         */
+        private fun runMainQueueOnLooper() {
+            if (mainQueueFileDescriptor != null) return
+            val fileDescriptor = ParcelFileDescriptor.fromFd(nativeMainQueueFileDescriptor())
+            mainQueueFileDescriptor = fileDescriptor
+            Looper.getMainLooper().queue.addOnFileDescriptorEventListener(
+                fileDescriptor.fileDescriptor, MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT
+            ) { _, events ->
+                nativeDrainMainQueue()
+                events
+            }
+        }
     }
 
     private var mSurface: SurfaceView
@@ -182,6 +203,7 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
 
     private fun doNativeInitAndPostFrameCallbackIfNotRunning() {
         Log.v(TAG, "doNativeInitAndPostFrameCallbackIfNotRunning()")
+        runMainQueueOnLooper()
         nativeInit()
         postFrameCallbackIfNotRunning()
     }
@@ -195,15 +217,8 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
         // This eventually stops the run loop and nulls the native SDL.window
         this.nativeQuit()
 
-        // renderer should now be destroyed but we need to process events once more to clean up
+        // Handles the quit event, which lets go of the app.
         this.nativeProcessEventsAndRender()
-
-        // TODO: This is a hack that increases the likelihood that async tasks scheduled from 
-        // RootViewController deinit are executed
-        Handler(Looper.getMainLooper()).postDelayed({
-            nativeProcessEventsAndRender()
-            nativeProcessEventsAndRender()
-        }, 100L)
     }
 
     fun removeFrameCallback() {
@@ -342,11 +357,6 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
         onNativeSurfaceDestroyed()
         nativeDestroyScreen()
         removeFrameCallback()
-
-        repeat(10) {
-            // renderer should now be destroyed but we need to process events once more to clean up
-            this.nativeProcessEventsAndRender()
-        }
     }
 
     /** Called by SDL using JNI. */
