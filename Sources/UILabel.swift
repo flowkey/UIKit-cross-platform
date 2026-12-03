@@ -56,17 +56,35 @@ open class UILabel: UIView {
         layer.contentsGravity = textAlignment.contentsGravity()
     }
 
-    open var font: UIFont = .systemFont(ofSize: 16) {
-        didSet { if font != oldValue { setNeedsDisplay() } }
+    private static let defaultFont: UIFont = .systemFont(ofSize: 16)
+
+    open var font: UIFont! = defaultFont {
+        didSet {
+            if font == nil { font = Self.defaultFont }
+            if font != oldValue { setNeedsDisplay() }
+        }
     }
 
     override open var frame: CGRect {
         didSet { if oldValue.size != frame.size { setNeedsDisplay() } }
     }
 
+    // Available width in device pixels, rounded up to a whole pixel. A label sized to exactly
+    // fit stores its width as `textPixels / scale`; multiplying back by scale can land a hair
+    // below `textPixels` at fractional scales, so rounding up recovers the whole pixel and text
+    // that fits isn't clipped.
+    private func wrapLengthInPixels(width: CGFloat) -> Int {
+        Int(min((width * (UIScreen.lastKnownScreenScale ?? 2)).rounded(.up), CGFloat(Int32.max)))
+    }
+
     /// Wrap width in device pixels for the attributed-text path (0 = single line = no wrapping).
     private var attributedWrapLength: Int {
-        Int((numberOfLines != 1 ? bounds.width : 0) * (UIScreen.lastKnownScreenScale ?? 2))
+        numberOfLines != 1 ? wrapLengthInPixels(width: bounds.width) : 0
+    }
+
+    private func wrappedLines(width: CGFloat) -> [String]? {
+        guard numberOfLines != 1, let text = text, width > 0, let renderer = font.fontRenderer else { return nil }
+        return renderer.wordWrappedLines(of: text, wrapLength: wrapLengthInPixels(width: width), maximumLineCount: numberOfLines, truncatesTail: lineBreakMode == .byTruncatingTail)
     }
 
     open override func draw() {
@@ -75,20 +93,18 @@ open class UILabel: UIView {
             layer.contents = FontRenderer.renderAttributedString(attributedText, color: textColor, wrapLength: attributedWrapLength, alignment: textAlignment, defaultFont: font)
             return
         }
+        guard let text, let renderer = font.fontRenderer else {
+            layer.contents = nil
+            return
+        }
+        if let lines = wrappedLines(width: bounds.width) {
+            layer.contents = renderer.render(lines: lines, color: textColor, wrapLength: wrapLengthInPixels(width: bounds.width), alignment: textAlignment)
+            return
+        }
         // Single-line, tail-truncating labels get a trailing ellipsis to fit their width, matching
         // UIKit's default behaviour instead of overflowing/clipping.
-        var textToRender = text
-        if numberOfLines == 1, lineBreakMode == .byTruncatingTail, let text = text, bounds.width > 0, let renderer = font.fontRenderer {
-            // Available width in device pixels, rounded up to a whole pixel. A label sized to exactly
-            // fit stores its width as `textPixels / scale`; multiplying back by scale can land a hair
-            // below `textPixels` at fractional scales, so rounding up recovers the whole pixel and text
-            // that fits isn't clipped.
-            let availableWidthInPixels = (bounds.width * (UIScreen.lastKnownScreenScale ?? 2)).rounded(.up)
-            textToRender = renderer.truncateTextIfNeeded(text, wrapLength: availableWidthInPixels)
-        }
-
-        let wrapLength = (numberOfLines != 1) ? bounds.width : 0
-        layer.contents = font.render(textToRender, color: textColor, wrapLength: wrapLength, alignment: textAlignment)
+        let truncates = numberOfLines == 1 && lineBreakMode == .byTruncatingTail && bounds.width > 0
+        layer.contents = renderer.render(truncates ? renderer.truncateTextIfNeeded(text, wrapLength: CGFloat(wrapLengthInPixels(width: bounds.width))) : text, color: textColor)
     }
 
     override open func display(_ layer: CALayer) {
@@ -109,11 +125,12 @@ open class UILabel: UIView {
         if let attributedText = attributedText {
             return FontRenderer.getAttributedStringSize(attributedText, wrapLength: attributedWrapLength, defaultFont: font) / (UIScreen.lastKnownScreenScale ?? 2)
         }
+        if let lines = wrappedLines(width: size.width > 0 ? size.width : bounds.width), let renderer = font.fontRenderer {
+            return renderer.size(ofLines: lines) / (UIScreen.lastKnownScreenScale ?? 2)
+        }
 
         guard let text = self.text else { return .zero }
-        let wrapLength = (numberOfLines != 1) ? bounds.width : 0
-
-        return text.size(with: self.font, wrapLength: wrapLength)
+        return text.size(with: self.font)
     }
 
     open var shadowColor: UIColor? {

@@ -127,25 +127,9 @@ public class FontRenderer {
         return false
     }
 
-    func render(_ text: String?, color: UIColor, wrapLength: Int = 0, alignment: NSTextAlignment = .left) -> CGImage? {
-        guard let text = text else { return nil }
-
-        if wrapLength <= 0 && needsFallback(text) {
-            return renderWithFallback(text, color: color)
-        }
-
-        // SDL_ttf renders wrapped lines left-aligned only. For centered/right text we compose the
-        // lines ourselves so each line is aligned within the wrap width.
-        if wrapLength > 0 && alignment != .left {
-            return renderWrapped(wrapLines(of: text, wrapLength: wrapLength), color: color, wrapLength: wrapLength, alignment: alignment)
-        }
-
-        guard
-            let surface = (wrapLength > 0) ?
-                TTF_RenderUTF8_Blended_Wrapped(rawPointer, text, color.sdlColor, UInt32(wrapLength)) :
-                TTF_RenderUTF8_Blended(rawPointer, text, color.sdlColor)
-            else { return nil }
-
+    func render(_ text: String, color: UIColor) -> CGImage? {
+        if needsFallback(text) { return renderWithFallback(text, color: color) }
+        guard let surface = TTF_RenderUTF8_Blended(rawPointer, text, color.sdlColor) else { return nil }
         defer { SDL_FreeSurface(surface) }
         return CGImage(surface: surface)
     }
@@ -164,41 +148,73 @@ public class FontRenderer {
         var characters = Array(text)
         while !characters.isEmpty {
             characters.removeLast()
-            let candidate = String(characters) + ellipsis
+            let candidate = String(characters).trimmingTrailingWhitespace() + ellipsis
             if CGFloat(size(candidate).width) <= wrapLength { return candidate }
         }
         return ellipsis
     }
 
-    /// Greedily wraps `text` into lines that each fit within `wrapLength` (pixels), breaking on
-    /// spaces and honouring explicit newlines. Matches the line breaking counted by `multilineSize`.
-    func wrapLines(of text: String, wrapLength: Int) -> [String] {
-        guard wrapLength > 0 else { return [text] }
+    /// Wraps `text` as UIKit's word wrapping does into at most `maximumLineCount` lines (0 for no limit), ending the
+    /// last line with an ellipsis when `truncatesTail` and text is left over.
+    func wordWrappedLines(of text: String, wrapLength: Int, maximumLineCount: Int, truncatesTail: Bool) -> [String] {
+        let ranges = wordWrappedLineRanges(of: text, wrapLength: wrapLength, maximumLineCount: maximumLineCount)
+        guard maximumLineCount > 0, ranges.count > maximumLineCount else { return ranges.map { String(text[$0]) } }
+        let keptLines = ranges.prefix(maximumLineCount).map { String(text[$0]) }
+        guard truncatesTail else { return keptLines }
+        let lastLine = String(text[ranges[maximumLineCount - 1].lowerBound..<ranges[maximumLineCount].upperBound].prefix { !$0.isNewline })
+        return keptLines.dropLast() + [truncateTextIfNeeded(lastLine + "…", wrapLength: CGFloat(wrapLength))]
+    }
 
-        var lines: [String] = []
-        for paragraph in text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
-            var currentLine = ""
-            for word in paragraph.split(separator: " ", omittingEmptySubsequences: false).map(String.init) {
-                let candidate = currentLine.isEmpty ? word : currentLine + " " + word
-                var candidateWidth: Int32 = 0
-                var candidateHeight: Int32 = 0
-                TTF_SizeUTF8(rawPointer, candidate, &candidateWidth, &candidateHeight)
-
-                if currentLine.isEmpty || Int(candidateWidth) <= wrapLength {
-                    currentLine = candidate
+    /// Breaks after spaces and hyphens, splits a word wider than `wrapLength` and honours explicit newlines.
+    private func wordWrappedLineRanges(of text: String, wrapLength: Int, maximumLineCount: Int) -> [Range<String.Index>] {
+        var ranges: [Range<String.Index>] = []
+        var lineStart = text.startIndex
+        // Where the current line can end and the next one start: before a space, or after a hyphen.
+        var lastBreak: (lineEnd: String.Index, nextLineStart: String.Index)?
+        var index = text.startIndex
+        while index < text.endIndex, maximumLineCount == 0 || ranges.count <= maximumLineCount {
+            let character = text[index]
+            let next = text.index(after: index)
+            if character.isNewline {
+                ranges.append(lineStart..<index)
+                lineStart = next
+                index = next
+                lastBreak = nil
+            } else if character != " ", index > lineStart, width(of: text[lineStart..<next]) > wrapLength {
+                if let lastBreak, lastBreak.lineEnd > lineStart {
+                    ranges.append(lineStart..<lastBreak.lineEnd)
+                    lineStart = lastBreak.nextLineStart
                 } else {
-                    lines.append(currentLine)
-                    currentLine = word
+                    ranges.append(lineStart..<index)
+                    lineStart = index
                 }
+                index = lineStart
+                lastBreak = nil
+            } else {
+                if character == " " {
+                    lastBreak = (index, next)
+                } else if character == "-" || character == "–" {
+                    lastBreak = (next, next)
+                }
+                index = next
             }
-            lines.append(currentLine)
         }
-        return lines
+        ranges.append(lineStart..<text.endIndex)
+        return ranges
+    }
+
+    private func width(of text: Substring) -> Int {
+        Int(size(String(text)).width)
+    }
+
+    func size(ofLines lines: [String]) -> CGSize {
+        let widestLine = lines.map { width(of: Substring($0)) }.max() ?? 0
+        return CGSize(width: widestLine, height: Int(Self.totalHeight(lineCount: lines.count, lineHeight: TTF_FontHeight(rawPointer))))
     }
 
     /// Composes pre-wrapped `lines` into a single surface of `wrapLength` width, positioning each
     /// line according to `alignment`.
-    private func renderWrapped(_ lines: [String], color: UIColor, wrapLength: Int, alignment: NSTextAlignment) -> CGImage? {
+    func render(lines: [String], color: UIColor, wrapLength: Int, alignment: NSTextAlignment) -> CGImage? {
         let lineHeight = TTF_FontHeight(rawPointer)
         let height = Self.totalHeight(lineCount: lines.count, lineHeight: lineHeight)
 
@@ -281,91 +297,8 @@ private func blit(_ surface: UnsafeMutablePointer<SDLSurface>, onto target: Unsa
     SDL_UpperBlit(surface, nil, target, &destination)
 }
 
-/// Extra vertical padding between wrapped lines, matching SDL_ttf's own 2px inter-line gap.
+/// Extra vertical padding between wrapped lines, as SDL_ttf's own wrapping used.
 private let lineSpacing: Int32 = 2
-
-// Optimise perf
-private let newLineR = Int32("\r".utf8.first!)
-private let newLineN = Int32("\n".utf8.first!)
-
-extension FontRenderer {
-    private func charIsDelimiter(_ char: CChar) -> Bool {
-        let wrappingDelimiters = " -\t\r\n"
-        return strchr(wrappingDelimiters, Int32(char)) != nil
-    }
-
-    internal func multilineSize(of text: String, wrapLength: UInt) -> CGSize {
-        return multilineSize(of: text, wrapLength: Int(wrapLength))
-    }
-
-    private func multilineSize(of text: UnsafePointer<CChar>, wrapLength: Int) -> CGSize {
-        guard wrapLength > 0 else { return .zero }
-        let lineSpace = Int(lineSpacing)
-
-        var textLineHeight: Int32 = 0
-
-        var tok = UnsafeMutablePointer(mutating: text)
-        let end = tok + SDL_strlen(text)
-
-        var lines = [UnsafeMutablePointer<CChar>]()
-        repeat {
-            lines.append(tok)
-
-            /* Look for the end of the line */
-
-            var searchIndex =
-                strchr(tok, newLineR) ??
-                    strchr(tok, newLineN) ??
-                    end
-
-            var firstCharOfNextLine = searchIndex + 1
-
-            /* Get the longest string that will fit in the desired space */
-            while true {
-                /* Strip trailing whitespace */
-                while searchIndex > tok && charIsDelimiter(searchIndex[-1]) {
-                    searchIndex -= 1
-                }
-
-                if searchIndex == tok {
-                    if charIsDelimiter(searchIndex.pointee) {
-                        searchIndex.pointee = CChar(0)
-                    }
-                    break
-                }
-
-                let delim = searchIndex.pointee
-                searchIndex.pointee = CChar(0)
-
-                var textLineWidth: Int32 = 0
-                TTF_SizeUTF8(self.rawPointer, tok, &textLineWidth, &textLineHeight)
-
-                if (UInt32(textLineWidth) <= wrapLength) {
-                    break
-                } else {
-                    /* Back up and try again... */
-                    searchIndex.pointee = delim
-                }
-
-                while searchIndex > tok && !charIsDelimiter(searchIndex[-1]) {
-                    searchIndex -= 1
-                }
-
-                if searchIndex > tok {
-                    firstCharOfNextLine = searchIndex
-                }
-            }
-
-            tok = firstCharOfNextLine
-        } while (tok < end)
-
-        let linesCount = lines.count
-        let combinedTextHeight = Int(textLineHeight) * linesCount
-        let combinedLineSpacing = lineSpace * (linesCount - 1)
-
-        return CGSize(width: wrapLength, height: combinedTextHeight + combinedLineSpacing)
-    }
-}
 
 // Not `@MainActor` — Foundation's `NSAttributedString` isn't isolated. The stored `UIFont` is only
 // *used* (via `fontRenderer`) in `tokenize`, which runs on the main actor; holding the reference here
@@ -496,5 +429,11 @@ extension FontRenderer {
                 }
             }
         }
+    }
+}
+
+private extension String {
+    func trimmingTrailingWhitespace() -> String {
+        String(reversed().drop { $0.isWhitespace }.reversed())
     }
 }

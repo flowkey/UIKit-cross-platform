@@ -111,7 +111,7 @@ public final class AVPlayerLayer: CALayer {
             contents = VideoTexture(width: width, height: height, format: GPU_FORMAT_BGRA)
         }
 
-        contents?.replacePixels(with: pixelBytes, bytesPerPixel: 4)
+        contents?.replacePixels(with: pixelBytes, bytesPerPixel: 4, bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer))
     }
 }
 #endif // os(macOS)

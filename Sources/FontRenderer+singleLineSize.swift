@@ -111,9 +111,8 @@ extension FontRenderer {
 
             let glyph = fontToUse.pointee.current.pointee
 
-            let spaceCharacterCode: UInt32 = 32
-            let newLineCharacterCode: UInt32 = 10
-            if characterCode != spaceCharacterCode, characterCode != newLineCharacterCode, glyph.maxx - glyph.minx <= 0 {
+            let isWhitespace = Unicode.Scalar(characterCode)?.properties.isWhitespace ?? false
+            if !isWhitespace, glyph.maxx - glyph.minx <= 0 {
                 return nil
             }
 
