@@ -19,7 +19,15 @@ extension MediaPlayback {
             _ = AMediaExtractor_selectTrack(extractor.extractor, track.index)
         }
 
-        let imageReader = videoTrack.flatMap { makeImageReader(for: $0) }
+        let videoSize = videoTrack.flatMap { track in
+            mediaFormatInteger(track.format, AMEDIAFORMAT_KEY_WIDTH).flatMap { width in
+                mediaFormatInteger(track.format, AMEDIAFORMAT_KEY_HEIGHT).map { (width: width, height: $0) }
+            }
+        }
+        let imageReader = videoSize.flatMap { VideoImageReader(width: $0.width, height: $0.height) }
+        if let videoSize {
+            onMain { $0.onVideoSize?(CGSize(width: CGFloat(videoSize.width), height: CGFloat(videoSize.height))) }
+        }
         shared.withLock {
             $0.extractor = extractor
             $0.videoFormat = imageReader == nil ? nil : videoTrack?.format

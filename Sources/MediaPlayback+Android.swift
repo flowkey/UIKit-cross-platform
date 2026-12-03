@@ -75,6 +75,8 @@ final class MediaPlayback: @unchecked Sendable {
     /// Called on the main thread when the end is reached.
     var onEnd: (@MainActor () -> Void)?
     var onFailure: (@MainActor () -> Void)?
+    /// Called on the main thread once the video track's size is known.
+    var onVideoSize: (@MainActor (CGSize) -> Void)?
 
     /// Why decoding stopped, which fails the player.
     enum Failure: Error {

@@ -129,13 +129,36 @@ public enum AVAudioTimePitchAlgorithm: Sendable {
     case spectral, timeDomain, varispeed
 }
 
+@MainActor
 public final class AVPlayerItem {
     public let asset: AVAsset
     /// Accepted for compatibility. A changed rate always keeps the pitch through time-domain stretching.
     public var audioTimePitchAlgorithm: AVAudioTimePitchAlgorithm = .timeDomain
 
+    /// The video's size, once a player has read it from the file; zero until then.
+    public internal(set) var presentationSize: CGSize = .zero {
+        didSet { if presentationSize != oldValue { presentationSizeObservers.values.forEach { $0() } } }
+    }
+
+    private var presentationSizeObservers: [Int: () -> Void] = [:]
+    private var lastObserverIdentifier = 0
+
     public init(asset: AVAsset) {
         self.asset = asset
+    }
+
+    /// Calls `changeHandler` whenever `presentationSize`, the one observable property, changes.
+    public func observe<Value>(
+        _ keyPath: KeyPath<AVPlayerItem, Value>,
+        changeHandler: @escaping (AVPlayerItem, NSKeyValueObservedChange<Value>) -> Void
+    ) -> NSKeyValueObservation {
+        precondition(keyPath == \AVPlayerItem.presentationSize, "Only presentationSize can be observed")
+        lastObserverIdentifier += 1
+        let identifier = lastObserverIdentifier
+        presentationSizeObservers[identifier] = { [unowned self] in changeHandler(self, NSKeyValueObservedChange()) }
+        return NSKeyValueObservation { [weak self] in
+            MainActor.assumeIsolated { _ = self?.presentationSizeObservers.removeValue(forKey: identifier) }
+        }
     }
 }
 
