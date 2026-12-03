@@ -23,9 +23,14 @@ public class UIImage {
         )
     }
 
-    /// As on iOS: if no file extension is provided, assume `.png`.
+    /// As on iOS: if no file extension is provided, look for an `.svg`, rasterised at the screen's scale, or a `.png`.
     public convenience init?(named name: String) {
         let (pathWithoutExtension, fileExtension) = name.pathAndExtension()
+
+        if fileExtension.isEmpty || fileExtension == ".svg", let data = Data._fromPathCrossPlatform(pathWithoutExtension + ".svg") {
+            self.init(svgData: data)
+            return
+        }
 
         // e.g. ["@3x", "@2x", ""]
         let scale = Int(UIScreen.main.scale.rounded())
@@ -34,7 +39,7 @@ public class UIImage {
             + [""] // it's possible to have no scale string (e.g. "image.png")
 
         for scaleString in possibleScaleStrings {
-            let attemptedFilePath = "\(pathWithoutExtension)\(scaleString)\(fileExtension)"
+            let attemptedFilePath = "\(pathWithoutExtension)\(scaleString)\(fileExtension.isEmpty ? ".png" : fileExtension)"
             if let data = Data._fromPathCrossPlatform(attemptedFilePath) {
                 self.init(data: data, scale: attemptedFilePath.extractImageScale())
                 return
@@ -115,7 +120,7 @@ private extension String {
         let path = self.asAbsolutePath()
         let pathExtension = (path as NSString).pathExtension
         let pathWithoutExtension = (path as NSString).deletingPathExtension
-        return (pathWithoutExtension, "." + (pathExtension.isEmpty ? "png" : pathExtension))
+        return (pathWithoutExtension, pathExtension.isEmpty ? "" : "." + pathExtension)
     }
 
     func extractImageScale() -> CGFloat {
@@ -146,7 +151,7 @@ private extension String {
         let path = self.asAbsolutePath()
         let result = try! regex.wholeMatch(in: path)!
 
-        return (String(result.1), String(result.2 ?? ".png"))
+        return (String(result.1), String(result.2 ?? ""))
     }
 
     func extractImageScale() -> CGFloat {

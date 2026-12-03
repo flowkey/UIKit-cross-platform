@@ -74,6 +74,7 @@
 		5C6AB7191ED3BECD006F90AC /* CALayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6AB7111ED3BECD006F90AC /* CALayer.swift */; };
 		5C6AB71B1ED3BECD006F90AC /* UIColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6AB7131ED3BECD006F90AC /* UIColor.swift */; };
 		5C6AB71C1ED3BECD006F90AC /* UIImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6AB7141ED3BECD006F90AC /* UIImage.swift */; };
+		C5F6A0022FD0000000ABCDEF /* UIImage+SVG.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5F6A0012FD0000000ABCDEF /* UIImage+SVG.swift */; };
 		5C6AB71D1ED3BECD006F90AC /* UIImageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6AB7151ED3BECD006F90AC /* UIImageView.swift */; };
 		5C6AB71E1ED3BECD006F90AC /* UIView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6AB7161ED3BECD006F90AC /* UIView.swift */; };
 		5C6AB71F1ED3BECD006F90AC /* UIWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6AB7171ED3BECD006F90AC /* UIWindow.swift */; };
@@ -135,6 +136,7 @@
 		5CE5C57A1EDDAE5000680154 /* CGPath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CE5C5791EDDAE5000680154 /* CGPath.swift */; };
 		5CF2BEEE1F8D1BD7009FCA1E /* UIFontTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CF2BEED1F8D1BD7009FCA1E /* UIFontTests.swift */; };
 		5CF33D692CE5561B00BCAC3C /* SDL in Frameworks */ = {isa = PBXBuildFile; productRef = 5CF33D682CE5561B00BCAC3C /* SDL */; };
+		C5F6A0052FD0000000ABCDEF /* ThorVGCpp in Frameworks */ = {isa = PBXBuildFile; productRef = C5F6A0042FD0000000ABCDEF /* ThorVGCpp */; };
 		5CF33D6B2CE556CE00BCAC3C /* Math.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CF33D6A2CE556CE00BCAC3C /* Math.swift */; };
 		5CFBD23E1EF8145C00BC9EBB /* FontRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CFBD23D1EF8145C00BC9EBB /* FontRenderer.swift */; };
 		5CFFFA172017457100D989BC /* UIViewTests+subviews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CFFFA162017457100D989BC /* UIViewTests+subviews.swift */; };
@@ -296,6 +298,7 @@
 		5C6AB7111ED3BECD006F90AC /* CALayer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = CALayer.swift; path = Sources/CALayer.swift; sourceTree = SOURCE_ROOT; };
 		5C6AB7131ED3BECD006F90AC /* UIColor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = UIColor.swift; path = Sources/UIColor.swift; sourceTree = SOURCE_ROOT; };
 		5C6AB7141ED3BECD006F90AC /* UIImage.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = UIImage.swift; path = Sources/UIImage.swift; sourceTree = SOURCE_ROOT; };
+		C5F6A0012FD0000000ABCDEF /* UIImage+SVG.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "UIImage+SVG.swift"; path = "Sources/UIImage+SVG.swift"; sourceTree = SOURCE_ROOT; };
 		5C6AB7151ED3BECD006F90AC /* UIImageView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = UIImageView.swift; path = Sources/UIImageView.swift; sourceTree = SOURCE_ROOT; };
 		5C6AB7161ED3BECD006F90AC /* UIView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = UIView.swift; path = Sources/UIView.swift; sourceTree = SOURCE_ROOT; };
 		5C6AB7171ED3BECD006F90AC /* UIWindow.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = UIWindow.swift; path = Sources/UIWindow.swift; sourceTree = SOURCE_ROOT; };
@@ -424,6 +427,7 @@
 				5C27E7DF1ECB2F9100F5020D /* Carbon.framework in Frameworks */,
 				5C27E7E01ECB2F9100F5020D /* CoreFoundation.framework in Frameworks */,
 				5CF33D692CE5561B00BCAC3C /* SDL in Frameworks */,
+				C5F6A0052FD0000000ABCDEF /* ThorVGCpp in Frameworks */,
 				5C27E7E11ECB2F9100F5020D /* IOKit.framework in Frameworks */,
 				5C27E7E21ECB2F9100F5020D /* CoreVideo.framework in Frameworks */,
 				5C27E7E31ECB2F9100F5020D /* CoreAudio.framework in Frameworks */,
@@ -559,6 +563,7 @@
 				5C6AB76D1ED5B8DB006F90AC /* UIGestureRecognizer.swift */,
 				83AB7B5B1F2B6A2000C7997D /* UIGestureRecognizerDelegate.swift */,
 				5C6AB7141ED3BECD006F90AC /* UIImage.swift */,
+				C5F6A0012FD0000000ABCDEF /* UIImage+SVG.swift */,
 				5C6AB7151ED3BECD006F90AC /* UIImageView.swift */,
 				83E5F7F21EF8188400279C59 /* UILabel.swift */,
 				5CE5C56E1EDC39E100680154 /* UIPanGestureRecognizer.swift */,
@@ -879,6 +884,7 @@
 			mainGroup = 5C27E7A41ECB2F6500F5020D;
 			packageReferences = (
 				5C204B932CE5456600428CC7 /* XCLocalSwiftPackageReference "SDL" */,
+				C5F6A0032FD0000000ABCDEF /* XCRemoteSwiftPackageReference "thorvg" */,
 			);
 			productRefGroup = 5C27E7AF1ECB2F6500F5020D /* Products */;
 			projectDirPath = "";
@@ -962,6 +968,7 @@
 				5BA1FC4E1F6694CA005843B9 /* UITextView.swift in Sources */,
 				5C93AEB0208A44BC005BE853 /* UIModalPresentationStyle.swift in Sources */,
 				5C6AB71C1ED3BECD006F90AC /* UIImage.swift in Sources */,
+				C5F6A0022FD0000000ABCDEF /* UIImage+SVG.swift in Sources */,
 				5C664CD81FA0E640008F41D6 /* ShaderProgram.swift in Sources */,
 				5C915956218B6C9B00AFEB7E /* UIScreen+render.swift in Sources */,
 				61C9D3B921B052750012018B /* Notification.swift in Sources */,
@@ -1188,7 +1195,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.3;
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = macosx;
@@ -1244,7 +1251,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				MACOSX_DEPLOYMENT_TARGET = 13.0;
+				MACOSX_DEPLOYMENT_TARGET = 13.3;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = macosx;
 				SUPPORTED_PLATFORMS = macosx;
@@ -1278,6 +1285,7 @@
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_INCLUDE_PATHS = "$(PROJECT_DIR)/swift-jni/Sources/CJNI/include $(PROJECT_DIR)/SDL/SDL2/include $(PROJECT_DIR)/SDL/sdl-gpu/include $(PROJECT_DIR)/SDL/SDL_ttf/include";
+				SWIFT_OBJC_INTEROP_MODE = objcxx;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
@@ -1305,6 +1313,7 @@
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = macosx;
 				SWIFT_INCLUDE_PATHS = "$(PROJECT_DIR)/swift-jni/Sources/CJNI/include $(PROJECT_DIR)/SDL/SDL2/include $(PROJECT_DIR)/SDL/sdl-gpu/include $(PROJECT_DIR)/SDL/SDL_ttf/include";
+				SWIFT_OBJC_INTEROP_MODE = objcxx;
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -1329,6 +1338,7 @@
 				LIBRARY_SEARCH_PATHS = "$(PROJECT_DIR)/UIKit";
 				PRODUCT_BUNDLE_IDENTIFIER = com.flowkey.UIKitTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_INTEROP_MODE = objcxx;
 				SWIFT_VERSION = 4.0;
 			};
 			name = Debug;
@@ -1353,6 +1363,7 @@
 				LIBRARY_SEARCH_PATHS = "$(PROJECT_DIR)/UIKit";
 				PRODUCT_BUNDLE_IDENTIFIER = com.flowkey.UIKitTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_OBJC_INTEROP_MODE = objcxx;
 				SWIFT_VERSION = 4.0;
 			};
 			name = Release;
@@ -1456,11 +1467,27 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		C5F6A0032FD0000000ABCDEF /* XCRemoteSwiftPackageReference "thorvg" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/flowkey/thorvg.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.0.9;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		5CF33D682CE5561B00BCAC3C /* SDL */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 5C204B932CE5456600428CC7 /* XCLocalSwiftPackageReference "SDL" */;
 			productName = SDL;
+		};
+		C5F6A0042FD0000000ABCDEF /* ThorVGCpp */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C5F6A0032FD0000000ABCDEF /* XCRemoteSwiftPackageReference "thorvg" */;
+			productName = ThorVGCpp;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
