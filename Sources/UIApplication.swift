@@ -88,7 +88,7 @@ import JNI
 @_silgen_name("_dispatch_main_queue_callback_4CF")
 private func drainDispatchMainQueue(_ message: UnsafeMutableRawPointer?)
 
-/// The eventfd libdispatch signals whenever the main queue (and so the main actor) has work.
+/// The eventfd libdispatch signals whenever the main queue has work, which includes the main actor's work.
 @_silgen_name("_dispatch_get_main_queue_handle_4CF")
 private func dispatchMainQueueEventFileDescriptor() -> Int32
 

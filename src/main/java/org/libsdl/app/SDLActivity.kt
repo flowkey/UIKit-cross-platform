@@ -47,14 +47,21 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
 
         /**
          * Runs the main queue from the UI thread's looper whenever work arrives, as a CFRunLoop does on Apple platforms.
-         * Registered from Kotlin so the drain runs under the app's class loader, which JNI's FindClass looks classes up in.
+         *
+         * The listener is registered from Kotlin so the drain runs under the app's class loader.
+         * JNI's FindClass looks classes up in that loader.
          */
         private fun runMainQueueOnLooper() {
-            if (mainQueueFileDescriptor != null) return
+            if (mainQueueFileDescriptor != null) {
+                return
+            }
+
             val fileDescriptor = ParcelFileDescriptor.fromFd(nativeMainQueueFileDescriptor())
             mainQueueFileDescriptor = fileDescriptor
+
             Looper.getMainLooper().queue.addOnFileDescriptorEventListener(
-                fileDescriptor.fileDescriptor, MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT
+                fileDescriptor.fileDescriptor,
+                MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT
             ) { _, events ->
                 nativeDrainMainQueue()
                 events
