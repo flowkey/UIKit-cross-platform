@@ -1,52 +1,59 @@
 #if os(Android)
-import CVulkan
-import VulkanCore
+internal import GPUCore
+public import GPUCoreVulkan
 
 /// The pixel formats a `CAMetalLayer` draws in.
 public enum MTLPixelFormat {
     case bgra8Unorm, rgba8Unorm
+
+    var textureFormat: GPUTextureFormat {
+        switch self {
+        case .bgra8Unorm: .bgra8Unorm
+        case .rgba8Unorm: .rgba8Unorm
+        }
+    }
 }
 
 /// UIKit's GPU device.
 ///
-/// On Android it is Vulkan, and other renderers draw on it through `vulkanContext`.
+/// On Android it is Vulkan. Another renderer makes a `VulkanDevice` of its own on `vulkanContext`, which shares the
+/// queue, so what it draws is ready for UIKit's frames that sample it.
 public protocol MTLDevice: AnyObject {
     var vulkanContext: VulkanContext { get }
 }
 
-/// A texture on UIKit's GPU device.
+/// A drawable's texture on UIKit's GPU device.
 ///
-/// On Android it is a Vulkan image. Another renderer on the device's `vulkanContext` draws into it with its own
-/// commands on the same queue, and reports the layout it leaves the image in as `vulkanLayout`.
+/// On Android it is a `VulkanTexture` that another renderer's `VulkanDevice` draws into as a render target.
 public protocol MTLTexture: AnyObject {
     var width: Int { get }
     var height: Int { get }
     var pixelFormat: MTLPixelFormat { get }
-    var vulkanImage: VkImage { get }
-    var vulkanImageView: VkImageView { get }
-    var vulkanFormat: VkFormat { get }
-    var vulkanLayout: VkImageLayout { get set }
+    var vulkanTexture: VulkanTexture { get }
 }
 
 /// UIKit's GPU device, as Metal's function of the same name returns the system's.
 @MainActor
 public func MTLCreateSystemDefaultDevice() -> (any MTLDevice)? {
-    GPU.device as? VulkanGPUDevice
+    GPU.device
 }
 
-extension VulkanGPUDevice: MTLDevice {
-    public nonisolated var vulkanContext: VulkanContext { context }
+extension VulkanDevice: MTLDevice {
+    public var vulkanContext: VulkanContext { context }
 }
 
-extension VulkanTexture: MTLTexture {
-    var pixelFormat: MTLPixelFormat { format == .bgra8 ? .bgra8Unorm : .rgba8Unorm }
-    var vulkanImage: VkImage { image }
-    var vulkanImageView: VkImageView { view }
+/// A drawable's texture, in the pixel format of the layer that made it.
+private final class MetalLayerTexture: MTLTexture {
+    let vulkanTexture: VulkanTexture
+    let pixelFormat: MTLPixelFormat
 
-    var vulkanLayout: VkImageLayout {
-        get { layout }
-        set { layout = newValue }
+    init(_ vulkanTexture: VulkanTexture, pixelFormat: MTLPixelFormat) {
+        self.vulkanTexture = vulkanTexture
+        self.pixelFormat = pixelFormat
     }
+
+    var width: Int { vulkanTexture.width }
+    var height: Int { vulkanTexture.height }
 }
 
 /// A drawable of a `CAMetalLayer`.
@@ -69,7 +76,7 @@ private final class MetalLayerDrawable: CAMetalDrawable {
     }
 
     func present() {
-        layer.presentedTexture = texture as? GPUTexture
+        layer.presentedTexture = texture.vulkanTexture
     }
 }
 
@@ -92,21 +99,20 @@ open class CAMetalLayer: CALayer {
     private var reusableTextures: [VulkanTexture] = []
     private static let reusableTextureLimit = 2
 
-    fileprivate var presentedTexture: GPUTexture? {
+    fileprivate var presentedTexture: VulkanTexture? {
         didSet {
             CALayer.layerTreeIsDirty = true
 
-            guard
-                let replaced = oldValue as? VulkanTexture,
-                replaced !== presentedTexture,
-                let device = device as? VulkanGPUDevice
-            else {
+            guard let replaced = oldValue, let device = GPU.device else {
                 return
             }
 
-            // Retired closures aren't isolated to the main actor, so the texture comes back through a task.
-            device.retirement.retire { [weak self] in
-                Task { @MainActor in self?.reuse(replaced) }
+            if replaced === presentedTexture {
+                return
+            }
+
+            device.afterSubmittedFrames { [weak self] in
+                self?.reuse(replaced)
             }
         }
     }
@@ -119,7 +125,7 @@ open class CAMetalLayer: CALayer {
     }
 
     open func nextDrawable() -> (any CAMetalDrawable)? {
-        guard let device = device as? VulkanGPUDevice else {
+        guard let device = GPU.device else {
             return nil
         }
 
@@ -129,31 +135,33 @@ open class CAMetalLayer: CALayer {
             return nil
         }
 
-        let format: GPUTextureFormat = pixelFormat == .bgra8Unorm ? .bgra8 : .rgba8
-
-        let reusableIndex = reusableTextures.firstIndex {
+        let format = pixelFormat.textureFormat
+        let reusableIndex = reusableTextures.firstIndex(where: {
             $0.width == width && $0.height == height && $0.format == format
-        }
+        })
 
         if let reusableIndex {
-            return MetalLayerDrawable(texture: reusableTextures.remove(at: reusableIndex), layer: self)
+            return makeDrawable(of: reusableTextures.remove(at: reusableIndex))
         }
 
-        let texture = device.makeTexture(
+        let descriptor = GPUTextureDescriptor(
             width: width,
             height: height,
             format: format,
-            mipmapped: false,
-            isRenderTarget: true,
-            pixels: nil,
-            bytesPerRow: 0
+            isMipmapped: false,
+            sampleCount: 1,
+            usage: [.sampled, .renderTarget]
         )
 
-        guard let texture = texture as? VulkanTexture else {
+        guard let texture = device.makeTexture(descriptor) else {
             return nil
         }
 
-        return MetalLayerDrawable(texture: texture, layer: self)
+        return makeDrawable(of: texture)
+    }
+
+    private func makeDrawable(of texture: VulkanTexture) -> MetalLayerDrawable {
+        MetalLayerDrawable(texture: MetalLayerTexture(texture, pixelFormat: pixelFormat), layer: self)
     }
 
     override func renderContent(at origin: CGPoint, opacity: Float, renderer: GPURenderer) {
@@ -166,7 +174,9 @@ open class CAMetalLayer: CALayer {
             isPremultiplied: true,
             filter: .linear,
             in: CGRect(origin: origin + bounds.origin, size: bounds.size),
-            opacity: opacity
+            textureRect: GPURenderer.wholeTexture,
+            opacity: opacity,
+            snapsToPixels: true
         )
     }
 }
