@@ -1,10 +1,13 @@
-/// Records what the layer tree draws in a frame (`GPUFrame`) and hands it to the GPU device.
+internal import GPUCore
+
+/// Records what the layer tree draws in a frame (`GPUFrame`) and hands it to the screen.
 ///
 /// Positions go through the current `transform`, from layer coordinates to the target's points, and then through an
 /// orthographic projection onto the target. The shader evaluates shapes and masks in layer coordinates.
 @MainActor
 final class GPURenderer {
-    let device: GPUDevice
+    let device: GPUPlatformDevice
+    let screen: GPUScreen
 
     /// Layer coordinates to the target's points.
     var transform = CATransform3DIdentity
@@ -20,7 +23,7 @@ final class GPURenderer {
     var interruptedPasses: [PassRecording] = []
 
     /// Offscreen textures for group opacity, reused across frames. Each group in a frame gets its own.
-    var groupTextures: [GPUTexture] = []
+    var groupTextures: [GPUPlatformDevice.Texture] = []
     var groupTexturesInUse = 0
 
     struct PassRecording {
@@ -34,31 +37,33 @@ final class GPURenderer {
         var savedMask: (image: CGImage, frame: CGRect)?
 
         /// The first of the frame's vertices recorded into this pass.
-        var firstVertex = 0
+        var firstVertex: Int
 
         static func screen(pointSize: CGSize, pixelsPerPoint: (x: CGFloat, y: CGFloat)) -> PassRecording {
             PassRecording(
-                pass: GPUPass(target: nil),
+                pass: GPUPass(target: nil, area: nil, batches: []),
                 pointSize: pointSize,
                 pixelsPerPoint: pixelsPerPoint,
                 savedTransform: CATransform3DIdentity,
                 savedClippingRect: nil,
-                savedMask: nil
+                savedMask: nil,
+                firstVertex: 0
             )
         }
     }
 
-    init(device: GPUDevice) {
+    init(device: GPUPlatformDevice, screen: GPUScreen) {
         self.device = device
+        self.screen = screen
     }
 
     var pixelsPerPoint: (x: CGFloat, y: CGFloat) { current.pixelsPerPoint }
 
     /// Starts a frame into the screen, which shows `pointSize` points.
     ///
-    /// Returns false while the device has no screen to draw into.
+    /// Returns false while the screen has nothing to draw into.
     func beginFrame(pointSize: CGSize) -> Bool {
-        guard let screenPixels = device.screenPixelSize, pointSize.width > 0, pointSize.height > 0 else {
+        guard let screenPixels = screen.pixelSize(), pointSize.width > 0, pointSize.height > 0 else {
             return false
         }
 
@@ -88,7 +93,7 @@ final class GPURenderer {
             current.pass.batches = []
         }
 
-        return device.draw(frame)
+        return screen.draw(frame)
     }
 
     /// Records into `recording` until `endPass`.

@@ -1,3 +1,5 @@
+internal import GPUCore
+
 extension GPURenderer {
     /// Draws into an offscreen copy of the screen until `endOffscreenGroup` composites it once.
     ///
@@ -5,17 +7,16 @@ extension GPURenderer {
     /// translucent sublayers don't show through each other.
     func beginOffscreenGroup() -> Bool {
         guard
-            let screenPixels = device.screenPixelSize,
+            let screenPixels = screen.pixelSize(),
             let texture = groupTexture(width: screenPixels.width, height: screenPixels.height)
         else {
             return false
         }
 
-        let screen = current
         let group = PassRecording(
-            pass: GPUPass(target: texture),
-            pointSize: screen.pointSize,
-            pixelsPerPoint: screen.pixelsPerPoint,
+            pass: GPUPass(target: texture, area: nil, batches: []),
+            pointSize: current.pointSize,
+            pixelsPerPoint: current.pixelsPerPoint,
             savedTransform: transform,
             savedClippingRect: clippingRect,
             savedMask: mask,
@@ -75,7 +76,7 @@ extension GPURenderer {
                 drawnRect,
                 textureRect: textureRect,
                 color: SIMD4(1, 1, 1, opacity),
-                mode: [.textured, .premultipliedTexture],
+                mode: GPUDrawMode(kind: .textured, options: .premultipliedTexture),
                 texture: texture,
                 filter: .linear
             )
@@ -93,13 +94,13 @@ extension GPURenderer {
         clippingRect = visibleRect
         mask = clip.mask
 
-        var mode: GPUDrawMode = [.textured, .premultipliedTexture, .sampledAtTargetPixel]
+        var mode = GPUDrawMode(kind: .textured, options: [.premultipliedTexture, .sampledAtTargetPixel])
         if clip.cornerRadius > 0 {
-            mode.insert(.roundedClip)
+            mode.options.insert(.roundedClip)
         }
 
         if mask != nil {
-            mode.insert(.masked)
+            mode.options.insert(.masked)
         }
 
         let rounded = clip.roundedRect
@@ -118,7 +119,7 @@ extension GPURenderer {
     /// The whole target pixels the vertices from `firstVertex` on reach. Nil when they reach none.
     ///
     /// A vertex behind the viewer projects anywhere, so it counts as the whole target.
-    private func pixelsCovered(byVerticesFrom firstVertex: Int, in recording: PassRecording) -> GPUPixelRect? {
+    private func pixelsCovered(byVerticesFrom firstVertex: Int, in recording: PassRecording) -> GPUPixelRectangle? {
         let targetWidth = Float((recording.pointSize.width * recording.pixelsPerPoint.x).rounded())
         let targetHeight = Float((recording.pointSize.height * recording.pixelsPerPoint.y).rounded())
         var minimum = SIMD2<Float>(repeating: .infinity)
@@ -127,7 +128,12 @@ extension GPURenderer {
         for vertex in frame.vertices[firstVertex...] {
             let position = vertex.position
             guard position.w > 0 else {
-                return GPUPixelRect(x: 0, y: 0, width: Int(clamping: targetWidth), height: Int(clamping: targetHeight))
+                return GPUPixelRectangle(
+                    x: 0,
+                    y: 0,
+                    width: Int(clamping: targetWidth),
+                    height: Int(clamping: targetHeight)
+                )
             }
 
             // Clip space has y up. The unit square has the top row first.
@@ -147,7 +153,7 @@ extension GPURenderer {
             return nil
         }
 
-        return GPUPixelRect(
+        return GPUPixelRectangle(
             x: Int(clamping: left),
             y: Int(clamping: top),
             width: Int(clamping: right - left),

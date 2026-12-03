@@ -7,6 +7,7 @@
 //  Copyright © 2017 flowkey. All rights reserved.
 //
 
+internal import GPUCore
 import AVFoundation
 
 public typealias AVPlayer = AVFoundation.AVPlayer
@@ -110,7 +111,7 @@ public final class AVPlayerLayer: CALayer {
             contents = CGImage(
                 width: width,
                 height: height,
-                format: .bgra8,
+                format: .bgra8Unorm,
                 pixels: nil,
                 bytesPerRow: 0,
                 isRenderTarget: false,

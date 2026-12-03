@@ -1,64 +1,43 @@
 import XCTest
+import GPUCore
 @testable import UIKit
 
-/// A device that keeps the frames it is given.
+/// A 200 x 100 pixel screen that keeps the frames it is given.
 @MainActor
-private final class RecordingDevice: GPUDevice {
-    final class Texture: GPUTexture {
-        let width: Int
-        let height: Int
-        let format: GPUTextureFormat
-        let mipLevelCount = 1
-
-        init(width: Int, height: Int, format: GPUTextureFormat) {
-            self.width = width
-            self.height = height
-            self.format = format
-        }
-    }
-
-    let maxTextureSize = 4096
-    var screenPixelSize: (width: Int, height: Int)? = (200, 100)
+private final class RecordingScreen {
     var frames: [GPUFrame] = []
 
-    func makeTexture(
-        width: Int,
-        height: Int,
-        format: GPUTextureFormat,
-        mipmapped: Bool,
-        isRenderTarget: Bool,
-        pixels: UnsafeRawBufferPointer?,
-        bytesPerRow: Int
-    ) -> GPUTexture? {
-        Texture(width: width, height: height, format: format)
-    }
-
-    func replacePixels(of texture: GPUTexture, with pixels: UnsafeRawBufferPointer, bytesPerRow: Int) {}
-    func mipmappedCopy(of texture: GPUTexture) -> GPUTexture? { texture }
-    func readPixels(of texture: GPUTexture) -> [UInt8]? { nil }
-    func freeReleasedResources() {}
-
-    func draw(_ frame: GPUFrame) -> Bool {
-        frames.append(frame)
-        return true
+    var screen: GPUScreen {
+        GPUScreen(
+            pixelSize: { GPUPixelSize(width: 200, height: 100) },
+            draw: { [unowned self] frame in
+                frames.append(frame)
+                return true
+            }
+        )
     }
 }
 
 @MainActor
 final class GPURendererTests: XCTestCase {
-    private lazy var device = RecordingDevice()
-    lazy var renderer = GPURenderer(device: device)
+    private let recording = RecordingScreen()
+
+    /// A renderer on the GPU device that draws on the recording screen. Fails the test when there is no device.
+    func makeRenderer() throws -> GPURenderer {
+        GPURenderer(device: try XCTUnwrap(GPU.device), screen: recording.screen)
+    }
 
     /// The screen is 100 x 50 points at 2 pixels a point.
-    func recordFrame(_ body: () -> Void) throws -> GPUFrame {
+    func recordFrame(with renderer: GPURenderer, _ body: () -> Void) throws -> GPUFrame {
         XCTAssertTrue(renderer.beginFrame(pointSize: CGSize(width: 100, height: 50)))
         body()
         XCTAssertTrue(renderer.endFrame())
-        return try XCTUnwrap(device.frames.last)
+        return try XCTUnwrap(recording.frames.last)
     }
 
     func testPointsMapOntoClipSpaceWithYUp() throws {
-        let frame = try recordFrame {
+        let renderer = try makeRenderer()
+        let frame = try recordFrame(with: renderer) {
             renderer.transform = CATransform3DMakeTranslation(25, 0, 0)
             renderer.fill(CGRect(x: 0, y: 0, width: 50, height: 25), with: .red, cornerRadius: 0, maskedCorners: .all)
         }
@@ -72,8 +51,9 @@ final class GPURendererTests: XCTestCase {
     }
 
     func testOnlyAnOpaqueSolidRectangleCollapsesTheQuadsItCoversEntirely() throws {
+        let renderer = try makeRenderer()
         let covered = CGRect(x: 10, y: 10, width: 20, height: 10)
-        let opaque = try recordFrame {
+        let opaque = try recordFrame(with: renderer) {
             renderer.fill(covered, with: .red, cornerRadius: 0, maskedCorners: .all)
             renderer.fill(CGRect(x: 40, y: 0, width: 20, height: 10), with: .red, cornerRadius: 0, maskedCorners: .all)
             renderer.fill(CGRect(x: 0, y: 0, width: 50, height: 25), with: .blue, cornerRadius: 0, maskedCorners: .all)
@@ -86,16 +66,16 @@ final class GPURendererTests: XCTestCase {
         let coverRect = CGRect(x: 0, y: 0, width: 50, height: 25)
         let translucentBlue = UIColor.blue.withAlphaComponent(0.5)
         let coversThatCollapseNothing = [
-            { self.renderer.fill(coverRect, with: translucentBlue, cornerRadius: 0, maskedCorners: .all) },
-            { self.renderer.fill(coverRect, with: .blue, cornerRadius: 4, maskedCorners: .all) },
+            { renderer.fill(coverRect, with: translucentBlue, cornerRadius: 0, maskedCorners: .all) },
+            { renderer.fill(coverRect, with: .blue, cornerRadius: 4, maskedCorners: .all) },
             {
-                self.renderer.clippingRect = CGRect(x: 0, y: 0, width: 20, height: 25)
-                self.renderer.fill(coverRect, with: .blue, cornerRadius: 0, maskedCorners: .all)
+                renderer.clippingRect = CGRect(x: 0, y: 0, width: 20, height: 25)
+                renderer.fill(coverRect, with: .blue, cornerRadius: 0, maskedCorners: .all)
             },
         ]
 
         for cover in coversThatCollapseNothing {
-            let frame = try recordFrame {
+            let frame = try recordFrame(with: renderer) {
                 renderer.clippingRect = nil
                 renderer.fill(covered, with: .red, cornerRadius: 0, maskedCorners: .all)
                 cover()
@@ -106,8 +86,9 @@ final class GPURendererTests: XCTestCase {
     }
 
     func testASolidFillIsCutBackToWhatALaterOpaqueRectangleLeavesUncovered() throws {
+        let renderer = try makeRenderer()
         // The cover starts at 12.25 points, halfway into pixel row 24, so that row stays drawn.
-        let frame = try recordFrame {
+        let frame = try recordFrame(with: renderer) {
             renderer.fill(CGRect(x: 0, y: 10, width: 100, height: 40), with: .red, cornerRadius: 0, maskedCorners: .all)
             renderer.fill(
                 CGRect(x: 0, y: 12.25, width: 100, height: 37.75),
@@ -123,7 +104,8 @@ final class GPURendererTests: XCTestCase {
     }
 
     func testACoverWhoseEdgeMissesAPixelBoundaryByARoundingErrorStillCovers() throws {
-        let frame = try recordFrame {
+        let renderer = try makeRenderer()
+        let frame = try recordFrame(with: renderer) {
             renderer.fill(CGRect(x: 0, y: 10, width: 100, height: 40), with: .red, cornerRadius: 0, maskedCorners: .all)
             renderer.fill(
                 CGRect(x: 0, y: 10, width: 99.999, height: 40),
@@ -141,7 +123,8 @@ final class GPURendererTests: XCTestCase {
     }
 
     func testDrawsWithTheSameStateShareABatchAndAClipStartsANewOne() throws {
-        let frame = try recordFrame {
+        let renderer = try makeRenderer()
+        let frame = try recordFrame(with: renderer) {
             renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .red, cornerRadius: 0, maskedCorners: .all)
             renderer.fill(CGRect(x: 20, y: 0, width: 10, height: 10), with: .blue, cornerRadius: 0, maskedCorners: .all)
             renderer.clippingRect = CGRect(x: 10, y: 5, width: 20, height: 10)
@@ -152,6 +135,6 @@ final class GPURendererTests: XCTestCase {
         XCTAssertEqual(batches.count, 2)
         XCTAssertEqual(batches[0].vertexCount, 12)
         XCTAssertNil(batches[0].scissor)
-        XCTAssertEqual(batches[1].scissor, GPUPixelRect(x: 20, y: 10, width: 40, height: 20))
+        XCTAssertEqual(batches[1].scissor, GPUPixelRectangle(x: 20, y: 10, width: 40, height: 20))
     }
 }

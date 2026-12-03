@@ -1,9 +1,11 @@
 import XCTest
+import GPUCore
 @testable import UIKit
 
 extension GPURendererTests {
     func testAGroupIsDrawnOffscreenBeforeTheScreenAndCompositedOnce() throws {
-        let frame = try recordFrame {
+        let renderer = try makeRenderer()
+        let frame = try recordFrame(with: renderer) {
             renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .red, cornerRadius: 0, maskedCorners: .all)
             XCTAssertTrue(renderer.beginOffscreenGroup())
             renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .blue, cornerRadius: 0, maskedCorners: .all)
@@ -22,13 +24,14 @@ extension GPURendererTests {
     }
 
     func testAGroupClearsAndCompositesOnlyThePixelsItDrawsInto() throws {
-        let frame = try recordFrame {
+        let renderer = try makeRenderer()
+        let frame = try recordFrame(with: renderer) {
             XCTAssertTrue(renderer.beginOffscreenGroup())
             renderer.fill(CGRect(x: 10, y: 5, width: 20, height: 10), with: .blue, cornerRadius: 0, maskedCorners: .all)
             renderer.endOffscreenGroup(opacity: 0.5, clip: nil)
         }
 
-        XCTAssertEqual(frame.passes.first?.area, GPUPixelRect(x: 20, y: 10, width: 40, height: 20))
+        XCTAssertEqual(frame.passes.first?.area, GPUPixelRectangle(x: 20, y: 10, width: 40, height: 20))
 
         let composite = try XCTUnwrap(frame.passes.last?.batches.last)
         let topLeft = frame.vertices[composite.firstVertex]
@@ -39,7 +42,8 @@ extension GPURendererTests {
     }
 
     func testAClippedGroupIsCompositedThroughTheClipInLayerCoordinatesSamplingAtTargetPixels() throws {
-        let frame = try recordFrame {
+        let renderer = try makeRenderer()
+        let frame = try recordFrame(with: renderer) {
             renderer.transform = CATransform3DMakeTranslation(20, 10, 0)
             XCTAssertTrue(renderer.beginOffscreenGroup())
             renderer.fill(
@@ -69,14 +73,16 @@ extension GPURendererTests {
         XCTAssertEqual(SIMD2(topLeft.localAndTexture.z, topLeft.localAndTexture.w), SIMD2(1 / 200, 1 / 100))
         XCTAssertEqual(SIMD2(topLeft.position.x, topLeft.position.y), SIMD2(-0.6, 0.6))
 
-        let mode = GPUDrawMode(rawValue: Int(topLeft.shape.w))
-        XCTAssertEqual(mode, [.textured, .premultipliedTexture, .sampledAtTargetPixel, .roundedClip])
+        let options: GPUDrawOptions = [.premultipliedTexture, .sampledAtTargetPixel, .roundedClip]
+        let mode = GPUDrawMode(kind: .textured, options: options)
+        XCTAssertEqual(Int(topLeft.shape.w), mode.rawValue)
         XCTAssertEqual(topLeft.shapeRect, SIMD4(0, 0, 40, 20))
         XCTAssertEqual(topLeft.shape.x, 8)
     }
 
     func testAGroupThatDrawsNothingAddsNoPass() throws {
-        let frame = try recordFrame {
+        let renderer = try makeRenderer()
+        let frame = try recordFrame(with: renderer) {
             XCTAssertTrue(renderer.beginOffscreenGroup())
             renderer.endOffscreenGroup(opacity: 0.5, clip: nil)
         }
@@ -86,7 +92,8 @@ extension GPURendererTests {
     }
 
     func testEndingAGroupThatWasNeverBegunKeepsDrawingToTheScreen() throws {
-        let frame = try recordFrame {
+        let renderer = try makeRenderer()
+        let frame = try recordFrame(with: renderer) {
             renderer.endOffscreenGroup(opacity: 0.5, clip: nil)
             renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .red, cornerRadius: 0, maskedCorners: .all)
         }
@@ -96,12 +103,13 @@ extension GPURendererTests {
     }
 
     func testAnInfiniteClipIsKeptToTheTarget() throws {
-        let frame = try recordFrame {
+        let renderer = try makeRenderer()
+        let frame = try recordFrame(with: renderer) {
             renderer.clippingRect = CGRect(x: 10, y: -10, width: .infinity, height: .infinity)
             renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .red, cornerRadius: 0, maskedCorners: .all)
         }
 
         let scissor = try XCTUnwrap(frame.passes.last?.batches.first?.scissor)
-        XCTAssertEqual(scissor, GPUPixelRect(x: 20, y: 0, width: 180, height: 100))
+        XCTAssertEqual(scissor, GPUPixelRectangle(x: 20, y: 0, width: 180, height: 100))
     }
 }

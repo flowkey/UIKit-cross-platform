@@ -1,3 +1,5 @@
+internal import GPUCore
+
 extension GPURenderer {
     /// A rounded rectangle or shadow.
     ///
@@ -18,7 +20,7 @@ extension GPURenderer {
 
         var drawMode = mode
         if mask != nil {
-            drawMode.insert(.masked)
+            drawMode.options.insert(.masked)
         }
 
         let shape = SIMD4(
@@ -44,12 +46,12 @@ extension GPURenderer {
         textureRect: CGRect,
         color: SIMD4<Float>,
         mode: GPUDrawMode,
-        texture: GPUTexture?,
+        texture: GPUPlatformDevice.Texture?,
         filter: GPUSamplerFilter
     ) {
         var drawMode = mode
         if mask != nil {
-            drawMode.insert(.masked)
+            drawMode.options.insert(.masked)
         }
 
         appendTriangles(
@@ -80,7 +82,7 @@ extension GPURenderer {
         color: SIMD4<Float>,
         shapeRect: SIMD4<Float>,
         shape: SIMD4<Float>,
-        texture: GPUTexture?,
+        texture: GPUPlatformDevice.Texture?,
         filter: GPUSamplerFilter
     ) {
         for index in [0, 1, 2, 2, 1, 3] {
@@ -132,9 +134,9 @@ extension GPURenderer {
     /// Adds the last `vertexCount` vertices to the current batch.
     ///
     /// A new batch starts when the textures, sampler or scissor differ.
-    func extendBatch(vertexCount: Int, texture: GPUTexture?, filter: GPUSamplerFilter) {
+    func extendBatch(vertexCount: Int, texture: GPUPlatformDevice.Texture?, filter: GPUSamplerFilter) {
         let maskTexture = mask?.image.texture
-        let scissor = clippingRect.map { scissorRect(for: $0) }
+        let scissor = clippingRect.map { scissorRectangle(for: $0) }
         let firstVertex = frame.vertices.count - vertexCount
 
         if
@@ -161,23 +163,25 @@ extension GPURenderer {
         }
     }
 
-    /// `rect` in the target's whole pixels, kept within the target.
+    /// `rectangle` in the target's whole pixels, kept within the target.
     ///
-    /// Layer geometry can be infinite, and a scissor beyond the target would overflow the backends' pixel arithmetic.
-    private func scissorRect(for rect: CGRect) -> GPUPixelRect {
+    /// Layer geometry can be infinite. Its edges are held to `Int32`'s range, so the pixel arithmetic can't overflow.
+    private func scissorRectangle(for rectangle: CGRect) -> GPUPixelRectangle {
         let pixelsPerPoint = current.pixelsPerPoint
-        let targetWidth = (current.pointSize.width * pixelsPerPoint.x).rounded()
-        let targetHeight = (current.pointSize.height * pixelsPerPoint.y).rounded()
-        let minX = min(max((rect.minX * pixelsPerPoint.x).rounded(), 0), targetWidth)
-        let minY = min(max((rect.minY * pixelsPerPoint.y).rounded(), 0), targetHeight)
-        let maxX = min(max((rect.maxX * pixelsPerPoint.x).rounded(), minX), targetWidth)
-        let maxY = min(max((rect.maxY * pixelsPerPoint.y).rounded(), minY), targetHeight)
+        let left = Int(Int32(clamping: (rectangle.minX * pixelsPerPoint.x).rounded()))
+        let top = Int(Int32(clamping: (rectangle.minY * pixelsPerPoint.y).rounded()))
+        let right = Int(Int32(clamping: (rectangle.maxX * pixelsPerPoint.x).rounded()))
+        let bottom = Int(Int32(clamping: (rectangle.maxY * pixelsPerPoint.y).rounded()))
 
-        return GPUPixelRect(
-            x: Int(clamping: minX),
-            y: Int(clamping: minY),
-            width: Int(clamping: maxX - minX),
-            height: Int(clamping: maxY - minY)
+        let pixels = GPUPixelRectangle(x: left, y: top, width: max(right - left, 0), height: max(bottom - top, 0))
+
+        let target = GPUPixelRectangle(
+            x: 0,
+            y: 0,
+            width: Int(Int32(clamping: (current.pointSize.width * pixelsPerPoint.x).rounded())),
+            height: Int(Int32(clamping: (current.pointSize.height * pixelsPerPoint.y).rounded()))
         )
+
+        return pixels.intersection(target)
     }
 }

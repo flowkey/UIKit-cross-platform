@@ -1,4 +1,5 @@
 internal import SDL
+internal import GPUCore
 internal import Cstb_image
 
 extension CGImage {
@@ -29,6 +30,27 @@ extension CGImage {
         CALayer.layerTreeIsDirty = true
     }
 
+    /// A mipmapped texture with `texture`'s pixels, copied on the GPU.
+    @MainActor
+    func mipmappedCopy(of texture: GPUPlatformDevice.Texture) -> GPUPlatformDevice.Texture? {
+        let descriptor = GPUTextureDescriptor(
+            width: texture.width,
+            height: texture.height,
+            format: texture.format,
+            isMipmapped: true,
+            sampleCount: 1,
+            usage: .sampled
+        )
+
+        guard let device = GPU.device, let copy = device.makeTexture(descriptor) else {
+            return nil
+        }
+
+        device.copy(texture, to: copy)
+        device.generateMipmaps(of: copy)
+        return copy
+    }
+
     /// Decodes the source data on the CPU, in stb_image's R, G, B, A order at the texture's channel count.
     public var dataProvider: CGDataProvider? {
         guard let sourceData, let byteCount = Int32(exactly: sourceData.count) else {
@@ -56,7 +78,7 @@ extension CGImage {
     /// They are decoded from the source data when it is RGBA, and read back from the GPU otherwise.
     @MainActor
     func rgbaPixels() -> [UInt8]? {
-        if format == .rgba8, let decoded = dataProvider?.data {
+        if format == .rgba8Unorm, let decoded = dataProvider?.data {
             return [UInt8](decoded)
         }
 

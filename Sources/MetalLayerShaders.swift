@@ -1,5 +1,5 @@
 #if os(macOS)
-/// The layer shader in MSL, compiled when the Metal device is made.
+/// The layer shader in MSL, compiled into `GPULayerShaders` when the screen is made.
 ///
 /// Keep it equivalent to the Vulkan shaders `Shaders/layer.vert` and `Shaders/layer.frag`.
 enum MetalLayerShaders {

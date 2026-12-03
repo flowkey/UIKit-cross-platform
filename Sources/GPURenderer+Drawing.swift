@@ -5,7 +5,7 @@ extension GPURenderer {
                 rect,
                 textureRect: .zero,
                 color: color.straightColor,
-                mode: .solid,
+                mode: GPUDrawMode(kind: .solid, options: []),
                 texture: nil,
                 filter: .linear
             )
@@ -17,7 +17,7 @@ extension GPURenderer {
         let snapped = pixelSnapped(rect)
         appendShape(
             snapped,
-            mode: .roundedRect,
+            mode: GPUDrawMode(kind: .roundedRect, options: []),
             color: color.straightColor,
             cornerRadius: cornerRadius,
             edgeWidth: max(snapped.width, snapped.height),
@@ -36,7 +36,7 @@ extension GPURenderer {
     ) {
         appendShape(
             pixelSnapped(rect),
-            mode: .roundedRect,
+            mode: GPUDrawMode(kind: .roundedRect, options: []),
             color: lineColor.straightColor,
             cornerRadius: max(cornerRadius, 0),
             edgeWidth: lineThickness,
@@ -58,7 +58,7 @@ extension GPURenderer {
     ) {
         appendShape(
             shapeRect,
-            mode: .shadow,
+            mode: GPUDrawMode(kind: .shadow, options: []),
             color: color.straightColor,
             cornerRadius: cornerRadius,
             edgeWidth: blurRadius,
@@ -75,6 +75,7 @@ extension GPURenderer {
     ) {
         let straightColor = color.straightColor
         let halfThickness = lineThickness / 2
+        let drawMode = GPUDrawMode(kind: .solid, options: mask == nil ? [] : .masked)
 
         for segment in segments {
             let from = segment.from + offset
@@ -92,7 +93,7 @@ extension GPURenderer {
                 textureCorners: nil,
                 color: straightColor,
                 shapeRect: .zero,
-                shape: SIMD4(0, 0, 0, 0),
+                shape: SIMD4(0, 0, 0, Float(drawMode.rawValue)),
                 texture: nil,
                 filter: .linear
             )
@@ -129,7 +130,7 @@ extension GPURenderer {
     }
 
     func blit(
-        _ texture: GPUTexture,
+        _ texture: GPUPlatformDevice.Texture,
         isPremultiplied: Bool,
         filter: GPUSamplerFilter,
         in rect: CGRect,
@@ -137,9 +138,9 @@ extension GPURenderer {
         opacity: Float,
         snapsToPixels: Bool
     ) {
-        var mode: GPUDrawMode = .textured
+        var mode = GPUDrawMode(kind: .textured, options: [])
         if isPremultiplied {
-            mode.insert(.premultipliedTexture)
+            mode.options.insert(.premultipliedTexture)
         }
 
         appendQuad(

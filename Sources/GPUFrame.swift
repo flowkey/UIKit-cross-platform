@@ -1,61 +1,9 @@
-/// The pixel layouts a texture holds.
-///
-/// The one- and two-channel formats are sampled through a swizzle, like OpenGL's `GL_ALPHA` and `GL_LUMINANCE_ALPHA`.
-/// Alpha reads as (0, 0, 0, a), and luminance-alpha reads as (l, l, l, a).
-enum GPUTextureFormat {
-    case rgba8, bgra8, luminanceAlpha8, alpha8
-
-    var bytesPerPixel: Int {
-        switch self {
-        case .rgba8, .bgra8: 4
-        case .luminanceAlpha8: 2
-        case .alpha8: 1
-        }
-    }
-
-    /// Tightly packed pixels of this format as R, G, B, A bytes.
-    func rgba(_ bytes: UnsafeRawBufferPointer) -> [UInt8] {
-        let pixelCount = bytes.count / bytesPerPixel
-        var result = [UInt8](repeating: 0, count: pixelCount * 4)
-
-        for pixel in 0 ..< pixelCount {
-            switch self {
-            case .rgba8:
-                for channel in 0 ..< 4 {
-                    result[pixel * 4 + channel] = bytes[pixel * 4 + channel]
-                }
-
-            case .bgra8:
-                result[pixel * 4] = bytes[pixel * 4 + 2]
-                result[pixel * 4 + 1] = bytes[pixel * 4 + 1]
-                result[pixel * 4 + 2] = bytes[pixel * 4]
-                result[pixel * 4 + 3] = bytes[pixel * 4 + 3]
-
-            case .luminanceAlpha8:
-                for channel in 0 ..< 3 {
-                    result[pixel * 4 + channel] = bytes[pixel * 2]
-                }
-
-                result[pixel * 4 + 3] = bytes[pixel * 2 + 1]
-
-            case .alpha8:
-                result[pixel * 4 + 3] = bytes[pixel]
-            }
-        }
-
-        return result
-    }
-}
-
-/// A texture on the GPU device.
-///
-/// Its storage is freed when the last reference goes, after the frames that use it have finished.
-protocol GPUTexture: AnyObject {
-    var width: Int { get }
-    var height: Int { get }
-    var format: GPUTextureFormat { get }
-    var mipLevelCount: Int { get }
-}
+internal import GPUCore
+#if os(macOS)
+internal import GPUCoreMetal
+#elseif os(Android)
+internal import GPUCoreVulkan
+#endif
 
 /// One vertex of the layer shader.
 ///
@@ -84,21 +32,32 @@ struct GPUVertex {
 }
 
 /// What the layer shader draws for a vertex, in `GPUVertex.shape.w`.
-struct GPUDrawMode: OptionSet {
+///
+/// The shader reads the kind from the low two bits and the options from the bits above.
+struct GPUDrawMode {
+    var kind: GPUDrawKind
+    var options: GPUDrawOptions
+
+    var rawValue: Int { kind.rawValue | options.rawValue }
+}
+
+/// The shape the layer shader draws, one at a time.
+enum GPUDrawKind: Int {
+    case solid, textured, roundedRect, shadow
+}
+
+/// How the layer shader changes a vertex's color, any number at once.
+struct GPUDrawOptions: OptionSet {
     let rawValue: Int
 
-    static let solid = GPUDrawMode([])
-    static let textured = GPUDrawMode(rawValue: 1)
-    static let roundedRect = GPUDrawMode(rawValue: 2)
-    static let shadow = GPUDrawMode(rawValue: 3)
     /// The texture holds premultiplied colors.
-    static let premultipliedTexture = GPUDrawMode(rawValue: 4)
+    static let premultipliedTexture = GPUDrawOptions(rawValue: 4)
     /// Multiplied by the mask texture's alpha.
-    static let masked = GPUDrawMode(rawValue: 8)
+    static let masked = GPUDrawOptions(rawValue: 8)
     /// The texture is sampled at the fragment's target pixel times the texture coordinate, which is one over its size.
-    static let sampledAtTargetPixel = GPUDrawMode(rawValue: 16)
+    static let sampledAtTargetPixel = GPUDrawOptions(rawValue: 16)
     /// Cut to the rounded rectangle in the shape fields, anti-aliased.
-    static let roundedClip = GPUDrawMode(rawValue: 32)
+    static let roundedClip = GPUDrawOptions(rawValue: 32)
 }
 
 /// Where an offscreen group shows when composited, in the layer coordinates current when it began.
@@ -123,32 +82,25 @@ enum GPUSamplerFilter {
 
 /// Consecutive vertices drawn with the same textures, sampler and scissor.
 struct GPUBatch {
-    var texture: GPUTexture?
-    var mask: GPUTexture?
+    var texture: GPUPlatformDevice.Texture?
+    var mask: GPUPlatformDevice.Texture?
     var filter: GPUSamplerFilter
     /// In target pixels; nil draws everywhere.
-    var scissor: GPUPixelRect?
+    var scissor: GPUPixelRectangle?
     var firstVertex: Int
     var vertexCount: Int
-}
-
-struct GPUPixelRect: Equatable {
-    var x: Int
-    var y: Int
-    var width: Int
-    var height: Int
 }
 
 /// One render pass into the screen, when `target` is nil, or into a texture.
 ///
 /// The target is cleared to transparent first.
 struct GPUPass {
-    var target: GPUTexture?
+    var target: GPUPlatformDevice.Texture?
     /// The pixels the pass clears and draws into, or nil for the whole target.
     ///
     /// The rest of the target is undefined afterwards.
-    var area: GPUPixelRect?
-    var batches: [GPUBatch] = []
+    var area: GPUPixelRectangle?
+    var batches: [GPUBatch]
 }
 
 /// Everything one frame draws.

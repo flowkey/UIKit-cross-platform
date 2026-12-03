@@ -1,9 +1,10 @@
 internal import SDL
+internal import GPUCore
 internal import Cstb_image
 
 public class CGImage {
     /// Nil without a GPU device, as in unit tests.
-    private(set) var texture: GPUTexture? {
+    private(set) var texture: GPUPlatformDevice.Texture? {
         didSet { Task { @MainActor in CALayer.layerTreeIsDirty = true } }
     }
 
@@ -36,18 +37,21 @@ public class CGImage {
         }
 
         if let device = GPU.device {
-            let texture = device.makeTexture(
+            let descriptor = GPUTextureDescriptor(
                 width: width,
                 height: height,
                 format: format,
-                mipmapped: false,
-                isRenderTarget: isRenderTarget,
-                pixels: pixels,
-                bytesPerRow: bytesPerRow
+                isMipmapped: false,
+                sampleCount: 1,
+                usage: isRenderTarget ? [.sampled, .renderTarget] : .sampled
             )
 
-            guard let texture else {
+            guard let texture = device.makeTexture(descriptor) else {
                 return nil
+            }
+
+            if let pixels {
+                device.replacePixels(of: texture, with: pixels, bytesPerRow: bytesPerRow)
             }
 
             self.texture = texture
@@ -89,9 +93,9 @@ public class CGImage {
         defer { stbi_image_free(decoded) }
 
         let format: GPUTextureFormat = switch channels {
-        case 1: .alpha8
-        case 2: .luminanceAlpha8
-        default: .rgba8
+        case 1: .alpha8Unorm
+        case 2: .luminanceAlpha8Unorm
+        default: .rgba8Unorm
         }
 
         let bytesPerRow = Int(width) * format.bytesPerPixel
@@ -102,7 +106,7 @@ public class CGImage {
             pixels: UnsafeRawBufferPointer(start: decoded, count: bytesPerRow * Int(height)),
             bytesPerRow: bytesPerRow,
             isRenderTarget: false,
-            alphaInfo: format == .alpha8 ? .alphaOnly : .last,
+            alphaInfo: format == .alpha8Unorm ? .alphaOnly : .last,
             sourceData: sourceData
         )
     }
@@ -126,7 +130,7 @@ public class CGImage {
         self.init(
             width: Int(converted.pointee.w),
             height: Int(converted.pointee.h),
-            format: .rgba8,
+            format: .rgba8Unorm,
             pixels: UnsafeRawBufferPointer(start: converted.pointee.pixels, count: pitch * Int(converted.pointee.h)),
             bytesPerRow: pitch,
             isRenderTarget: false,
@@ -141,7 +145,7 @@ public class CGImage {
         self.init(
             width: width,
             height: height,
-            format: .rgba8,
+            format: .rgba8Unorm,
             pixels: nil,
             bytesPerRow: 0,
             isRenderTarget: true,
@@ -166,7 +170,7 @@ public class CGImage {
         return CGImage(
             width: width,
             height: height,
-            format: .rgba8,
+            format: .rgba8Unorm,
             pixels: UnsafeRawBufferPointer(start: bytes, count: byteCount),
             bytesPerRow: width * 4,
             isRenderTarget: false,
@@ -181,19 +185,11 @@ public class CGImage {
         case .linear: samplerFilter = .linear
 
         case .trilinear:
-            if let texture, texture.mipLevelCount == 1, let mipmapped = GPU.device?.mipmappedCopy(of: texture) {
+            if let texture, texture.mipLevelCount == 1, let mipmapped = mipmappedCopy(of: texture) {
                 self.texture = mipmapped
             }
 
             samplerFilter = .trilinear
         }
     }
-}
-
-public enum CGImageAlphaInfo: UInt32 {
-    case none, premultipliedLast, premultipliedFirst, last, first, noneSkipLast, noneSkipFirst, alphaOnly
-}
-
-public enum CGImageByteOrderInfo: UInt32 {
-    case orderMask = 0x7000, orderDefault = 0, order16Little = 0x1000, order32Little = 0x2000, order16Big = 0x3000, order32Big = 0x4000
 }

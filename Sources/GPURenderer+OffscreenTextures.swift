@@ -1,13 +1,15 @@
+internal import GPUCore
+
 extension GPURenderer {
     /// Frees the group opacity textures, which the next group makes again.
     ///
     /// Nothing draws while the app is in the background.
     func freeOffscreenTextures() {
         groupTextures.removeAll()
-        device.freeReleasedResources()
+        device.waitUntilIdle()
     }
 
-    func groupTexture(width: Int, height: Int) -> GPUTexture? {
+    func groupTexture(width: Int, height: Int) -> GPUPlatformDevice.Texture? {
         defer { groupTexturesInUse += 1 }
 
         if groupTexturesInUse < groupTextures.count {
@@ -17,17 +19,16 @@ extension GPURenderer {
             }
         }
 
-        let texture = device.makeTexture(
+        let descriptor = GPUTextureDescriptor(
             width: width,
             height: height,
-            format: .rgba8,
-            mipmapped: false,
-            isRenderTarget: true,
-            pixels: nil,
-            bytesPerRow: 0
+            format: .rgba8Unorm,
+            isMipmapped: false,
+            sampleCount: 1,
+            usage: [.sampled, .renderTarget]
         )
 
-        guard let texture else {
+        guard let texture = device.makeTexture(descriptor) else {
             return nil
         }
 
@@ -50,12 +51,13 @@ extension GPURenderer {
         }
 
         let recording = PassRecording(
-            pass: GPUPass(target: texture),
+            pass: GPUPass(target: texture, area: nil, batches: []),
             pointSize: CGSize(width: image.width, height: image.height),
             pixelsPerPoint: (1, 1),
             savedTransform: transform,
             savedClippingRect: clippingRect,
-            savedMask: mask
+            savedMask: mask,
+            firstVertex: frame.vertices.count
         )
 
         beginPass(recording)

@@ -70,7 +70,7 @@ brew install cmake && brew install ninja
 
 ## Architecture
 
-UIKit-cross-platform draws the layer tree with its own renderer: `GPURenderer` records each frame, and a `GPUDevice` draws it with [Metal](https://developer.apple.com/metal/) on a Mac and [Vulkan](https://www.vulkan.org/) on Android. The Vulkan device is built on [VulkanCore](https://github.com/flowkey/VulkanCore). The Vulkan shaders in `Shaders/` are compiled with `glslc` by the `CompileShaders` build plugin.
+UIKit-cross-platform draws the layer tree with its own renderer: `GPURenderer` records each frame, and [GPUCore](https://github.com/flowkey/GPUCore) draws it with [Metal](https://developer.apple.com/metal/) on a Mac and [Vulkan](https://www.vulkan.org/) on Android. The Vulkan shaders in `Shaders/` are compiled with `glslc` by GPUCore's `CompileShaders` build plugin.
 
 On Android, [Swift Package Manager](https://github.com/apple/swift-package-manager) compiles Swift code into native libraries (`swift-android-toolchain/swiftpm.sh`), which are called through the [NDK](https://developer.android.com/ndk/).
 

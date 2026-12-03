@@ -99,7 +99,7 @@ public class UIImage {
             CGImage(
                 width: width,
                 height: height,
-                format: .rgba8,
+                format: .rgba8Unorm,
                 pixels: $0,
                 bytesPerRow: width * 4,
                 isRenderTarget: false,

@@ -77,9 +77,10 @@ import class AppKit.NSWindow
 extension UIScreen {
     /// Nil when SDL can't tell which Cocoa window it made.
     static func nsWindow(of window: OpaquePointer) -> NSWindow? {
-        var info = SDL_SysWMinfo()
         var version = SDL_version()
         SDL_GetVersion(&version)
+
+        var info = SDL_SysWMinfo()
         info.version.major = version.major
         info.version.minor = version.minor
         info.version.patch = version.patch

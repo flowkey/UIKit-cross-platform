@@ -3,9 +3,10 @@ import XCTest
 
 extension GPURendererTests {
     func testAGradientIsCoveredByBandsWithTheStopColorsAtTheirLocations() throws {
+        let renderer = try makeRenderer()
         let red = SIMD4<Float>(1, 0, 0, 1)
         let blue = SIMD4<Float>(0, 0, 1, 1)
-        let frame = try recordFrame {
+        let frame = try recordFrame(with: renderer) {
             renderer.fillGradient(
                 CGRect(x: 0, y: 0, width: 100, height: 50),
                 startPoint: CGPoint(x: 0, y: 0.5),
@@ -41,12 +42,31 @@ extension GPURendererTests {
     }
 
     func testSnappingPutsTranslatedEdgesOnDevicePixels() throws {
-        _ = try recordFrame {
+        let renderer = try makeRenderer()
+        _ = try recordFrame(with: renderer) {
             renderer.transform = CATransform3DMakeTranslation(0.3, 0, 0)
             let snapped = renderer.pixelSnapped(CGRect(x: 1, y: 0, width: 10, height: 10))
 
             // The left edge at 1.3 points is 2.6 pixels, so it lands on pixel 3, which is 1.5 points on screen.
             XCTAssertEqual(snapped.minX + 0.3, 1.5, accuracy: 0.0001)
         }
+    }
+
+    func testLinesAreMultipliedByTheMask() throws {
+        let renderer = try makeRenderer()
+        let maskImage = try XCTUnwrap(CGImage(size: CGSize(width: 2, height: 2), sourceData: nil))
+        let frame = try recordFrame(with: renderer) {
+            renderer.mask = (image: maskImage, frame: CGRect(x: 0, y: 0, width: 50, height: 25))
+            renderer.lines(
+                [(from: CGPoint(x: 0, y: 0), to: CGPoint(x: 40, y: 0))],
+                offsetBy: .zero,
+                color: .red,
+                lineThickness: 2
+            )
+        }
+
+        let drawOptions = frame.vertices.map { GPUDrawOptions(rawValue: Int($0.shape.w)) }
+        XCTAssertFalse(drawOptions.isEmpty)
+        XCTAssertTrue(drawOptions.allSatisfy { $0.contains(.masked) })
     }
 }

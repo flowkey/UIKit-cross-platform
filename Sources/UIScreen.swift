@@ -43,7 +43,7 @@ public final class UIScreen {
         self.renderer = renderer
         self.bounds = bounds
         self.scale = scale
-        self.maxTextureSize = CGFloat(renderer?.device.maxTextureSize ?? 16384)
+        self.maxTextureSize = CGFloat(renderer?.device.maximumTextureSize ?? 16384)
     }
 
     /// The screen of the app's window.
@@ -61,30 +61,31 @@ public final class UIScreen {
             return
         }
 
-        guard let device = GPU.device else {
+        guard let device = GPU.device, let encoder = GPUFrameEncoder(device: device) else {
             print("The screen draws nothing: \(UIScreenError.noGPUDevice)")
             self.init(window: window.handle, renderer: nil, bounds: window.bounds, scale: window.scale)
             return
         }
 
         #if os(macOS)
-        // On Android the window's surface reaches the device from the SurfaceView, in `onNativeSurfaceReady`.
+        // On Android the window's surface comes from the SurfaceView, in `onNativeSurfaceReady`.
         if let contentView = Self.nsWindow(of: window.handle)?.contentView {
-            (device as? MetalGPUDevice)?.attach(to: contentView, scale: window.scale)
+            GPU.attachScreen(to: contentView, scale: window.scale)
         }
         #endif
 
         self.init(
             window: window.handle,
-            renderer: GPURenderer(device: device),
+            renderer: GPURenderer(device: device, screen: .window(drawnBy: encoder)),
             bounds: window.bounds,
             scale: window.scale
         )
     }
 
     isolated deinit {
+        // On Android the surface belongs to the SurfaceView, which lets go of it in `onNativeSurfaceLost`.
         #if os(macOS)
-        (GPU.device as? MetalGPUDevice)?.detachScreen()
+        GPU.releaseScreenSurface()
         #endif
 
         if let window {

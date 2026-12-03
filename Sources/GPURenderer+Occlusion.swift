@@ -136,7 +136,7 @@ extension GPURenderer {
             return false
         }
 
-        let solid = Float(GPUDrawMode.solid.rawValue)
+        let solid = Float(GPUDrawMode(kind: .solid, options: []).rawValue)
         let isSolid = frame.vertices[quad].allSatisfy { $0.shape.w == solid && $0.position.w == 1 }
         guard isSolid else {
             return false

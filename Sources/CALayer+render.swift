@@ -43,6 +43,7 @@ extension CALayer {
         let rendersAsGroup = allowsGroupOpacity && self.opacity < 1 && hasSublayers
         let clipsToCorners = masksToBounds && cornerRadius > 0 && (hasSublayers || contents != nil)
         let needsOffscreenGroup = rendersAsGroup || clipsToCorners || (mask != nil && hasSublayers)
+
         let rendersOffscreen = needsOffscreenGroup && renderer.beginOffscreenGroup()
         if rendersOffscreen, rendersAsGroup {
             opacity = 1

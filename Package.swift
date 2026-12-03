@@ -10,7 +10,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/SwiftAndroid/swift-jni", from: "3.0.0"),
         .package(path: "./SDL"),
-        .package(url: "https://github.com/flowkey/VulkanCore.git", branch: "main"),
+        .package(url: "https://github.com/flowkey/GPUCore.git", revision: "86dffb0395548a4efa7bf344f55c31210eb5763d"),
     ],
     targets: [
         .target(
@@ -19,7 +19,9 @@ let package = Package(
                 .product(name: "SDL", package: "SDL"),
                 .product(name: "JNI", package: "swift-jni", condition: .when(platforms: [.android])),
                 .target(name: "UIKit_C_API", condition: .when(platforms: [.android])),
-                .product(name: "VulkanCore", package: "VulkanCore", condition: .when(platforms: [.android])),
+                .product(name: "GPUCore", package: "GPUCore"),
+                .product(name: "GPUCoreMetal", package: "GPUCore", condition: .when(platforms: [.macOS])),
+                .product(name: "GPUCoreVulkan", package: "GPUCore", condition: .when(platforms: [.android])),
             ],
             path: "Sources",
             exclude: ["Mac-Info.plist"],
@@ -29,15 +31,8 @@ let package = Package(
                 .enableExperimentalFeature("SafeInteropWrappers"),
             ],
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))],
-            plugins: [.plugin(name: "CompileShaders")]
+            plugins: [.plugin(name: "CompileShaders", package: "GPUCore")]
         ),
-        .plugin(
-            name: "CompileShaders",
-            capability: .buildTool(),
-            dependencies: ["CompileShadersTool"],
-            path: "Plugins/CompileShaders"
-        ),
-        .executableTarget(name: "CompileShadersTool", path: "Tools/CompileShaders"),
         .target(name: "UIKit_C_API", path: "UIKit_C_API"),
     ],
     swiftLanguageModes: [.v5]
