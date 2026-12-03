@@ -1,18 +1,21 @@
 internal import SDL
 internal import Cstb_image
 
-/// The process's GPU device, made with the first texture or screen: Metal on macOS, Vulkan on Android. It lives as long as the
-/// process, so textures survive the screen being torn down and made again.
+/// The process's GPU device: Metal on macOS, Vulkan on Android.
+///
+/// It is made with the first texture or screen and lives as long as the process, so textures survive the screen being
+/// torn down and made again.
 @MainActor
 enum GPU {
-    private static var made = false
+    private static var isMade = false
     private static var shared: GPUDevice?
 
     static var device: GPUDevice? {
-        if !made {
-            made = true
+        if !isMade {
+            isMade = true
             shared = makeDevice()
         }
+
         return shared
     }
 
@@ -28,7 +31,7 @@ enum GPU {
 }
 
 public class CGImage {
-    /// Nil without a GPU device (unit tests).
+    /// Nil without a GPU device, as in unit tests.
     private(set) var texture: GPUTexture? {
         didSet { Task { @MainActor in CALayer.layerTreeIsDirty = true } }
     }
@@ -42,22 +45,43 @@ public class CGImage {
     public private(set) var alphaInfo: CGImageAlphaInfo
     let format: GPUTextureFormat
 
-    /// Whether the texture holds premultiplied colours, drawn as such.
+    /// Whether the texture holds premultiplied colors, drawn as such.
     var isPremultiplied: Bool { alphaInfo == .premultipliedLast }
-
     private(set) var samplerFilter: GPUSamplerFilter = .linear
 
     @MainActor
-    init?(width: Int, height: Int, format: GPUTextureFormat, pixels: UnsafeRawBufferPointer?, bytesPerRow: Int,
-          isRenderTarget: Bool = false, alphaInfo: CGImageAlphaInfo, sourceData: Data?) {
-        guard width > 0, height > 0 else { return nil }
+    init?(
+        width: Int,
+        height: Int,
+        format: GPUTextureFormat,
+        pixels: UnsafeRawBufferPointer?,
+        bytesPerRow: Int,
+        isRenderTarget: Bool = false,
+        alphaInfo: CGImageAlphaInfo,
+        sourceData: Data?
+    ) {
+        guard width > 0, height > 0 else {
+            return nil
+        }
+
         if let device = GPU.device {
-            guard let texture = device.makeTexture(
-                width: width, height: height, format: format, mipmapped: false, isRenderTarget: isRenderTarget,
-                pixels: pixels, bytesPerRow: bytesPerRow)
-            else { return nil }
+            let texture = device.makeTexture(
+                width: width,
+                height: height,
+                format: format,
+                mipmapped: false,
+                isRenderTarget: isRenderTarget,
+                pixels: pixels,
+                bytesPerRow: bytesPerRow
+            )
+
+            guard let texture else {
+                return nil
+            }
+
             self.texture = texture
         }
+
         self.width = width
         self.height = height
         self.format = format
@@ -66,59 +90,105 @@ public class CGImage {
         self.sourceData = sourceData
     }
 
-    /// Decodes PNG, JPEG and the other formats stb_image reads, keeping one- and two-channel images in as few bytes.
+    /// Decodes PNG, JPEG and the other formats stb_image reads.
+    ///
+    /// One- and two-channel images keep as few bytes per pixel.
     @MainActor
     internal convenience init?(_ sourceData: Data) {
-        var width: Int32 = 0, height: Int32 = 0, channels: Int32 = 0
+        var width: Int32 = 0
+        var height: Int32 = 0
+        var channels: Int32 = 0
+
         let decoded = sourceData.withUnsafeBufferPointer { buffer -> UnsafeMutablePointer<UInt8>? in
-            guard stbi_info_from_memory(buffer.baseAddress, Int32(buffer.count), &width, &height, &channels) != 0 else { return nil }
-            // GPUs sample no three-byte format: RGB is decoded as RGBA.
-            if channels == 3 { channels = 4 }
-            return stbi_load_from_memory(buffer.baseAddress, Int32(buffer.count), &width, &height, nil, channels)
+            let byteCount = Int32(buffer.count)
+            guard stbi_info_from_memory(buffer.baseAddress, byteCount, &width, &height, &channels) != 0 else {
+                return nil
+            }
+
+            // GPUs sample no three-byte format, so RGB is decoded as RGBA.
+            if channels == 3 {
+                channels = 4
+            }
+
+            return stbi_load_from_memory(buffer.baseAddress, byteCount, &width, &height, nil, channels)
         }
-        guard let decoded else { return nil }
+
+        guard let decoded else {
+            return nil
+        }
+
         defer { stbi_image_free(decoded) }
+
         let format: GPUTextureFormat = switch channels {
         case 1: .alpha8
         case 2: .luminanceAlpha8
         default: .rgba8
         }
+
         let bytesPerRow = Int(width) * format.bytesPerPixel
         self.init(
-            width: Int(width), height: Int(height), format: format,
-            pixels: UnsafeRawBufferPointer(start: decoded, count: bytesPerRow * Int(height)), bytesPerRow: bytesPerRow,
-            alphaInfo: format == .alpha8 ? .alphaOnly : .last, sourceData: sourceData)
+            width: Int(width),
+            height: Int(height),
+            format: format,
+            pixels: UnsafeRawBufferPointer(start: decoded, count: bytesPerRow * Int(height)),
+            bytesPerRow: bytesPerRow,
+            alphaInfo: format == .alpha8 ? .alphaOnly : .last,
+            sourceData: sourceData
+        )
     }
 
-    /// The surface's pixels (SDL_ttf's renderings), straight alpha.
+    /// The surface's pixels with straight alpha, as SDL_ttf renders them.
     @MainActor
     convenience init?(surface: UnsafeMutablePointer<SDLSurface>) {
         // ABGR8888 is R, G, B, A in memory.
-        guard let converted = SDL_CreateRGBSurfaceWithFormat(0, surface.pointee.w, surface.pointee.h, 32, UInt32(SDL_PIXELFORMAT_ABGR8888))
-        else { return nil }
+        let pixelFormat = UInt32(SDL_PIXELFORMAT_ABGR8888)
+        let converted = SDL_CreateRGBSurfaceWithFormat(0, surface.pointee.w, surface.pointee.h, 32, pixelFormat)
+        guard let converted else {
+            return nil
+        }
+
         defer { SDL_FreeSurface(converted) }
+
         SDL_SetSurfaceBlendMode(surface, SDL_BLENDMODE_NONE)
         SDL_UpperBlit(surface, nil, converted, nil)
+
         let pitch = Int(converted.pointee.pitch)
         self.init(
-            width: Int(converted.pointee.w), height: Int(converted.pointee.h), format: .rgba8,
+            width: Int(converted.pointee.w),
+            height: Int(converted.pointee.h),
+            format: .rgba8,
             pixels: UnsafeRawBufferPointer(start: converted.pointee.pixels, count: pitch * Int(converted.pointee.h)),
-            bytesPerRow: pitch, alphaInfo: .last, sourceData: nil)
+            bytesPerRow: pitch,
+            alphaInfo: .last,
+            sourceData: nil
+        )
     }
 
-    /// An image that can be drawn into (`GPURenderer.drawIntoTexture`), holding premultiplied colours.
+    /// An image that can be drawn into with `GPURenderer.drawIntoTexture`, holding premultiplied colors.
     @MainActor
     public convenience init?(width: Int, height: Int) {
-        self.init(width: width, height: height, format: .rgba8, pixels: nil, bytesPerRow: 0, isRenderTarget: true,
-                  alphaInfo: .premultipliedLast, sourceData: nil)
+        self.init(
+            width: width,
+            height: height,
+            format: .rgba8,
+            pixels: nil,
+            bytesPerRow: 0,
+            isRenderTarget: true,
+            alphaInfo: .premultipliedLast,
+            sourceData: nil
+        )
     }
 
     /// Replaces every pixel with `bytes`, tightly packed rows of the image's width.
     @MainActor
     public func replacePixels(with bytes: UnsafePointer<UInt8>, bytesPerPixel: Int, bytesPerRow: Int? = nil) {
-        guard let texture else { return }
+        guard let texture else {
+            return
+        }
+
         let bytesPerRow = bytesPerRow ?? width * bytesPerPixel
-        GPU.device?.replacePixels(of: texture, with: UnsafeRawBufferPointer(start: bytes, count: bytesPerRow * height), bytesPerRow: bytesPerRow)
+        let pixels = UnsafeRawBufferPointer(start: bytes, count: bytesPerRow * height)
+        GPU.device?.replacePixels(of: texture, with: pixels, bytesPerRow: bytesPerRow)
         CALayer.layerTreeIsDirty = true
     }
 
@@ -126,7 +196,7 @@ public class CGImage {
     public var bytesPerRow: Int { width * bitsPerPixel / 8 }
     public var byteOrderInfo: CGImageByteOrderInfo { .orderDefault }
 
-    /// Decodes the source data on the CPU, in stb_image's R,G,B,A order at the texture's channel count.
+    /// Decodes the source data on the CPU, in stb_image's R, G, B, A order at the texture's channel count.
     public var dataProvider: CGDataProvider? {
         guard let sourceData else { return nil }
         var decodedWidth: Int32 = 0
@@ -139,38 +209,57 @@ public class CGImage {
         return CGDataProvider(data: Data(UnsafeBufferPointer(start: pixels, count: bytesPerRow * height)))
     }
 
-    /// Builds an image from premultiplied-RGBA bytes (R,G,B,A in memory, alpha-premultiplied). Mirrors the iOS CoreGraphics
-    /// factory of the same name so callers have one path.
+    /// Builds an image from premultiplied RGBA bytes, R, G, B, A in memory.
+    ///
+    /// It mirrors the iOS CoreGraphics factory of the same name, so callers have one path.
     @MainActor
     public static func premultipliedRGBA(_ bytes: UnsafePointer<UInt8>, width: Int, height: Int) -> CGImage? {
-        CGImage(width: width, height: height, format: .rgba8, pixels: UnsafeRawBufferPointer(start: bytes, count: width * height * 4),
-                bytesPerRow: width * 4, alphaInfo: .premultipliedLast, sourceData: nil)
+        CGImage(
+            width: width,
+            height: height,
+            format: .rgba8,
+            pixels: UnsafeRawBufferPointer(start: bytes, count: width * height * 4),
+            bytesPerRow: width * 4,
+            alphaInfo: .premultipliedLast,
+            sourceData: nil
+        )
     }
 
     @MainActor
     internal func setMinificationFilter(_ filter: CALayerContentsFilter) {
         switch filter {
-        case .linear:
-            samplerFilter = .linear
+        case .linear: samplerFilter = .linear
+
         case .trilinear:
             if let texture, texture.mipLevelCount == 1, let mipmapped = GPU.device?.mipmappedCopy(of: texture) {
                 self.texture = mipmapped
             }
+
             samplerFilter = .trilinear
         }
     }
 
-    /// The pixels as R, G, B, A bytes, top row first: decoded from the source data when it is RGBA, else read from the GPU.
+    /// The pixels as R, G, B, A bytes, top row first.
+    ///
+    /// They are decoded from the source data when it is RGBA, and read back from the GPU otherwise.
     @MainActor
     func rgbaPixels() -> [UInt8]? {
-        if format == .rgba8, let decoded = dataProvider?.data { return [UInt8](decoded) }
-        guard let texture else { return nil }
+        if format == .rgba8, let decoded = dataProvider?.data {
+            return [UInt8](decoded)
+        }
+
+        guard let texture else {
+            return nil
+        }
+
         return GPU.device?.readPixels(of: texture)
     }
 
     @MainActor
     public func pngData() -> Data? {
-        guard var pixels = rgbaPixels() else { return nil }
+        guard var pixels = rgbaPixels() else {
+            return nil
+        }
 
         struct ArrayInitInfo {
             var buffer: UnsafeMutableBufferPointer<UInt8>

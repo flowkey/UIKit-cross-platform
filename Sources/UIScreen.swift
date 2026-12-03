@@ -11,11 +11,16 @@ internal import SDL
 extension SDLWindowFlags: @retroactive OptionSet {}
 
 public extension UIScreen {
-    /// Made on first use and kept for the life of the process, as on iOS: apps come and go, the screen stays.
+    /// Made on first use and kept for the life of the process.
+    ///
+    /// As on iOS, apps come and go but the screen stays.
     @MainActor
     internal(set) static var main: UIScreen {
         get {
-            if let mainScreen { return mainScreen }
+            if let mainScreen {
+                return mainScreen
+            }
+
             let screen = UIScreen()
             mainScreen = screen
             return screen
@@ -31,7 +36,7 @@ public extension UIScreen {
 public final class UIScreen {
     fileprivate static var mainScreen: UIScreen?
 
-    /// Nil for a screen that draws nothing (tests).
+    /// Nil for a screen that draws nothing, as in tests.
     let renderer: GPURenderer?
     private let window: OpaquePointer?
 
@@ -66,20 +71,26 @@ public final class UIScreen {
             print(SDLError())
             fatalError("SDL_CreateWindow failed")
         }
-        guard let device = GPU.device else { fatalError("No GPU device") }
+
+        guard let device = GPU.device else {
+            fatalError("No GPU device")
+        }
 
         #if os(Android)
-        // Snap bounds to whole points and back-derive `scale` so `bounds.width * scale == physical_width` exactly — otherwise a
-        // fractional density (e.g. 2.125) leaves the rightmost physical column un-rasterised.
+        // Bounds snap to whole points and `scale` is derived back from them.
+        // Then `bounds.width * scale` is the physical width exactly, and a fractional density such as 2.125 doesn't
+        // leave the rightmost physical column unrasterized.
         let densityScale = androidScreenDimension.scale
         let pointWidth = (size.width / densityScale).rounded()
         let pointHeight = (size.height / densityScale).rounded()
         let scale = size.width / pointWidth
         size = CGSize(width: pointWidth, height: pointHeight)
-        // The window's surface reaches the device from the SurfaceView (`onNativeSurfaceReady`).
+
+        // The window's surface reaches the device from the SurfaceView, in `onNativeSurfaceReady`.
         #else
         let nsWindow = Self.nsWindow(of: window)
         let scale = nsWindow.backingScaleFactor
+
         if let contentView = nsWindow.contentView {
             (device as? MetalGPUDevice)?.attach(to: contentView, scale: scale)
         }
@@ -89,14 +100,22 @@ public final class UIScreen {
             preconditionFailure("You need window dimensions to run")
         }
 
-        self.init(window: window, renderer: GPURenderer(device: device), bounds: CGRect(origin: .zero, size: size), scale: scale)
+        self.init(
+            window: window,
+            renderer: GPURenderer(device: device),
+            bounds: CGRect(origin: .zero, size: size),
+            scale: scale
+        )
     }
 
     isolated deinit {
         #if os(macOS)
         (GPU.device as? MetalGPUDevice)?.detachScreen()
         #endif
-        if let window { SDL_DestroyWindow(window) }
+
+        if let window {
+            SDL_DestroyWindow(window)
+        }
     }
 }
 

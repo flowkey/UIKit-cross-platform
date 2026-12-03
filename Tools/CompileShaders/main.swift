@@ -1,24 +1,58 @@
 import Foundation
 
-// Arguments: the enum's name, the Swift file to write, glslc, spirv-val (or "" to skip validating), the vertex and fragment
-// shaders. Writes the enum with each stage's SPIR-V words as an `InlineArray`.
+/// Compiles a vertex and fragment shader to SPIR-V and writes them as a Swift enum of `InlineArray`s of words.
+///
+/// The arguments are:
+/// - the enum's name
+/// - the Swift file to write
+/// - `glslc`
+/// - `spirv-val`, or "" to skip validating
+/// - the vertex shader
+/// - the fragment shader
 let arguments = CommandLine.arguments
 guard arguments.count == 7 else {
-    FileHandle.standardError.write(Data("usage: CompileShadersTool <type> <output.swift> <glslc> <spirv-val> <vertex> <fragment>\n".utf8))
+    let usage = "usage: CompileShadersTool <type> <output.swift> <glslc> <spirv-val> <vertex> <fragment>\n"
+    FileHandle.standardError.write(Data(usage.utf8))
     exit(1)
 }
-let (typeName, output, glslc, validator) = (arguments[1], URL(filePath: arguments[2]), arguments[3], arguments[4])
-let stages = [(name: "vertex", source: URL(filePath: arguments[5])), (name: "fragment", source: URL(filePath: arguments[6]))]
+
+let typeName = arguments[1]
+let output = URL(filePath: arguments[2])
+let glslc = arguments[3]
+let validator = arguments[4]
+let stages = [
+    (name: "vertex", source: URL(filePath: arguments[5])),
+    (name: "fragment", source: URL(filePath: arguments[6])),
+]
 
 func run(_ executable: String, _ arguments: [String]) throws {
     let process = Process()
     process.executableURL = URL(filePath: executable)
     process.arguments = arguments
+
     try process.run()
     process.waitUntilExit()
+
     guard process.terminationStatus == 0 else {
-        FileHandle.standardError.write(Data("\(executable) \(arguments.joined(separator: " ")) failed\n".utf8))
+        let commandLine = "\(executable) \(arguments.joined(separator: " "))"
+        FileHandle.standardError.write(Data("\(commandLine) failed\n".utf8))
         exit(1)
+    }
+}
+
+/// The SPIR-V file's little-endian bytes as 32-bit words.
+func words(of bytes: [UInt8]) -> [UInt32] {
+    stride(from: 0, to: bytes.count, by: 4).map { index in
+        (0 ..< 4).reduce(UInt32(0)) { word, byte in word | UInt32(bytes[index + byte]) << (8 * byte) }
+    }
+}
+
+/// The words as array literal lines, eight to a line.
+func literalLines(of words: [UInt32]) -> [String] {
+    stride(from: 0, to: words.count, by: 8).map { start in
+        let lineWords = words[start ..< min(start + 8, words.count)]
+        let literals = lineWords.map { "0x" + String(format: "%08x", $0) + "," }
+        return "        " + literals.joined(separator: " ")
     }
 }
 
@@ -30,18 +64,20 @@ var swift = """
     enum \(typeName) {
 
     """
+
 for stage in stages {
     let spirv = output.deletingLastPathComponent().appending(path: "\(typeName).\(stage.name).spv")
-    try run(glslc, ["--target-env=vulkan1.1", "-O", "-o", spirv.path(percentEncoded: false), stage.source.path(percentEncoded: false)])
-    if !validator.isEmpty { try run(validator, ["--target-env", "vulkan1.1", spirv.path(percentEncoded: false)]) }
-    let bytes = [UInt8](try Data(contentsOf: spirv))
-    let words = stride(from: 0, to: bytes.count, by: 4).map { index in
-        (0 ..< 4).reduce(UInt32(0)) { word, byte in word | UInt32(bytes[index + byte]) << (8 * byte) }
+    let spirvPath = spirv.path(percentEncoded: false)
+    try run(glslc, ["--target-env=vulkan1.1", "-O", "-o", spirvPath, stage.source.path(percentEncoded: false)])
+
+    if !validator.isEmpty {
+        try run(validator, ["--target-env", "vulkan1.1", spirvPath])
     }
-    let lines = stride(from: 0, to: words.count, by: 8).map { start in
-        "        " + words[start ..< min(start + 8, words.count)].map { "0x" + String(format: "%08x", $0) + "," }.joined(separator: " ")
-    }
-    swift += "    static let \(stage.name): InlineArray<\(words.count), UInt32> = [\n\(lines.joined(separator: "\n"))\n    ]\n"
+
+    let stageWords = words(of: [UInt8](try Data(contentsOf: spirv)))
+    let lines = literalLines(of: stageWords).joined(separator: "\n")
+    swift += "    static let \(stage.name): InlineArray<\(stageWords.count), UInt32> = [\n\(lines)\n    ]\n"
 }
+
 swift += "}\n#endif\n"
 try swift.write(to: output, atomically: true, encoding: .utf8)

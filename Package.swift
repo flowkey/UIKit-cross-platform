@@ -31,7 +31,12 @@ let package = Package(
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))],
             plugins: [.plugin(name: "CompileShaders")]
         ),
-        .plugin(name: "CompileShaders", capability: .buildTool(), dependencies: ["CompileShadersTool"], path: "Plugins/CompileShaders"),
+        .plugin(
+            name: "CompileShaders",
+            capability: .buildTool(),
+            dependencies: ["CompileShadersTool"],
+            path: "Plugins/CompileShaders"
+        ),
         .executableTarget(name: "CompileShadersTool", path: "Tools/CompileShaders"),
         .target(name: "UIKit_C_API", path: "UIKit_C_API"),
     ],

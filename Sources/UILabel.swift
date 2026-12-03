@@ -123,7 +123,13 @@ open class UILabel: UIView {
 
     override open func sizeThatFits(_ size: CGSize) -> CGSize {
         if let attributedText = attributedText {
-            return FontRenderer.getAttributedStringSize(attributedText, wrapLength: attributedWrapLength, defaultFont: font) / (UIScreen.main.scale)
+            let sizeInPixels = FontRenderer.getAttributedStringSize(
+                attributedText,
+                wrapLength: attributedWrapLength,
+                defaultFont: font
+            )
+
+            return sizeInPixels / UIScreen.main.scale
         }
         if let lines = wrappedLines(width: size.width > 0 ? size.width : bounds.width), let renderer = font.fontRenderer {
             return renderer.size(ofLines: lines) / (UIScreen.main.scale)

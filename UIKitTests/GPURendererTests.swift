@@ -22,8 +22,13 @@ private final class RecordingDevice: GPUDevice {
     var frames: [GPUFrame] = []
 
     func makeTexture(
-        width: Int, height: Int, format: GPUTextureFormat, mipmapped: Bool, isRenderTarget: Bool,
-        pixels: UnsafeRawBufferPointer?, bytesPerRow: Int
+        width: Int,
+        height: Int,
+        format: GPUTextureFormat,
+        mipmapped: Bool,
+        isRenderTarget: Bool,
+        pixels: UnsafeRawBufferPointer?,
+        bytesPerRow: Int
     ) -> GPUTexture? {
         Texture(width: width, height: height, format: format)
     }
@@ -62,11 +67,13 @@ final class GPURendererTests: XCTestCase {
             renderer.transform = CATransform3DMakeTranslation(25, 0, 0)
             renderer.fill(CGRect(x: 0, y: 0, width: 50, height: 25), with: .red, cornerRadius: 0)
         }
+
         let positions = frame.vertices.map { SIMD2($0.position.x, $0.position.y) }
-        // Top left (25, 0) and bottom right (75, 25) points.
+
+        // The top left point is (25, 0) and the bottom right one (75, 25).
         XCTAssertEqual(positions.first, SIMD2(-0.5, 1))
         XCTAssertEqual(positions.last, SIMD2(0.5, 0))
-        XCTAssertEqual(frame.vertices.first?.colour, SIMD4(1, 0, 0, 1))
+        XCTAssertEqual(frame.vertices.first?.color, SIMD4(1, 0, 0, 1))
     }
 
     func testOnlyAnOpaqueSolidRectangleCollapsesTheQuadsItCoversEntirely() throws {
@@ -76,36 +83,43 @@ final class GPURendererTests: XCTestCase {
             renderer.fill(CGRect(x: 40, y: 0, width: 20, height: 10), with: .red, cornerRadius: 0)
             renderer.fill(CGRect(x: 0, y: 0, width: 50, height: 25), with: .blue, cornerRadius: 0)
         }
+
         XCTAssertTrue(isCollapsed(opaque, quad: 0))
         XCTAssertFalse(isCollapsed(opaque, quad: 1), "partly covered")
         XCTAssertFalse(isCollapsed(opaque, quad: 2), "the cover itself")
 
-        for cover in [
-            { self.renderer.fill(CGRect(x: 0, y: 0, width: 50, height: 25), with: UIColor.blue.withAlphaComponent(0.5), cornerRadius: 0) },
-            { self.renderer.fill(CGRect(x: 0, y: 0, width: 50, height: 25), with: .blue, cornerRadius: 4) },
+        let coverRect = CGRect(x: 0, y: 0, width: 50, height: 25)
+        let translucentBlue = UIColor.blue.withAlphaComponent(0.5)
+        let coversThatCollapseNothing = [
+            { self.renderer.fill(coverRect, with: translucentBlue, cornerRadius: 0) },
+            { self.renderer.fill(coverRect, with: .blue, cornerRadius: 4) },
             {
                 self.renderer.clippingRect = CGRect(x: 0, y: 0, width: 20, height: 25)
-                self.renderer.fill(CGRect(x: 0, y: 0, width: 50, height: 25), with: .blue, cornerRadius: 0)
+                self.renderer.fill(coverRect, with: .blue, cornerRadius: 0)
             },
-        ] {
+        ]
+
+        for cover in coversThatCollapseNothing {
             let frame = try recordFrame {
                 renderer.clippingRect = nil
                 renderer.fill(covered, with: .red, cornerRadius: 0)
                 cover()
             }
+
             XCTAssertFalse(isCollapsed(frame, quad: 0))
         }
     }
 
     func testASolidFillIsCutBackToWhatALaterOpaqueRectangleLeavesUncovered() throws {
-        // The cover starts halfway into pixel row 24 (12.25 points at 2 pixels a point), so that row stays drawn.
+        // The cover starts at 12.25 points, halfway into pixel row 24, so that row stays drawn.
         let frame = try recordFrame {
             renderer.fill(CGRect(x: 0, y: 10, width: 100, height: 40), with: .red, cornerRadius: 0)
             renderer.fill(CGRect(x: 0, y: 12.25, width: 100, height: 37.75), with: .blue, cornerRadius: 0)
         }
-        let tops = Set(frame.vertices[0 ..< 6].map(\.position.y)), bottoms = tops.min()
-        XCTAssertEqual(tops.max(), 1 - 20.0 / 50, "the top edge stays")
-        XCTAssertEqual(bottoms, 1 - 25.0 / 50, "cut back to the first row the cover fills")
+
+        let edges = Set(frame.vertices[0 ..< 6].map(\.position.y))
+        XCTAssertEqual(edges.max(), 1 - 20.0 / 50, "the top edge stays")
+        XCTAssertEqual(edges.min(), 1 - 25.0 / 50, "cut back to the first row the cover fills")
     }
 
     func testACoverWhoseEdgeMissesAPixelBoundaryByARoundingErrorStillCovers() throws {
@@ -113,6 +127,7 @@ final class GPURendererTests: XCTestCase {
             renderer.fill(CGRect(x: 0, y: 10, width: 100, height: 40), with: .red, cornerRadius: 0)
             renderer.fill(CGRect(x: 0, y: 10, width: 99.999, height: 40), with: .blue, cornerRadius: 0)
         }
+
         XCTAssertTrue(isCollapsed(frame, quad: 0))
     }
 
@@ -127,6 +142,7 @@ final class GPURendererTests: XCTestCase {
             renderer.clippingRect = CGRect(x: 10, y: 5, width: 20, height: 10)
             renderer.fill(CGRect(x: 40, y: 0, width: 10, height: 10), with: .red, cornerRadius: 0)
         }
+
         let batches = try XCTUnwrap(frame.passes.last?.batches)
         XCTAssertEqual(batches.count, 2)
         XCTAssertEqual(batches[0].vertexCount, 12)
@@ -141,13 +157,16 @@ final class GPURendererTests: XCTestCase {
             renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .blue, cornerRadius: 0)
             renderer.endOffscreenGroup(opacity: 0.5)
         }
+
         XCTAssertEqual(frame.passes.count, 2)
+        XCTAssertNil(frame.passes.last?.target)
+
         let group = try XCTUnwrap(frame.passes.first?.target)
         XCTAssertEqual(group.width, 200)
-        XCTAssertNil(frame.passes.last?.target)
+
         let composite = try XCTUnwrap(frame.passes.last?.batches.last)
         XCTAssertTrue(composite.texture === group)
-        XCTAssertEqual(frame.vertices[composite.firstVertex].colour.w, 0.5)
+        XCTAssertEqual(frame.vertices[composite.firstVertex].color.w, 0.5)
     }
 
     func testAGroupClearsAndCompositesOnlyThePixelsItDrawsInto() throws {
@@ -156,9 +175,12 @@ final class GPURendererTests: XCTestCase {
             renderer.fill(CGRect(x: 10, y: 5, width: 20, height: 10), with: .blue, cornerRadius: 0)
             renderer.endOffscreenGroup(opacity: 0.5)
         }
+
         XCTAssertEqual(frame.passes.first?.area, GPUPixelRect(x: 20, y: 10, width: 40, height: 20))
+
         let composite = try XCTUnwrap(frame.passes.last?.batches.last)
-        let topLeft = frame.vertices[composite.firstVertex], bottomRight = frame.vertices[composite.firstVertex + 5]
+        let topLeft = frame.vertices[composite.firstVertex]
+        let bottomRight = frame.vertices[composite.firstVertex + 5]
         XCTAssertEqual(SIMD2(topLeft.localAndTexture.x, topLeft.localAndTexture.y), SIMD2(10, 5))
         XCTAssertEqual(SIMD2(topLeft.localAndTexture.z, topLeft.localAndTexture.w), SIMD2(0.1, 0.1))
         XCTAssertEqual(SIMD2(bottomRight.localAndTexture.z, bottomRight.localAndTexture.w), SIMD2(0.3, 0.3))
@@ -169,16 +191,26 @@ final class GPURendererTests: XCTestCase {
             renderer.transform = CATransform3DMakeTranslation(20, 10, 0)
             XCTAssertTrue(renderer.beginOffscreenGroup())
             renderer.fill(CGRect(x: -10, y: -10, width: 60, height: 40), with: .blue, cornerRadius: 0)
-            renderer.endOffscreenGroup(opacity: 1, clip: GPUGroupClip(
-                rect: CGRect(x: 0, y: 0, width: 40, height: 20), roundedRect: CGRect(x: 0, y: 0, width: 40, height: 20),
-                cornerRadius: 8, maskedCorners: .all, mask: nil))
+
+            let clip = GPUGroupClip(
+                rect: CGRect(x: 0, y: 0, width: 40, height: 20),
+                roundedRect: CGRect(x: 0, y: 0, width: 40, height: 20),
+                cornerRadius: 8,
+                maskedCorners: .all,
+                mask: nil
+            )
+
+            renderer.endOffscreenGroup(opacity: 1, clip: clip)
         }
+
         let composite = try XCTUnwrap(frame.passes.last?.batches.last)
         XCTAssertEqual(composite.vertexCount, 6)
+
         let topLeft = frame.vertices[composite.firstVertex]
         XCTAssertEqual(SIMD2(topLeft.localAndTexture.x, topLeft.localAndTexture.y), SIMD2(0, 0))
         XCTAssertEqual(SIMD2(topLeft.localAndTexture.z, topLeft.localAndTexture.w), SIMD2(1 / 200, 1 / 100))
         XCTAssertEqual(SIMD2(topLeft.position.x, topLeft.position.y), SIMD2(-0.6, 0.6))
+
         let mode = GPUDrawMode(rawValue: Int(topLeft.shape.w))
         XCTAssertEqual(mode, [.textured, .premultipliedTexture, .sampledAtTargetPixel, .roundedClip])
         XCTAssertEqual(topLeft.shapeRect, SIMD4(0, 0, 40, 20))
@@ -190,29 +222,46 @@ final class GPURendererTests: XCTestCase {
             XCTAssertTrue(renderer.beginOffscreenGroup())
             renderer.endOffscreenGroup(opacity: 0.5)
         }
+
         XCTAssertEqual(frame.passes.count, 1)
         XCTAssertNil(frame.passes.first?.target)
     }
 
-    func testAGradientIsCoveredByBandsWithTheStopColoursAtTheirLocations() throws {
-        let red = SIMD4<Float>(1, 0, 0, 1), blue = SIMD4<Float>(0, 0, 1, 1)
+    func testAGradientIsCoveredByBandsWithTheStopColorsAtTheirLocations() throws {
+        let red = SIMD4<Float>(1, 0, 0, 1)
+        let blue = SIMD4<Float>(0, 0, 1, 1)
         let frame = try recordFrame {
             renderer.fillGradient(
-                CGRect(x: 0, y: 0, width: 100, height: 50), startPoint: CGPoint(x: 0, y: 0.5), endPoint: CGPoint(x: 1, y: 0.5),
-                colours: [red, blue], locations: [0.25, 0.75])
+                CGRect(x: 0, y: 0, width: 100, height: 50),
+                startPoint: CGPoint(x: 0, y: 0.5),
+                endPoint: CGPoint(x: 1, y: 0.5),
+                colors: [red, blue],
+                locations: [0.25, 0.75]
+            )
         }
+
         var area: Float = 0
         for triangle in stride(from: 0, to: frame.vertices.count, by: 3) {
-            let a = frame.vertices[triangle].localAndTexture, b = frame.vertices[triangle + 1].localAndTexture,
-                c = frame.vertices[triangle + 2].localAndTexture
-            area += abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2
-            for vertex in [frame.vertices[triangle], frame.vertices[triangle + 1], frame.vertices[triangle + 2]] {
+            let vertices = frame.vertices[triangle ..< triangle + 3]
+            let first = frame.vertices[triangle].localAndTexture
+            let second = frame.vertices[triangle + 1].localAndTexture
+            let third = frame.vertices[triangle + 2].localAndTexture
+            area += abs((second.x - first.x) * (third.y - first.y) - (third.x - first.x) * (second.y - first.y)) / 2
+
+            for vertex in vertices {
                 let x = vertex.localAndTexture.x
-                if x <= 25 { XCTAssertEqual(vertex.colour, red) }
-                if x >= 75 { XCTAssertEqual(vertex.colour, blue) }
-                if x == 50 { XCTAssertEqual(vertex.colour, SIMD4(0.5, 0, 0.5, 1)) }
+                if x <= 25 {
+                    XCTAssertEqual(vertex.color, red)
+                }
+                if x >= 75 {
+                    XCTAssertEqual(vertex.color, blue)
+                }
+                if x == 50 {
+                    XCTAssertEqual(vertex.color, SIMD4(0.5, 0, 0.5, 1))
+                }
             }
         }
+
         XCTAssertEqual(area, 100 * 50, accuracy: 0.01)
     }
 
@@ -220,7 +269,8 @@ final class GPURendererTests: XCTestCase {
         _ = try recordFrame {
             renderer.transform = CATransform3DMakeTranslation(0.3, 0, 0)
             let snapped = renderer.pixelSnapped(CGRect(x: 1, y: 0, width: 10, height: 10))
-            // 1.3 points is 2.6 pixels: the left edge lands on pixel 3, 1.5 points on screen.
+
+            // The left edge at 1.3 points is 2.6 pixels, so it lands on pixel 3, which is 1.5 points on screen.
             XCTAssertEqual(snapped.minX + 0.3, 1.5, accuracy: 0.0001)
         }
     }

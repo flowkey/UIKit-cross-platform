@@ -49,7 +49,9 @@ open class CAGradientLayer: CALayer {
             return
         }
 
-        guard let renderer = UIScreen.main.renderer else { return }
+        guard let renderer = UIScreen.main.renderer else {
+            return
+        }
 
         let pixelWidth = Int(bounds.width * contentsScale)
         let pixelHeight = Int(bounds.height * contentsScale)
@@ -64,10 +66,13 @@ open class CAGradientLayer: CALayer {
         }
 
         renderer.drawIntoTexture(image) {
+            // `locations` are already normalized to `colors.count` above.
             renderer.fillGradient(
                 CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight),
-                startPoint: startPoint, endPoint: endPoint, colours: _colors,
-                locations: locations // already normalised to colors.count above
+                startPoint: startPoint,
+                endPoint: endPoint,
+                colors: _colors,
+                locations: locations
             )
         }
 

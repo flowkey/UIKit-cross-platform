@@ -243,7 +243,9 @@ open class CALayer {
         return CALayer(layer: self)
     }
 
-    /// Layers are drawn by `GPURenderer` rather than into a `CGContext`, so a subclass that draws more than `contents`, like `CAShapeLayer`, does it here.
+    /// Draws what a subclass shows besides `contents`, such as a `CAShapeLayer`'s path.
+    ///
+    /// Layers are drawn by `GPURenderer`, not into a `CGContext`.
     func renderContent(at origin: CGPoint, opacity: Float, renderer: GPURenderer) {}
 
     open func action(forKey event: String) -> CAAction? {

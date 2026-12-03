@@ -129,15 +129,22 @@ public class FontRenderer {
 
     func render(_ text: String, color: UIColor) -> CGImage? {
         let key = RenderedLine(text: text, color: color)
-        if let image = renderedLines[key] { return image }
+        if let image = renderedLines[key] {
+            return image
+        }
+
         let image = renderUncached(text, color: color)
-        if renderedLines.count >= Self.renderedLineLimit { renderedLines.removeAll() }
+        if renderedLines.count >= Self.renderedLineLimit {
+            renderedLines.removeAll()
+        }
+
         renderedLines[key] = image
         return image
     }
 
-    /// Single lines this font rendered lately. Labels such as note names show the same few strings over and over, and
-    /// each render makes a new GPU texture.
+    /// Single lines this font rendered lately.
+    ///
+    /// Labels such as note names show the same few strings over and over, and each render makes a new GPU texture.
     private var renderedLines: [RenderedLine: CGImage?] = [:]
     private static let renderedLineLimit = 64
 

@@ -67,7 +67,7 @@ open class CAShapeLayer: CALayer {
             if let strokeColor, lineWidth > 0 {
                 renderer.outline(
                     rect.insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2),
-                    lineColour: strokeColor.multiplyingAlpha(by: opacity),
+                    lineColor: strokeColor.multiplyingAlpha(by: opacity),
                     lineThickness: lineWidth,
                     cornerRadius: path.cornerRadius + lineWidth / 2
                 )
@@ -78,7 +78,7 @@ open class CAShapeLayer: CALayer {
         guard let strokeColor, lineWidth > 0 else { return }
         let segments = strokeSegments ?? dashedSegments(of: path)
         strokeSegments = segments
-        renderer.lines(segments, offsetBy: origin, colour: strokeColor.multiplyingAlpha(by: opacity), lineThickness: lineWidth)
+        renderer.lines(segments, offsetBy: origin, color: strokeColor.multiplyingAlpha(by: opacity), lineThickness: lineWidth)
     }
 
     private func dashedSegments(of path: CGPath) -> [(from: CGPoint, to: CGPoint)] {

@@ -107,7 +107,15 @@ public final class AVPlayerLayer: CALayer {
 
         if contents?.width != width || contents?.height != height {
             contentsScale = 1.0 // this doesn't work on init because we set contentsScale in UIView.init afterwards
-            contents = CGImage(width: width, height: height, format: .bgra8, pixels: nil, bytesPerRow: 0, alphaInfo: .last, sourceData: nil)
+            contents = CGImage(
+                width: width,
+                height: height,
+                format: .bgra8,
+                pixels: nil,
+                bytesPerRow: 0,
+                alphaInfo: .last,
+                sourceData: nil
+            )
         }
 
         contents?.replacePixels(with: pixelBytes, bytesPerPixel: 4, bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer))

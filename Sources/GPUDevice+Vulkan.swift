@@ -3,8 +3,9 @@ import CVulkan
 import Synchronization
 import VulkanCore
 
-/// Vulkan objects whose last user went away, destroyed once the frames that may still use them have finished. Textures can
-/// be released on any thread, so the list is behind a mutex.
+/// Vulkan objects whose last user went away, destroyed once the frames that may still use them have finished.
+///
+/// Textures can be released on any thread, so the list is behind a mutex.
 final class VulkanRetirement: Sendable {
     private let pending = Mutex<[@Sendable () -> Void]>([])
 
@@ -26,20 +27,31 @@ final class VulkanTexture: GPUTexture, @unchecked Sendable {
     let view: VkImageView
     let allocation: VulkanMemory.Allocation
     let vulkanFormat: VkFormat
+
     let width: Int
     let height: Int
     let format: GPUTextureFormat
     let mipLevelCount: Int
     let isRenderTarget: Bool
+
     /// The layout every recorded command leaves the image in, as of the last recorded one.
     var layout = VK_IMAGE_LAYOUT_UNDEFINED
-    /// For drawing into it with the offscreen render pass; made with the first pass into it.
+    /// For drawing into it with the offscreen render pass. Made with the first pass into it.
     var framebuffer: VkFramebuffer?
     private let retirement: VulkanRetirement
 
     init(
-        context: VulkanContext, image: VkImage, view: VkImageView, allocation: VulkanMemory.Allocation, vulkanFormat: VkFormat,
-        width: Int, height: Int, format: GPUTextureFormat, mipLevelCount: Int, isRenderTarget: Bool, retirement: VulkanRetirement
+        context: VulkanContext,
+        image: VkImage,
+        view: VkImageView,
+        allocation: VulkanMemory.Allocation,
+        vulkanFormat: VkFormat,
+        width: Int,
+        height: Int,
+        format: GPUTextureFormat,
+        mipLevelCount: Int,
+        isRenderTarget: Bool,
+        retirement: VulkanRetirement
     ) {
         self.context = context
         self.image = image
@@ -55,10 +67,19 @@ final class VulkanTexture: GPUTexture, @unchecked Sendable {
     }
 
     deinit {
-        let context = context, image = image, view = view, allocation = allocation, framebuffer = framebuffer
+        let context = context
+        let image = image
+        let view = view
+        let allocation = allocation
+        let framebuffer = framebuffer
+
         retirement.retire {
-            let functions = context.functions, device = context.device
-            if let framebuffer { functions.vkDestroyFramebuffer(device, framebuffer, nil) }
+            let functions = context.functions
+            let device = context.device
+            if let framebuffer {
+                functions.vkDestroyFramebuffer(device, framebuffer, nil)
+            }
+
             functions.vkDestroyImageView(device, view, nil)
             functions.vkDestroyImage(device, image, nil)
             VulkanMemory.free(allocation, device: device, functions: functions)
@@ -73,30 +94,54 @@ struct VulkanBuffer {
     let mapped: UnsafeMutableRawPointer?
     let byteCount: Int
 
-    static func make(context: VulkanContext, byteCount: Int, usage: VkBufferUsageFlagBits, memoryUse: VulkanMemory.Use) -> VulkanBuffer? {
-        let functions = context.functions, device = context.device
-        var info = VkBufferCreateInfo()
-        info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO
-        info.size = VkDeviceSize(max(byteCount, 4))
-        info.usage = VkBufferUsageFlags(usage.rawValue)
-        info.sharingMode = VK_SHARING_MODE_EXCLUSIVE
+    static func make(
+        context: VulkanContext,
+        byteCount: Int,
+        usage: VkBufferUsageFlagBits,
+        memoryUse: VulkanMemory.Use
+    ) -> VulkanBuffer? {
+        let functions = context.functions
+        let device = context.device
+
+        var bufferInfo = VkBufferCreateInfo()
+        bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO
+        bufferInfo.size = VkDeviceSize(max(byteCount, 4))
+        bufferInfo.usage = VkBufferUsageFlags(usage.rawValue)
+        bufferInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE
+
         var buffer: VulkanNullable<VkBuffer> = VK_NULL_HANDLE
-        guard functions.vkCreateBuffer(device, &info, nil, &buffer) == VK_SUCCESS, let buffer = nonNull(buffer) else { return nil }
+        guard
+            functions.vkCreateBuffer(device, &bufferInfo, nil, &buffer) == VK_SUCCESS,
+            let buffer = nonNull(buffer)
+        else {
+            return nil
+        }
+
         var requirements = VkMemoryRequirements()
         functions.vkGetBufferMemoryRequirements(device, buffer, &requirements)
-        guard let allocation = context.memory.allocate(requirements, for: memoryUse, device: device, functions: functions),
-              functions.vkBindBufferMemory(device, buffer, allocation.memory, 0) == VK_SUCCESS else {
+        guard
+            let allocation = context.memory.allocate(
+                requirements,
+                for: memoryUse,
+                device: device,
+                functions: functions
+            ),
+            functions.vkBindBufferMemory(device, buffer, allocation.memory, 0) == VK_SUCCESS
+        else {
             functions.vkDestroyBuffer(device, buffer, nil)
             return nil
         }
+
         var mapped: UnsafeMutableRawPointer?
         if memoryUse != .geometry {
-            guard functions.vkMapMemory(device, allocation.memory, 0, VkDeviceSize(VK_WHOLE_SIZE), 0, &mapped) == VK_SUCCESS else {
+            let wholeSize = VkDeviceSize(VK_WHOLE_SIZE)
+            guard functions.vkMapMemory(device, allocation.memory, 0, wholeSize, 0, &mapped) == VK_SUCCESS else {
                 functions.vkDestroyBuffer(device, buffer, nil)
                 VulkanMemory.free(allocation, device: device, functions: functions)
                 return nil
             }
         }
+
         return VulkanBuffer(buffer: buffer, allocation: allocation, mapped: mapped, byteCount: byteCount)
     }
 
@@ -118,7 +163,11 @@ final class VulkanGPUDevice: GPUDevice {
     let linearSampler: VkSampler
     let trilinearSampler: VkSampler
     private let shaderModules: (vertex: VkShaderModule, fragment: VkShaderModule)
-    /// Render passes and their pipelines by colour format: clear, draw, then ready for sampling (offscreen) or presenting.
+
+    /// Render passes and their pipelines by color format.
+    ///
+    /// Each pass clears, draws, and leaves the target ready for sampling. Presenting passes leave it ready for
+    /// presenting instead.
     var renderPasses: [VkFormat: (pass: VkRenderPass, pipeline: VkPipeline)] = [:]
     var presentingRenderPasses: [VkFormat: (pass: VkRenderPass, pipeline: VkPipeline)] = [:]
     /// Bound where a batch has no texture or mask.
@@ -132,15 +181,18 @@ final class VulkanGPUDevice: GPUDevice {
     var frames: [VulkanFrameResources] = []
     var frameIndex = 0
     var screen: VulkanScreen?
-    #if os(Android)
-    #endif
 
     init?() {
         var options = VulkanContext.Options()
         options.surfaces = true
-        guard let context = try? VulkanContext(options: options) else { return nil }
+
+        guard let context = try? VulkanContext(options: options) else {
+            return nil
+        }
+
         self.context = context
-        let functions = context.functions, device = context.device
+        let functions = context.functions
+        let device = context.device
 
         var properties = VkPhysicalDeviceProperties()
         context.instanceFunctions.vkGetPhysicalDeviceProperties(context.physicalDevice, &properties)
@@ -152,95 +204,178 @@ final class VulkanGPUDevice: GPUDevice {
             layoutBinding.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
             layoutBinding.descriptorCount = 1
             layoutBinding.stageFlags = VkShaderStageFlags(VK_SHADER_STAGE_FRAGMENT_BIT.rawValue)
+
             return layoutBinding
         }
+
         var setLayout: VulkanNullable<VkDescriptorSetLayout> = VK_NULL_HANDLE
-        let setLayoutResult = VulkanCoreCreateDescriptorSetLayout(functions.vkCreateDescriptorSetLayout, device, bindings.span, &setLayout)
-        guard setLayoutResult == VK_SUCCESS, let setLayout = nonNull(setLayout) else { return nil }
+        let setLayoutResult = VulkanCoreCreateDescriptorSetLayout(
+            functions.vkCreateDescriptorSetLayout,
+            device,
+            bindings.span,
+            &setLayout
+        )
+
+        guard setLayoutResult == VK_SUCCESS, let setLayout = nonNull(setLayout) else {
+            return nil
+        }
+
         descriptorSetLayout = setLayout
 
-        let setLayouts: [VulkanNullable<VkDescriptorSetLayout>] = [setLayout]
-        var madePipelineLayout: VulkanNullable<VkPipelineLayout> = VK_NULL_HANDLE
         // The quarter turns of the target, `Target` in the layer shader.
-        let pushConstants = [VkPushConstantRange(
-            stageFlags: VkShaderStageFlags(VK_SHADER_STAGE_VERTEX_BIT.rawValue | VK_SHADER_STAGE_FRAGMENT_BIT.rawValue), offset: 0,
-            size: UInt32(MemoryLayout<UInt32>.size))]
+        let pushConstantStages = VK_SHADER_STAGE_VERTEX_BIT.rawValue | VK_SHADER_STAGE_FRAGMENT_BIT.rawValue
+        let pushConstants = [
+            VkPushConstantRange(
+                stageFlags: VkShaderStageFlags(pushConstantStages),
+                offset: 0,
+                size: UInt32(MemoryLayout<UInt32>.size)
+            )
+        ]
+
+        let setLayouts: [VulkanNullable<VkDescriptorSetLayout>] = [setLayout]
+        var pipelineLayout: VulkanNullable<VkPipelineLayout> = VK_NULL_HANDLE
         let pipelineLayoutResult = VulkanCoreCreatePipelineLayout(
-            functions.vkCreatePipelineLayout, device, setLayouts.span, pushConstants.span, &madePipelineLayout)
-        guard pipelineLayoutResult == VK_SUCCESS, let madePipelineLayout = nonNull(madePipelineLayout) else { return nil }
-        pipelineLayout = madePipelineLayout
+            functions.vkCreatePipelineLayout,
+            device,
+            setLayouts.span,
+            pushConstants.span,
+            &pipelineLayout
+        )
+
+        guard pipelineLayoutResult == VK_SUCCESS, let pipelineLayout = nonNull(pipelineLayout) else {
+            return nil
+        }
+
+        self.pipelineLayout = pipelineLayout
 
         func sampler(mipmapped: Bool) -> VkSampler? {
-            var info = VkSamplerCreateInfo()
-            info.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO
-            info.magFilter = VK_FILTER_LINEAR
-            info.minFilter = VK_FILTER_LINEAR
-            info.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR
-            info.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
-            info.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
-            info.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
-            info.maxLod = mipmapped ? 1000 : 0
+            var samplerInfo = VkSamplerCreateInfo()
+            samplerInfo.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO
+            samplerInfo.magFilter = VK_FILTER_LINEAR
+            samplerInfo.minFilter = VK_FILTER_LINEAR
+            samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR
+            samplerInfo.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
+            samplerInfo.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
+            samplerInfo.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE
+            samplerInfo.maxLod = mipmapped ? 1000 : 0
+
             var sampler: VulkanNullable<VkSampler> = VK_NULL_HANDLE
-            guard functions.vkCreateSampler(device, &info, nil, &sampler) == VK_SUCCESS else { return nil }
+            guard functions.vkCreateSampler(device, &samplerInfo, nil, &sampler) == VK_SUCCESS else {
+                return nil
+            }
+
             return nonNull(sampler)
         }
-        guard let linearSampler = sampler(mipmapped: false), let trilinearSampler = sampler(mipmapped: true) else { return nil }
+
+        guard let linearSampler = sampler(mipmapped: false), let trilinearSampler = sampler(mipmapped: true) else {
+            return nil
+        }
+
         self.linearSampler = linearSampler
         self.trilinearSampler = trilinearSampler
 
         func shaderModule(_ code: Span<UInt32>) -> VkShaderModule? {
             var module: VulkanNullable<VkShaderModule> = VK_NULL_HANDLE
-            return VulkanCoreCreateShaderModule(functions.vkCreateShaderModule, device, code, &module) == VK_SUCCESS ? nonNull(module) : nil
+            let result = VulkanCoreCreateShaderModule(functions.vkCreateShaderModule, device, code, &module)
+            return result == VK_SUCCESS ? nonNull(module) : nil
         }
-        guard let vertex = shaderModule(VulkanLayerShaders.vertex.span), let fragment = shaderModule(VulkanLayerShaders.fragment.span)
-        else { return nil }
+
+        guard
+            let vertex = shaderModule(VulkanLayerShaders.vertex.span),
+            let fragment = shaderModule(VulkanLayerShaders.fragment.span)
+        else {
+            return nil
+        }
+
         shaderModules = (vertex, fragment)
 
         for _ in 0 ..< VulkanFrameResources.framesInFlight {
-            guard let frame = VulkanFrameResources(context: context) else { return nil }
+            guard let frame = VulkanFrameResources(context: context) else {
+                return nil
+            }
+
             frames.append(frame)
         }
 
         let white: [UInt8] = [255, 255, 255, 255]
-        guard let empty = white.withUnsafeBytes({
-            makeTexture(width: 1, height: 1, format: .rgba8, mipmapped: false, isRenderTarget: false, pixels: $0, bytesPerRow: 4)
-        }) as? VulkanTexture else { return nil }
+        let empty = white.withUnsafeBytes {
+            makeTexture(
+                width: 1,
+                height: 1,
+                format: .rgba8,
+                mipmapped: false,
+                isRenderTarget: false,
+                pixels: $0,
+                bytesPerRow: 4
+            )
+        }
+
+        guard let empty = empty as? VulkanTexture else {
+            return nil
+        }
+
         emptyTexture = empty
     }
 
     // MARK: Textures
 
     func makeTexture(
-        width: Int, height: Int, format: GPUTextureFormat, mipmapped: Bool, isRenderTarget: Bool,
-        pixels: UnsafeRawBufferPointer?, bytesPerRow: Int
+        width: Int,
+        height: Int,
+        format: GPUTextureFormat,
+        mipmapped: Bool,
+        isRenderTarget: Bool,
+        pixels: UnsafeRawBufferPointer?,
+        bytesPerRow: Int
     ) -> GPUTexture? {
-        guard width > 0, height > 0, width <= maxTextureSize, height <= maxTextureSize else { return nil }
-        let functions = context.functions, device = context.device
+        guard width > 0, height > 0, width <= maxTextureSize, height <= maxTextureSize else {
+            return nil
+        }
+
+        let functions = context.functions
+        let device = context.device
         let vulkanFormat = Self.vulkanFormat(format)
         let mipLevelCount = mipmapped ? Int.bitWidth - max(width, height).leadingZeroBitCount : 1
-        var info = VkImageCreateInfo()
-        info.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO
-        info.imageType = VK_IMAGE_TYPE_2D
-        info.format = vulkanFormat
-        info.extent = VkExtent3D(width: UInt32(width), height: UInt32(height), depth: 1)
-        info.mipLevels = UInt32(mipLevelCount)
-        info.arrayLayers = 1
-        info.samples = VK_SAMPLE_COUNT_1_BIT
-        info.tiling = VK_IMAGE_TILING_OPTIMAL
-        var usage = VK_IMAGE_USAGE_SAMPLED_BIT.rawValue | VK_IMAGE_USAGE_TRANSFER_DST_BIT.rawValue | VK_IMAGE_USAGE_TRANSFER_SRC_BIT.rawValue
-        if isRenderTarget { usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT.rawValue }
-        info.usage = VkImageUsageFlags(usage)
-        info.sharingMode = VK_SHARING_MODE_EXCLUSIVE
-        info.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
+
+        let transferUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT.rawValue | VK_IMAGE_USAGE_TRANSFER_SRC_BIT.rawValue
+        var usage = VK_IMAGE_USAGE_SAMPLED_BIT.rawValue | transferUsage
+        if isRenderTarget {
+            usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT.rawValue
+        }
+
+        var imageInfo = VkImageCreateInfo()
+        imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO
+        imageInfo.imageType = VK_IMAGE_TYPE_2D
+        imageInfo.format = vulkanFormat
+        imageInfo.extent = VkExtent3D(width: UInt32(width), height: UInt32(height), depth: 1)
+        imageInfo.mipLevels = UInt32(mipLevelCount)
+        imageInfo.arrayLayers = 1
+        imageInfo.samples = VK_SAMPLE_COUNT_1_BIT
+        imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL
+        imageInfo.usage = VkImageUsageFlags(usage)
+        imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE
+        imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
+
         var image: VulkanNullable<VkImage> = VK_NULL_HANDLE
-        guard functions.vkCreateImage(device, &info, nil, &image) == VK_SUCCESS, let image = nonNull(image) else { return nil }
+        guard functions.vkCreateImage(device, &imageInfo, nil, &image) == VK_SUCCESS, let image = nonNull(image) else {
+            return nil
+        }
+
         var requirements = VkMemoryRequirements()
         functions.vkGetImageMemoryRequirements(device, image, &requirements)
-        guard let allocation = context.memory.allocate(requirements, for: .geometry, device: device, functions: functions),
-              functions.vkBindImageMemory(device, image, allocation.memory, 0) == VK_SUCCESS else {
+        guard
+            let allocation = context.memory.allocate(
+                requirements,
+                for: .geometry,
+                device: device,
+                functions: functions
+            ),
+            functions.vkBindImageMemory(device, image, allocation.memory, 0) == VK_SUCCESS
+        else {
             functions.vkDestroyImage(device, image, nil)
             return nil
         }
+
         var viewInfo = VkImageViewCreateInfo()
         viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO
         viewInfo.image = image
@@ -248,17 +383,34 @@ final class VulkanGPUDevice: GPUDevice {
         viewInfo.format = vulkanFormat
         viewInfo.components = Self.swizzle(format)
         viewInfo.subresourceRange = VkImageSubresourceRange(
-            aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue), baseMipLevel: 0, levelCount: UInt32(mipLevelCount),
-            baseArrayLayer: 0, layerCount: 1)
+            aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue),
+            baseMipLevel: 0,
+            levelCount: UInt32(mipLevelCount),
+            baseArrayLayer: 0,
+            layerCount: 1
+        )
+
         var view: VulkanNullable<VkImageView> = VK_NULL_HANDLE
         guard functions.vkCreateImageView(device, &viewInfo, nil, &view) == VK_SUCCESS, let view = nonNull(view) else {
             functions.vkDestroyImage(device, image, nil)
             VulkanMemory.free(allocation, device: device, functions: functions)
             return nil
         }
+
         let texture = VulkanTexture(
-            context: context, image: image, view: view, allocation: allocation, vulkanFormat: vulkanFormat, width: width,
-            height: height, format: format, mipLevelCount: mipLevelCount, isRenderTarget: isRenderTarget, retirement: retirement)
+            context: context,
+            image: image,
+            view: view,
+            allocation: allocation,
+            vulkanFormat: vulkanFormat,
+            width: width,
+            height: height,
+            format: format,
+            mipLevelCount: mipLevelCount,
+            isRenderTarget: isRenderTarget,
+            retirement: retirement
+        )
+
         if let pixels {
             replacePixels(of: texture, with: pixels, bytesPerRow: bytesPerRow)
         } else {
@@ -266,93 +418,197 @@ final class VulkanGPUDevice: GPUDevice {
                 transition(texture, to: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, in: commandBuffer)
             }
         }
+
         return texture
     }
 
     func replacePixels(of texture: GPUTexture, with pixels: UnsafeRawBufferPointer, bytesPerRow: Int) {
-        guard let texture = texture as? VulkanTexture else { return }
-        let rowBytes = texture.width * texture.format.bytesPerPixel
-        guard let staging = VulkanBuffer.make(
-            context: context, byteCount: rowBytes * texture.height, usage: VK_BUFFER_USAGE_TRANSFER_SRC_BIT, memoryUse: .staging),
-            let mapped = staging.mapped, let source = pixels.baseAddress else { return }
-        for row in 0 ..< texture.height {
-            (mapped + row * rowBytes).copyMemory(from: source + row * bytesPerRow, byteCount: rowBytes)
+        guard let texture = texture as? VulkanTexture else {
+            return
         }
+
+        let packedBytesPerRow = texture.width * texture.format.bytesPerPixel
+        let staging = VulkanBuffer.make(
+            context: context,
+            byteCount: packedBytesPerRow * texture.height,
+            usage: VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+            memoryUse: .staging
+        )
+
+        guard let staging, let mapped = staging.mapped, let source = pixels.baseAddress else {
+            return
+        }
+
+        for row in 0 ..< texture.height {
+            let destination = mapped + row * packedBytesPerRow
+            destination.copyMemory(from: source + row * bytesPerRow, byteCount: packedBytesPerRow)
+        }
+
         pendingStaging.append(staging)
         pendingCommands.append { [unowned self] commandBuffer in
             transition(texture, to: VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, in: commandBuffer)
+
             var region = VkBufferImageCopy()
-            region.imageSubresource = VkImageSubresourceLayers(
-                aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue), mipLevel: 0, baseArrayLayer: 0, layerCount: 1)
+            region.imageSubresource = Self.colorLayers(mipLevel: 0)
             region.imageExtent = VkExtent3D(width: UInt32(texture.width), height: UInt32(texture.height), depth: 1)
+
             context.functions.vkCmdCopyBufferToImage(
-                commandBuffer, staging.buffer, texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region)
+                commandBuffer,
+                staging.buffer,
+                texture.image,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                1,
+                &region
+            )
+
             finishLevels(of: texture, in: commandBuffer)
         }
     }
 
     func mipmappedCopy(of texture: GPUTexture) -> GPUTexture? {
-        guard let source = texture as? VulkanTexture, let copy = makeTexture(
-            width: source.width, height: source.height, format: source.format, mipmapped: true, isRenderTarget: false,
-            pixels: nil, bytesPerRow: 0) as? VulkanTexture else { return nil }
+        guard let source = texture as? VulkanTexture else {
+            return nil
+        }
+
+        let copy = makeTexture(
+            width: source.width,
+            height: source.height,
+            format: source.format,
+            mipmapped: true,
+            isRenderTarget: false,
+            pixels: nil,
+            bytesPerRow: 0
+        )
+
+        guard let copy = copy as? VulkanTexture else {
+            return nil
+        }
+
         pendingCommands.append { [unowned self] commandBuffer in
             transition(source, to: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, in: commandBuffer)
             transition(copy, to: VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, in: commandBuffer)
+
             var region = VkImageCopy()
-            let level = VkImageSubresourceLayers(
-                aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue), mipLevel: 0, baseArrayLayer: 0, layerCount: 1)
-            region.srcSubresource = level
-            region.dstSubresource = level
+            region.srcSubresource = Self.colorLayers(mipLevel: 0)
+            region.dstSubresource = Self.colorLayers(mipLevel: 0)
             region.extent = VkExtent3D(width: UInt32(source.width), height: UInt32(source.height), depth: 1)
+
             context.functions.vkCmdCopyImage(
-                commandBuffer, source.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, copy.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                &region)
+                commandBuffer,
+                source.image,
+                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                copy.image,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                1,
+                &region
+            )
+
             transition(source, to: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, in: commandBuffer)
             finishLevels(of: copy, in: commandBuffer)
         }
+
         return copy
     }
 
-    /// From level 0 in `TRANSFER_DST_OPTIMAL`: generates the other levels by halving blits and leaves every level ready for sampling.
+    /// Generates the other mip levels from level 0 and leaves every level ready for sampling.
+    ///
+    /// Level 0 starts in `TRANSFER_DST_OPTIMAL`. Each level is blitted from the one before at half its size.
     private func finishLevels(of texture: VulkanTexture, in commandBuffer: VkCommandBuffer) {
         let functions = context.functions
-        var width = Int32(texture.width), height = Int32(texture.height)
+        var width = Int32(texture.width)
+        var height = Int32(texture.height)
+
         for level in 1 ..< max(texture.mipLevelCount, 1) {
-            barrier(texture, level: level - 1, from: VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, to: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, in: commandBuffer)
-            let nextWidth = max(width / 2, 1), nextHeight = max(height / 2, 1)
+            barrier(
+                texture,
+                level: level - 1,
+                from: VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                to: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                in: commandBuffer
+            )
+
+            let nextWidth = max(width / 2, 1)
+            let nextHeight = max(height / 2, 1)
+
             var blit = VkImageBlit()
-            blit.srcSubresource = VkImageSubresourceLayers(
-                aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue), mipLevel: UInt32(level - 1), baseArrayLayer: 0, layerCount: 1)
+            blit.srcSubresource = Self.colorLayers(mipLevel: UInt32(level - 1))
             blit.srcOffsets = (VkOffset3D(x: 0, y: 0, z: 0), VkOffset3D(x: width, y: height, z: 1))
-            blit.dstSubresource = VkImageSubresourceLayers(
-                aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue), mipLevel: UInt32(level), baseArrayLayer: 0, layerCount: 1)
+            blit.dstSubresource = Self.colorLayers(mipLevel: UInt32(level))
             blit.dstOffsets = (VkOffset3D(x: 0, y: 0, z: 0), VkOffset3D(x: nextWidth, y: nextHeight, z: 1))
+
             functions.vkCmdBlitImage(
-                commandBuffer, texture.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, texture.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
-                &blit, VK_FILTER_LINEAR)
-            barrier(texture, level: level - 1, from: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, to: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, in: commandBuffer)
+                commandBuffer,
+                texture.image,
+                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                texture.image,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                1,
+                &blit,
+                VK_FILTER_LINEAR
+            )
+
+            barrier(
+                texture,
+                level: level - 1,
+                from: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                to: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                in: commandBuffer
+            )
+
             width = nextWidth
             height = nextHeight
         }
-        barrier(texture, level: texture.mipLevelCount - 1, from: VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                to: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, in: commandBuffer)
+
+        barrier(
+            texture,
+            level: texture.mipLevelCount - 1,
+            from: VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+            to: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            in: commandBuffer
+        )
+
         texture.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+    }
+
+    /// The color aspect of one mip level of a single-layer image.
+    private static func colorLayers(mipLevel: UInt32) -> VkImageSubresourceLayers {
+        VkImageSubresourceLayers(
+            aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue),
+            mipLevel: mipLevel,
+            baseArrayLayer: 0,
+            layerCount: 1
+        )
     }
 
     /// Moves every level of `texture` to `layout`, after everything recorded before.
     func transition(_ texture: VulkanTexture, to layout: VkImageLayout, in commandBuffer: VkCommandBuffer) {
-        guard texture.layout != layout else { return }
+        if texture.layout == layout {
+            return
+        }
+
         barrier(texture, levels: 0 ..< texture.mipLevelCount, from: texture.layout, to: layout, in: commandBuffer)
         texture.layout = layout
     }
 
-    private func barrier(_ texture: VulkanTexture, level: Int, from old: VkImageLayout, to new: VkImageLayout, in commandBuffer: VkCommandBuffer) {
+    private func barrier(
+        _ texture: VulkanTexture,
+        level: Int,
+        from old: VkImageLayout,
+        to new: VkImageLayout,
+        in commandBuffer: VkCommandBuffer
+    ) {
         barrier(texture, levels: level ..< level + 1, from: old, to: new, in: commandBuffer)
     }
 
-    /// A full barrier between all commands: these run a few times a frame at most, so precision buys nothing.
+    /// A full barrier between all commands.
+    ///
+    /// These run a few times a frame at most, so a more precise barrier buys nothing.
     private func barrier(
-        _ texture: VulkanTexture, levels: Range<Int>, from old: VkImageLayout, to new: VkImageLayout, in commandBuffer: VkCommandBuffer
+        _ texture: VulkanTexture,
+        levels: Range<Int>,
+        from old: VkImageLayout,
+        to new: VkImageLayout,
+        in commandBuffer: VkCommandBuffer
     ) {
         var barrier = VkImageMemoryBarrier()
         barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER
@@ -364,82 +620,162 @@ final class VulkanGPUDevice: GPUDevice {
         barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED
         barrier.image = texture.image
         barrier.subresourceRange = VkImageSubresourceRange(
-            aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue), baseMipLevel: UInt32(levels.lowerBound),
-            levelCount: UInt32(levels.count), baseArrayLayer: 0, layerCount: 1)
+            aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue),
+            baseMipLevel: UInt32(levels.lowerBound),
+            levelCount: UInt32(levels.count),
+            baseArrayLayer: 0,
+            layerCount: 1
+        )
+
         let allCommands = VkPipelineStageFlags(VK_PIPELINE_STAGE_ALL_COMMANDS_BIT.rawValue)
         context.functions.vkCmdPipelineBarrier(commandBuffer, allCommands, allCommands, 0, 0, nil, 0, nil, 1, &barrier)
     }
 
     func freeReleasedResources() {
         _ = context.functions.vkDeviceWaitIdle(context.device)
-        for frame in frames { frame.recycle() }
-        for destroy in retirement.takeAll() { destroy() }
+
+        for frame in frames {
+            frame.recycle()
+        }
+
+        for destroy in retirement.takeAll() {
+            destroy()
+        }
     }
 
     func readPixels(of texture: GPUTexture) -> [UInt8]? {
-        guard let texture = texture as? VulkanTexture else { return nil }
+        guard let texture = texture as? VulkanTexture else {
+            return nil
+        }
+
         let byteCount = texture.width * texture.height * texture.format.bytesPerPixel
-        guard let readBack = VulkanBuffer.make(
-            context: context, byteCount: byteCount, usage: VK_BUFFER_USAGE_TRANSFER_DST_BIT, memoryUse: .readBack) else { return nil }
+        let readBack = VulkanBuffer.make(
+            context: context,
+            byteCount: byteCount,
+            usage: VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+            memoryUse: .readBack
+        )
+
+        guard let readBack else {
+            return nil
+        }
+
         defer { readBack.destroy(context: context) }
+
         let submitted = submitAndWait { commandBuffer in
             transition(texture, to: VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, in: commandBuffer)
+
             var region = VkBufferImageCopy()
-            region.imageSubresource = VkImageSubresourceLayers(
-                aspectMask: VkImageAspectFlags(VK_IMAGE_ASPECT_COLOR_BIT.rawValue), mipLevel: 0, baseArrayLayer: 0, layerCount: 1)
+            region.imageSubresource = Self.colorLayers(mipLevel: 0)
             region.imageExtent = VkExtent3D(width: UInt32(texture.width), height: UInt32(texture.height), depth: 1)
+
             context.functions.vkCmdCopyImageToBuffer(
-                commandBuffer, texture.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, readBack.buffer, 1, &region)
+                commandBuffer,
+                texture.image,
+                VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                readBack.buffer,
+                1,
+                &region
+            )
+
             transition(texture, to: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, in: commandBuffer)
         }
-        guard submitted, let mapped = readBack.mapped else { return nil }
-        if readBack.allocation.type.flags & VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_HOST_COHERENT_BIT.rawValue) == 0 {
+
+        guard submitted, let mapped = readBack.mapped else {
+            return nil
+        }
+
+        let hostCoherent = VkMemoryPropertyFlags(VK_MEMORY_PROPERTY_HOST_COHERENT_BIT.rawValue)
+        if readBack.allocation.type.flags & hostCoherent == 0 {
             var range = VkMappedMemoryRange()
             range.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE
             range.memory = readBack.allocation.memory
             range.size = VkDeviceSize(VK_WHOLE_SIZE)
+
             _ = context.functions.vkInvalidateMappedMemoryRanges(context.device, 1, &range)
         }
+
         return texture.format.rgba(UnsafeRawBufferPointer(start: mapped, count: byteCount))
     }
 
     /// Runs the pending commands and then `record` in a command buffer of their own, and waits for it.
     func submitAndWait(_ record: (VkCommandBuffer) -> Void) -> Bool {
-        let functions = context.functions, device = context.device
+        let functions = context.functions
+        let device = context.device
+
         var poolInfo = VkCommandPoolCreateInfo()
         poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO
         poolInfo.flags = VkCommandPoolCreateFlags(VK_COMMAND_POOL_CREATE_TRANSIENT_BIT.rawValue)
         poolInfo.queueFamilyIndex = context.queueFamily
+
         var pool: VulkanNullable<VkCommandPool> = VK_NULL_HANDLE
-        guard functions.vkCreateCommandPool(device, &poolInfo, nil, &pool) == VK_SUCCESS, let pool = nonNull(pool) else { return false }
+        guard
+            functions.vkCreateCommandPool(device, &poolInfo, nil, &pool) == VK_SUCCESS,
+            let pool = nonNull(pool)
+        else {
+            return false
+        }
+
         defer { functions.vkDestroyCommandPool(device, pool, nil) }
+
         var allocateInfo = VkCommandBufferAllocateInfo()
         allocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO
         allocateInfo.commandPool = pool
         allocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY
         allocateInfo.commandBufferCount = 1
+
         var commandBuffer: VkCommandBuffer?
-        guard functions.vkAllocateCommandBuffers(device, &allocateInfo, &commandBuffer) == VK_SUCCESS, let commandBuffer else { return false }
+        guard
+            functions.vkAllocateCommandBuffers(device, &allocateInfo, &commandBuffer) == VK_SUCCESS,
+            let commandBuffer
+        else {
+            return false
+        }
+
         var beginInfo = VkCommandBufferBeginInfo()
         beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO
         beginInfo.flags = VkCommandBufferUsageFlags(VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT.rawValue)
-        guard functions.vkBeginCommandBuffer(commandBuffer, &beginInfo) == VK_SUCCESS else { return false }
+
+        guard functions.vkBeginCommandBuffer(commandBuffer, &beginInfo) == VK_SUCCESS else {
+            return false
+        }
+
         let staging = recordPendingCommands(into: commandBuffer)
         record(commandBuffer)
-        guard functions.vkEndCommandBuffer(commandBuffer) == VK_SUCCESS else { return false }
+        guard functions.vkEndCommandBuffer(commandBuffer) == VK_SUCCESS else {
+            return false
+        }
+
         let commandBuffers: [VkCommandBuffer?] = [commandBuffer]
         let result = context.withQueue { queue in
             let submitted = VulkanCoreQueueSubmit(
-                functions.vkQueueSubmit, queue, Span(), Span(), commandBuffers.span, Span(), VK_NULL_HANDLE)
+                functions.vkQueueSubmit,
+                queue,
+                Span(),
+                Span(),
+                commandBuffers.span,
+                Span(),
+                VK_NULL_HANDLE
+            )
+
             return submitted == VK_SUCCESS ? functions.vkQueueWaitIdle(queue) : submitted
         }
-        for buffer in staging { buffer.destroy(context: context) }
+
+        for buffer in staging {
+            buffer.destroy(context: context)
+        }
+
         return result == VK_SUCCESS
     }
 
-    /// Records the pending uploads and layout changes; returns their staging buffers, which outlive the command buffer.
+    /// Records the pending uploads and layout changes, and returns their staging buffers.
+    ///
+    /// The staging buffers must outlive the command buffer.
     func recordPendingCommands(into commandBuffer: VkCommandBuffer) -> [VulkanBuffer] {
-        for command in pendingCommands { command(commandBuffer) }
+        for command in pendingCommands {
+            command(commandBuffer)
+        }
+
         pendingCommands.removeAll()
         defer { pendingStaging.removeAll() }
         return pendingStaging
@@ -458,20 +794,44 @@ final class VulkanGPUDevice: GPUDevice {
     static func swizzle(_ format: GPUTextureFormat) -> VkComponentMapping {
         switch format {
         case .rgba8, .bgra8:
-            VkComponentMapping(r: VK_COMPONENT_SWIZZLE_IDENTITY, g: VK_COMPONENT_SWIZZLE_IDENTITY, b: VK_COMPONENT_SWIZZLE_IDENTITY, a: VK_COMPONENT_SWIZZLE_IDENTITY)
+            VkComponentMapping(
+                r: VK_COMPONENT_SWIZZLE_IDENTITY,
+                g: VK_COMPONENT_SWIZZLE_IDENTITY,
+                b: VK_COMPONENT_SWIZZLE_IDENTITY,
+                a: VK_COMPONENT_SWIZZLE_IDENTITY
+            )
+
         case .luminanceAlpha8:
-            VkComponentMapping(r: VK_COMPONENT_SWIZZLE_R, g: VK_COMPONENT_SWIZZLE_R, b: VK_COMPONENT_SWIZZLE_R, a: VK_COMPONENT_SWIZZLE_G)
+            VkComponentMapping(
+                r: VK_COMPONENT_SWIZZLE_R,
+                g: VK_COMPONENT_SWIZZLE_R,
+                b: VK_COMPONENT_SWIZZLE_R,
+                a: VK_COMPONENT_SWIZZLE_G
+            )
+
         case .alpha8:
-            VkComponentMapping(r: VK_COMPONENT_SWIZZLE_ZERO, g: VK_COMPONENT_SWIZZLE_ZERO, b: VK_COMPONENT_SWIZZLE_ZERO, a: VK_COMPONENT_SWIZZLE_R)
+            VkComponentMapping(
+                r: VK_COMPONENT_SWIZZLE_ZERO,
+                g: VK_COMPONENT_SWIZZLE_ZERO,
+                b: VK_COMPONENT_SWIZZLE_ZERO,
+                a: VK_COMPONENT_SWIZZLE_R
+            )
         }
     }
 
     // MARK: Pipelines
 
-    /// The render pass drawing into `format`, cleared first; presenting passes end ready for the swapchain, the others for sampling.
+    /// The render pass drawing into `format`, cleared first.
+    ///
+    /// Presenting passes end ready for the swapchain, the others ready for sampling.
     func renderPass(for format: VkFormat, presenting: Bool) -> (pass: VkRenderPass, pipeline: VkPipeline)? {
-        if let existing = presenting ? presentingRenderPasses[format] : renderPasses[format] { return existing }
-        let functions = context.functions, device = context.device
+        if let existing = presenting ? presentingRenderPasses[format] : renderPasses[format] {
+            return existing
+        }
+
+        let functions = context.functions
+        let device = context.device
+
         var attachment = VkAttachmentDescription()
         attachment.format = format
         attachment.samples = VK_SAMPLE_COUNT_1_BIT
@@ -481,75 +841,138 @@ final class VulkanGPUDevice: GPUDevice {
         attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE
         attachment.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED
         attachment.finalLayout = presenting ? VK_IMAGE_LAYOUT_PRESENT_SRC_KHR : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
-        let colourReferences = [VkAttachmentReference(attachment: 0, layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)]
-        // Earlier passes' writes (offscreen textures sampled here) and the previous use of the attachment come first.
+
+        let colorReferences = [VkAttachmentReference(attachment: 0, layout: VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL)]
+
+        // Earlier passes' writes and the previous use of the attachment come first.
+        // The earlier passes include offscreen textures this pass samples.
+        let colorOutput = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue
+        let colorWrite = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT.rawValue
+
         var dependency = VkSubpassDependency()
         dependency.srcSubpass = VK_SUBPASS_EXTERNAL
         dependency.dstSubpass = 0
-        dependency.srcStageMask = VkPipelineStageFlags(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue | VK_PIPELINE_STAGE_TRANSFER_BIT.rawValue)
-        dependency.dstStageMask = VkPipelineStageFlags(VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT.rawValue | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT.rawValue)
-        dependency.srcAccessMask = VkAccessFlags(VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT.rawValue | VK_ACCESS_TRANSFER_WRITE_BIT.rawValue)
-        dependency.dstAccessMask = VkAccessFlags(VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT.rawValue | VK_ACCESS_SHADER_READ_BIT.rawValue)
-        let attachments = [attachment], dependencies = [dependency]
+        dependency.srcStageMask = VkPipelineStageFlags(colorOutput | VK_PIPELINE_STAGE_TRANSFER_BIT.rawValue)
+        dependency.dstStageMask = VkPipelineStageFlags(colorOutput | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT.rawValue)
+        dependency.srcAccessMask = VkAccessFlags(colorWrite | VK_ACCESS_TRANSFER_WRITE_BIT.rawValue)
+        dependency.dstAccessMask = VkAccessFlags(colorWrite | VK_ACCESS_SHADER_READ_BIT.rawValue)
+
+        let attachments = [attachment]
+        let dependencies = [dependency]
         var pass: VulkanNullable<VkRenderPass> = VK_NULL_HANDLE
         let passResult = VulkanCoreCreateRenderPass(
-            functions.vkCreateRenderPass, device, attachments.span, colourReferences.span, dependencies.span, &pass)
-        guard passResult == VK_SUCCESS, let pass = nonNull(pass), let pipeline = makePipeline(for: pass) else { return nil }
+            functions.vkCreateRenderPass,
+            device,
+            attachments.span,
+            colorReferences.span,
+            dependencies.span,
+            &pass
+        )
+
+        guard passResult == VK_SUCCESS, let pass = nonNull(pass), let pipeline = makePipeline(for: pass) else {
+            return nil
+        }
+
         if presenting {
             presentingRenderPasses[format] = (pass, pipeline)
         } else {
             renderPasses[format] = (pass, pipeline)
         }
+
         return (pass, pipeline)
     }
 
     private func makePipeline(for renderPass: VkRenderPass) -> VkPipeline? {
         let functions = context.functions
-        let entry = VulkanLoader.cString("main")
+        let entryPoint = VulkanLoader.cString("main")
         let stages = [
             VkPipelineShaderStageCreateInfo(
-                sType: VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, pNext: nil, flags: 0, stage: VK_SHADER_STAGE_VERTEX_BIT,
-                module: shaderModules.vertex, pName: entry, pSpecializationInfo: nil),
+                sType: VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                pNext: nil,
+                flags: 0,
+                stage: VK_SHADER_STAGE_VERTEX_BIT,
+                module: shaderModules.vertex,
+                pName: entryPoint,
+                pSpecializationInfo: nil
+            ),
             VkPipelineShaderStageCreateInfo(
-                sType: VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, pNext: nil, flags: 0, stage: VK_SHADER_STAGE_FRAGMENT_BIT,
-                module: shaderModules.fragment, pName: entry, pSpecializationInfo: nil),
+                sType: VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO,
+                pNext: nil,
+                flags: 0,
+                stage: VK_SHADER_STAGE_FRAGMENT_BIT,
+                module: shaderModules.fragment,
+                pName: entryPoint,
+                pSpecializationInfo: nil
+            ),
         ]
-        let bindings = [VkVertexInputBindingDescription(binding: 0, stride: UInt32(GPUVertex.stride), inputRate: VK_VERTEX_INPUT_RATE_VERTEX)]
+
+        let vertexBinding = VkVertexInputBindingDescription(
+            binding: 0,
+            stride: UInt32(GPUVertex.stride),
+            inputRate: VK_VERTEX_INPUT_RATE_VERTEX
+        )
+
+        let bindings = [vertexBinding]
         let attributes = (0 ..< 6).map {
-            VkVertexInputAttributeDescription(location: UInt32($0), binding: 0, format: VK_FORMAT_R32G32B32A32_SFLOAT, offset: UInt32($0 * 16))
+            VkVertexInputAttributeDescription(
+                location: UInt32($0),
+                binding: 0,
+                format: VK_FORMAT_R32G32B32A32_SFLOAT,
+                offset: UInt32($0 * 16)
+            )
         }
+
         var inputAssembly = VkPipelineInputAssemblyStateCreateInfo()
         inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO
         inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST
+
         var viewportState = VkPipelineViewportStateCreateInfo()
         viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO
         viewportState.viewportCount = 1
         viewportState.scissorCount = 1
+
         var rasterization = VkPipelineRasterizationStateCreateInfo()
         rasterization.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO
         rasterization.polygonMode = VK_POLYGON_MODE_FILL
         rasterization.cullMode = VkCullModeFlags(VK_CULL_MODE_NONE.rawValue)
         rasterization.lineWidth = 1
+
         var multisample = VkPipelineMultisampleStateCreateInfo()
         multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO
         multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT
-        // Premultiplied colours over what is there.
-        var blend = VkPipelineColorBlendAttachmentState()
-        blend.blendEnable = VkBool32(VK_TRUE)
-        blend.srcColorBlendFactor = VK_BLEND_FACTOR_ONE
-        blend.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
-        blend.colorBlendOp = VK_BLEND_OP_ADD
-        blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE
-        blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
-        blend.alphaBlendOp = VK_BLEND_OP_ADD
-        blend.colorWriteMask = VkColorComponentFlags(0xF)
-        let blendAttachments = [blend]
+
+        // Premultiplied colors over what is there.
+        var blendAttachment = VkPipelineColorBlendAttachmentState()
+        blendAttachment.blendEnable = VkBool32(VK_TRUE)
+        blendAttachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE
+        blendAttachment.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+        blendAttachment.colorBlendOp = VK_BLEND_OP_ADD
+        blendAttachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE
+        blendAttachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA
+        blendAttachment.alphaBlendOp = VK_BLEND_OP_ADD
+        blendAttachment.colorWriteMask = VkColorComponentFlags(0xF)
+
+        let blendAttachments = [blendAttachment]
         let dynamicStates = [VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR]
         var pipeline: VulkanNullable<VkPipeline> = VK_NULL_HANDLE
         let result = VulkanCoreCreateGraphicsPipeline(
-            functions.vkCreateGraphicsPipelines, context.device, context.pipelineCache, pipelineLayout, renderPass, stages.span,
-            bindings.span, attributes.span, inputAssembly, viewportState, rasterization, multisample, blendAttachments.span,
-            dynamicStates.span, &pipeline)
+            functions.vkCreateGraphicsPipelines,
+            context.device,
+            context.pipelineCache,
+            pipelineLayout,
+            renderPass,
+            stages.span,
+            bindings.span,
+            attributes.span,
+            inputAssembly,
+            viewportState,
+            rasterization,
+            multisample,
+            blendAttachments.span,
+            dynamicStates.span,
+            &pipeline
+        )
+
         return result == VK_SUCCESS ? nonNull(pipeline) : nil
     }
 }

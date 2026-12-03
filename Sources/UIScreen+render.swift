@@ -20,13 +20,18 @@ extension UIScreen {
         UIView.animateIfNeeded(at: frameTimer)
         window.sdlDrawAndLayoutTreeIfNeeded()
 
-        // Nothing changed: the screen keeps showing the last frame.
-        guard CALayer.layerTreeIsDirty, let renderer, renderer.beginFrame(pointSize: bounds.size) else { return }
+        // When nothing changed, the screen keeps showing the last frame.
+        guard CALayer.layerTreeIsDirty, let renderer, renderer.beginFrame(pointSize: bounds.size) else {
+            return
+        }
 
-        // Rendering can make the tree dirty again, so this is reset first, and set again when the frame can't be shown.
+        // Rendering can make the tree dirty again, so the flag is reset first.
+        // It is set again when the frame can't be shown.
         CALayer.layerTreeIsDirty = false
         renderer.clippingRect = window.bounds
         window.layer.render(with: renderer)
-        if !renderer.endFrame() { CALayer.layerTreeIsDirty = true }
+        if !renderer.endFrame() {
+            CALayer.layerTreeIsDirty = true
+        }
     }
 }

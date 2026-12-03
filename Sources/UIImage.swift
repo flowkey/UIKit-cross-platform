@@ -74,11 +74,15 @@ public class UIImage {
         withTintColor(color, renderingMode: .automatic)
     }
 
-    /// The image's shape (its alpha) in `color`.
+    /// The image's alpha, filled with `color`.
     @MainActor
     public func withTintColor(_ color: UIColor, renderingMode: RenderingMode) -> UIImage {
-        guard let pixels = cgImage.rgbaPixels() else { return self }
-        let width = cgImage.width, height = cgImage.height
+        guard let pixels = cgImage.rgbaPixels() else {
+            return self
+        }
+
+        let width = cgImage.width
+        let height = cgImage.height
         var tinted = [UInt8](repeating: 0, count: width * height * 4)
         for pixel in 0 ..< width * height {
             tinted[pixel * 4] = color.redValue
@@ -86,10 +90,23 @@ public class UIImage {
             tinted[pixel * 4 + 2] = color.blueValue
             tinted[pixel * 4 + 3] = UInt8((UInt16(pixels[pixel * 4 + 3]) * UInt16(color.alphaValue) + 127) / 255)
         }
+
         let image = tinted.withUnsafeBytes {
-            CGImage(width: width, height: height, format: .rgba8, pixels: $0, bytesPerRow: width * 4, alphaInfo: .last, sourceData: nil)
+            CGImage(
+                width: width,
+                height: height,
+                format: .rgba8,
+                pixels: $0,
+                bytesPerRow: width * 4,
+                alphaInfo: .last,
+                sourceData: nil
+            )
         }
-        guard let image else { return self }
+
+        guard let image else {
+            return self
+        }
+
         return UIImage(cgImage: image, scale: scale)
     }
 }
