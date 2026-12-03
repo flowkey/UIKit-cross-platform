@@ -22,13 +22,38 @@ func seekFrameUse(frame: Int64, shownFrame: Int64?, target: Int64, tolerance: In
     return .drop
 }
 
+/// The last sync sample a decoder at `decodedUpTo` would pass on its way to `target`, if it would pass one.
+///
+/// `syncSampleRead` is the last such sync sample among the samples read so far, which end at `knownUpTo`. Past those
+/// the sync samples are expected every `syncSampleInterval` after `lastSyncSample`, or anywhere while that isn't known.
+func syncSampleOnTheWay(
+    to target: Int64,
+    from decodedUpTo: Int64,
+    syncSampleRead: Int64?,
+    knownUpTo: Int64,
+    lastSyncSample: Int64?,
+    syncSampleInterval: Int64?
+) -> Int64? {
+    if target <= knownUpTo {
+        return syncSampleRead
+    }
+
+    guard let lastSyncSample, let syncSampleInterval, syncSampleInterval > 0 else {
+        return target
+    }
+
+    let intervalsToTarget = max(target.saturatingSubtracting(lastSyncSample), 0) / syncSampleInterval
+    let distanceToExpected = intervalsToTarget.saturatingMultiplied(by: syncSampleInterval)
+    let expectedSyncSample = lastSyncSample.saturatingAdding(distanceToExpected)
+    return expectedSyncSample > decodedUpTo ? max(expectedSyncSample, syncSampleRead ?? .min) : syncSampleRead
+}
+
 /// Whether a video decoder at `decodedUpTo` decodes on to `target` rather than restart at the sync sample before it.
 ///
-/// `syncSample` is the last sync sample the decoder would pass on the way, and `knownUpTo` the last sample read so
-/// far. Past that a sync sample may come, so a target there restarts. A restart costs a flush and reading again, about
-/// as long as decoding half a second, so decoding on through less than that is quicker.
-func decodesOn(to target: Int64, from decodedUpTo: Int64, syncSample: Int64?, knownUpTo: Int64) -> Bool {
-    if target < decodedUpTo || target > knownUpTo {
+/// A restart costs a flush and reading again, about as long as decoding half a second. Decoding on is quicker while
+/// the last sync sample on the way, `syncSample`, is less than that ahead.
+func decodesOn(to target: Int64, from decodedUpTo: Int64, syncSample: Int64?) -> Bool {
+    if target < decodedUpTo {
         return false
     }
 

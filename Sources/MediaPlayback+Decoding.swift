@@ -52,7 +52,7 @@ extension MediaPlayback {
         let commands = shared.withLock { state in
             // Packets are taken under the lock and fed outside it. A seek decides by the sync samples among them.
             // A codec call can block, around a flush for example, and the main thread takes the same lock every frame.
-            decoding.videoPackets.append(contentsOf: state.videoPackets)
+            decoding.take(videoPackets: state.videoPackets)
             decoding.audioPackets.append(contentsOf: state.audioPackets)
             state.videoPackets.removeAll(keepingCapacity: true)
             state.audioPackets.removeAll(keepingCapacity: true)
@@ -113,7 +113,9 @@ extension MediaPlayback {
             remakeVideoDecoder(&decoding)
         }
 
-        while let bytes = try decoding.audio?.feed(from: &decoding.audioPackets) {
+        // Audio before a seek's target is dropped, so it waits for the video to get there. A seek back to where the
+        // video decoder is yet to go then decodes on, which it couldn't once the audio had passed it.
+        while decoding.videoSeekTarget == nil, let bytes = try decoding.audio?.feed(from: &decoding.audioPackets) {
             fedBytes += bytes
         }
 

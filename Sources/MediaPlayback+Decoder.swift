@@ -13,8 +13,10 @@ extension MediaPlayback {
         var pendingOutput: (index: Int, microseconds: Int64)?
         /// Microseconds after the last output, for deciding whether a seek can decode forward.
         var decodedUpTo: Int64 = 0
+        /// The time of the last packet the codec took since it started or was flushed.
+        var fedUpTo: Int64 = .min
         /// Whether the codec has taken no input since it was flushed.
-        private var isAwaitingInputAfterFlush = false
+        private(set) var isAwaitingInputAfterFlush = false
         /// When the flushed codec, with a packet to take, first had no input buffer for it.
         private var inputWaitStart: Int64?
 
@@ -46,6 +48,7 @@ extension MediaPlayback {
             outputEnded = false
             isAwaitingInputAfterFlush = true
             inputWaitStart = nil
+            fedUpTo = .min
         }
 
         /// Whether the codec, flushed, has had no input buffer for a waiting packet for 200 ms.
@@ -93,6 +96,7 @@ extension MediaPlayback {
 
             isAwaitingInputAfterFlush = false
             inputWaitStart = nil
+            fedUpTo = max(fedUpTo, packet.microseconds)
 
             var capacity = 0
             guard let buffer = AMediaCodec_getInputBuffer(codec, Int(index), &capacity) else {
@@ -136,6 +140,24 @@ extension MediaPlayback {
         /// Demuxed packets taken from `shared`, waiting for room in their codec.
         var videoPackets: [Packet] = []
         var audioPackets: [Packet] = []
+
+        /// The last video sync sample demuxed since demuxing last started.
+        var lastSyncSample: Int64?
+        /// The time between the last two video sync samples demuxed.
+        var syncSampleInterval: Int64?
+
+        /// Takes `packets` from the demuxer, and notes the sync samples among them.
+        mutating func take(videoPackets packets: [Packet]) {
+            for packet in packets where packet.isSync {
+                if let lastSyncSample, packet.microseconds > lastSyncSample {
+                    syncSampleInterval = packet.microseconds - lastSyncSample
+                }
+
+                lastSyncSample = packet.microseconds
+            }
+
+            videoPackets.append(contentsOf: packets)
+        }
     }
 
     struct AudioState {

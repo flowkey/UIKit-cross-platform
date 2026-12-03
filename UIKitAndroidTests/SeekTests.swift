@@ -87,6 +87,23 @@ struct SeekTests {
         await player.stop()
     }
 
+    /// A seek back to a frame the decoder has yet to reach decodes on, as a scrub back inside one GOP does.
+    @Test func aSeekBackAheadOfTheDecoderDecodesOn() async throws {
+        let player = try SeekingPlayer()
+        #expect(await player.waitForFrame(at: 0))
+
+        // Each read takes 2 ms, so the decoder is still on its way when the second seek comes.
+        player.probe.readDelayMicroseconds.store(2_000, ordering: .relaxed)
+        player.playback.seek(to: 2_900_000, tolerance: 0)
+        #expect(await wait(seconds: 10, until: { player.shownFrames.contains(where: { $0 >= 2_000_000 }) }))
+
+        let generation = player.playback.shared.withLock { $0.generation }
+        player.playback.seek(to: 2_400_000, tolerance: 0)
+        #expect(await player.waitForFrame(at: 2_400_000))
+        #expect(player.playback.shared.withLock { $0.generation } == generation)
+        await player.stop()
+    }
+
     /// Seeks that each restart decoding, coming faster than one decodes to its target, still show frames.
     @Test func aStreamOfSeeksKeepsShowingFrames() async throws {
         let player = try SeekingPlayer()

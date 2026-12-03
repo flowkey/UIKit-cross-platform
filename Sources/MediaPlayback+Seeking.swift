@@ -49,16 +49,26 @@ extension MediaPlayback {
 
             let lastPacket = decoding.videoPackets.last
             let isEndKnown = video.inputEnded || lastPacket?.isEnd == true
-            let knownUpTo = isEndKnown ? Int64.max : lastPacket?.microseconds ?? video.decodedUpTo
-            return !video.outputEnded && decodesOn(
+            let knownUpTo = isEndKnown ? Int64.max : max(lastPacket?.microseconds ?? .min, video.fedUpTo)
+            let syncSampleOnTheWay = syncSampleOnTheWay(
                 to: target,
                 from: video.decodedUpTo,
-                syncSample: syncSample?.microseconds,
-                knownUpTo: knownUpTo
+                syncSampleRead: syncSample?.microseconds,
+                knownUpTo: knownUpTo,
+                lastSyncSample: decoding.lastSyncSample,
+                syncSampleInterval: decoding.syncSampleInterval
             )
+
+            return !video.outputEnded && decodesOn(to: target, from: video.decodedUpTo, syncSample: syncSampleOnTheWay)
         } ?? false
 
-        let audioDecodesOn = decoding.audio.map { !$0.outputEnded && target >= $0.decodedUpTo } ?? true
+        // Audio that has taken nothing since a restart starts at its first queued packet, near where the video does.
+        let audioDecodesOn = decoding.audio.map { audio in
+            let restartPosition = decoding.audioPackets.first?.microseconds ?? decoding.video?.decodedUpTo ?? .max
+            let position = audio.isAwaitingInputAfterFlush ? min(audio.decodedUpTo, restartPosition) : audio.decodedUpTo
+            return !audio.outputEnded && target >= position
+        } ?? true
+
         return !(videoDecodesOn && audioDecodesOn)
     }
 
@@ -73,6 +83,7 @@ extension MediaPlayback {
         }
 
         decoding.videoPackets.removeAll()
+        decoding.lastSyncSample = nil
         decoding.audioPackets.removeAll()
         demuxWake.signal()
 
