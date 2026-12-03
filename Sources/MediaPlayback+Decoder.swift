@@ -86,6 +86,11 @@ extension MediaPlayback {
                 return nil
             }
 
+            if isAwaitingInputAfterFlush {
+                // Its output starts at this packet, the sync sample the demuxer went back to.
+                decodedUpTo = min(decodedUpTo, packet.microseconds)
+            }
+
             isAwaitingInputAfterFlush = false
             inputWaitStart = nil
 
@@ -109,6 +114,28 @@ extension MediaPlayback {
             packets.removeFirst()
             return packet.bytes.count
         }
+    }
+
+    /// What the decoding thread keeps from one turn of its loop to the next.
+    struct DecodingState {
+        let videoFormat: OpaquePointer?
+        let imageReader: VideoImageReader?
+        var video: Decoder?
+        var audio: Decoder?
+
+        var audioState = AudioState()
+        /// The seek whose frame isn't shown yet.
+        var videoSeekTarget: (microseconds: Int64, tolerance: Int64)?
+        /// When that seek started, and the frame on screen then.
+        var videoSeekStart: (nanoseconds: Int64, shownFrame: Int64?)?
+        /// The time of the video frame last rendered into the reader.
+        var shownVideoFrame: Int64?
+        var isWaiting = false
+        var reportedEnd = false
+
+        /// Demuxed packets taken from `shared`, waiting for room in their codec.
+        var videoPackets: [Packet] = []
+        var audioPackets: [Packet] = []
     }
 
     struct AudioState {

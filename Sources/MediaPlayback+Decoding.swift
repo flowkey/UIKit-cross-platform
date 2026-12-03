@@ -5,26 +5,6 @@ import Dispatch
 import Synchronization
 
 extension MediaPlayback {
-    /// What the decoding thread keeps from one turn of its loop to the next.
-    struct DecodingState {
-        let videoFormat: OpaquePointer?
-        let imageReader: VideoImageReader?
-        var video: Decoder?
-        var audio: Decoder?
-
-        var audioState = AudioState()
-        /// The seek whose frame isn't shown yet.
-        var videoSeekTarget: (microseconds: Int64, tolerance: Int64)?
-        /// The time of the video frame last rendered into the reader.
-        var shownVideoFrame: Int64?
-        var isWaiting = false
-        var reportedEnd = false
-
-        /// Demuxed packets taken from `shared`, waiting for room in their codec.
-        var videoPackets: [Packet] = []
-        var audioPackets: [Packet] = []
-    }
-
     func decodeLoop() {
         var setup = (isStopped: false, isKnown: false)
         while !setup.isKnown {
@@ -70,12 +50,16 @@ extension MediaPlayback {
     /// One turn of the decoding loop, which waits when nothing happened. Returns whether to go on.
     private func decodeTurn(_ decoding: inout DecodingState) -> Bool {
         let commands = shared.withLock { state in
+            let seek = state.pendingSeek.flatMap { seekStartsNow(to: $0.target, decoding: decoding) ? $0 : nil }
             defer {
-                state.pendingSeek = nil
+                if seek != nil {
+                    state.pendingSeek = nil
+                }
+
                 state.speedChanged = false
             }
 
-            return (isStopped: state.isStopped, seek: state.pendingSeek, speed: state.speedChanged ? state.speed : nil)
+            return (isStopped: state.isStopped, seek: seek, speed: state.speedChanged ? state.speed : nil)
         }
 
         if commands.isStopped {

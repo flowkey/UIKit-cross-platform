@@ -6,17 +6,12 @@ extension MediaPlayback {
     ///
     /// A target the decoders can reach by decoding forward keeps them. Any other restarts demuxing at `target`.
     func applySeek(to target: Int64, tolerance: Int64, decoding: inout DecodingState) {
-        let videoCanDecodeForward = decoding.video.map {
-            let distance = target.saturatingSubtracting($0.decodedUpTo)
-            return !$0.outputEnded && distance >= 0 && distance < 1_000_000
-        } ?? false
-
-        let audioCanDecodeForward = decoding.audio.map { !$0.outputEnded && target >= $0.decodedUpTo } ?? true
-        if !(videoCanDecodeForward && audioCanDecodeForward) {
+        if restartsDemuxing(for: target, decoding: decoding) {
             restartDemuxing(at: target, decoding: &decoding)
         }
 
         decoding.videoSeekTarget = decoding.video == nil ? nil : (target, tolerance)
+        decoding.videoSeekStart = (Self.nanoseconds(), decoding.shownVideoFrame)
         decoding.audioState.trimBefore = target
         decoding.audioState.pending.removeAll()
         decoding.audioState.stretch?.reset()
@@ -28,6 +23,32 @@ extension MediaPlayback {
         if decoding.video == nil {
             clock.withLock { $0.seekTarget = nil }
         }
+    }
+
+    /// Whether a seek to `target` starts now, or waits for the seek in flight to show a frame.
+    func seekStartsNow(to target: Int64, decoding: DecodingState) -> Bool {
+        guard decoding.videoSeekTarget != nil, let start = decoding.videoSeekStart else {
+            return true
+        }
+
+        if !restartsDemuxing(for: target, decoding: decoding) {
+            return true
+        }
+
+        let hasShownFrame = decoding.shownVideoFrame != start.shownFrame
+        let nanosecondsInFlight = Self.nanoseconds().saturatingSubtracting(start.nanoseconds)
+        return !restartWaits(seekInFlightHasShownFrame: hasShownFrame, nanosecondsInFlight: nanosecondsInFlight)
+    }
+
+    /// Whether a seek to `target` can't be reached by the decoders decoding forward.
+    private func restartsDemuxing(for target: Int64, decoding: DecodingState) -> Bool {
+        let seekInFlight = decoding.videoSeekTarget?.microseconds
+        let videoDecodesOn = decoding.video.map {
+            !$0.outputEnded && decodesOn(to: target, from: $0.decodedUpTo, seekInFlight: seekInFlight)
+        } ?? false
+
+        let audioDecodesOn = decoding.audio.map { !$0.outputEnded && target >= $0.decodedUpTo } ?? true
+        return !(videoDecodesOn && audioDecodesOn)
     }
 
     /// Drops every queued packet, has the demuxer go on from the sync sample before `target`, and flushes the decoders.
@@ -44,7 +65,7 @@ extension MediaPlayback {
         decoding.audioPackets.removeAll()
         demuxWake.signal()
 
-        // Until their first output, the decoders are taken to be at `target`, which they pass on the way.
+        // Until they take a packet, the decoders are taken to be at `target`, which they pass on the way.
         for decoder in [decoding.video, decoding.audio].compactMap({ $0 }) {
             decoder.flush()
             decoder.decodedUpTo = target

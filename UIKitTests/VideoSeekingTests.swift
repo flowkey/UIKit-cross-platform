@@ -1,7 +1,7 @@
 import Testing
 @testable import UIKit
 
-struct SeekFrameUseTests {
+struct VideoSeekingTests {
     /// A seek forward from the frame on screen shows the frames on the way, so the picture follows a scrub.
     @Test(arguments: [1_040_000, 1_500_000, 1_960_000] as [Int64])
     func aFrameBetweenTheShownFrameAndTheTargetIsShown(frame: Int64) {
@@ -34,5 +34,31 @@ struct SeekFrameUseTests {
     @Test func aFrameWithinTheToleranceEndsTheSeek() {
         let use = seekFrameUse(frame: 1_600_000, shownFrame: 3_000_000, target: 2_000_000, tolerance: 500_000)
         #expect(use == .showAndEndSeek)
+    }
+
+    /// A scrub moves the target a little at a time, so each step stays within a second of the seek in flight.
+    @Test func aStepFromASeekInFlightDecodesOn() {
+        #expect(decodesOn(to: 1_600_000, from: 100_000, seekInFlight: 1_500_000))
+        #expect(decodesOn(to: 1_400_000, from: 100_000, seekInFlight: 1_500_000))
+    }
+
+    @Test func aTargetTheDecoderHasPassedRestarts() {
+        #expect(!decodesOn(to: 900_000, from: 1_000_000, seekInFlight: 1_500_000))
+    }
+
+    @Test func aTargetMoreThanASecondAheadRestarts() {
+        #expect(!decodesOn(to: 2_600_000, from: 100_000, seekInFlight: 1_500_000))
+        #expect(!decodesOn(to: 1_200_000, from: 100_000, seekInFlight: nil))
+        #expect(decodesOn(to: 1_000_000, from: 100_000, seekInFlight: nil))
+    }
+
+    /// A seek in flight that has shown no frame yet is finished first, so a steady scrub keeps showing frames.
+    @Test func aRestartWaitsUntilTheSeekInFlightShowsAFrame() {
+        #expect(restartWaits(seekInFlightHasShownFrame: false, nanosecondsInFlight: 100_000_000))
+        #expect(!restartWaits(seekInFlightHasShownFrame: true, nanosecondsInFlight: 100_000_000))
+    }
+
+    @Test func aRestartWaitsAtMostHalfASecond() {
+        #expect(!restartWaits(seekInFlightHasShownFrame: false, nanosecondsInFlight: 500_000_000))
     }
 }

@@ -19,11 +19,6 @@ struct PlaybackStopTests {
         )
 
         probe.playback.withLock { $0 = playback }
-        var firstFrameIsShown = false
-        playback.onFrame = { firstFrameIsShown = true }
-        #expect(await wait(seconds: 10, until: { firstFrameIsShown }))
-
-        probe.stopFirstVideoCodec()
         playback.seek(to: 2_500_000, tolerance: 0)
         #expect(await wait(seconds: 10, until: { probe.seekDecoderIsMade.load(ordering: .acquiring) }))
         let extractorWasReleased = probe.extractorWasReleased.load(ordering: .acquiring)
@@ -37,19 +32,6 @@ private final class SeekProbe: Sendable {
     let extractorWasReleased = Atomic(false)
     let seekDecoderIsMade = Atomic(false)
     private let videoDecoderCount = Atomic(0)
-    /// The first video decoder's codec, until the seek's flush.
-    private let firstVideoCodec = Mutex<OpaquePointer?>(nil)
-
-    /// Stops the first video decoder's codec, which then takes no input.
-    func stopFirstVideoCodec() {
-        firstVideoCodec.withLock { codec in
-            if let codec {
-                _ = AMediaCodec_stop(codec)
-            }
-
-            codec = nil
-        }
-    }
 
     /// Stops the player when the seek replaces its video decoder, and waits a second for the demuxer to let go.
     func makeDecoder(format: OpaquePointer, window: OpaquePointer?) -> MediaPlayback.Decoder? {
@@ -62,8 +44,12 @@ private final class SeekProbe: Sendable {
         let isVideo = window != nil
         let videoDecoderNumber = isVideo ? videoDecoderCount.add(1, ordering: .relaxed).newValue : 0
         if videoDecoderNumber == 1 {
+            // A stopped codec takes no input, as a Nokia X20's took none after a flush.
             let decoder = MediaPlayback.Decoder(format: format, window: window)
-            firstVideoCodec.withLock { $0 = decoder?.codec }
+            if let decoder {
+                _ = AMediaCodec_stop(decoder.codec)
+            }
+
             return decoder
         }
 
