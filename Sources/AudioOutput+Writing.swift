@@ -59,12 +59,6 @@ extension AudioOutput {
         }
     }
 
-    /// The media time of the next frame written.
-    var writtenMicroseconds: Int64 {
-        let index = writeIndex.load(ordering: .relaxed)
-        return segments.withLock { Self.microseconds(at: index, in: $0, sampleRate: sampleRate) }
-    }
-
     static func microseconds(at ringIndex: Int, in segments: Segments, sampleRate: Int) -> Int64 {
         let segment = segments.segment(containing: ringIndex)
         let frames = max(ringIndex - segment.ringStart, 0)

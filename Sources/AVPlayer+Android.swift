@@ -122,10 +122,6 @@ public final class AVPlayer {
         CMTime(microseconds: playback?.currentMicroseconds() ?? 0)
     }
 
-    public func seek(to time: CMTime) {
-        seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
-    }
-
     /// Shows the frame at `time`, or one up to `toleranceBefore` before it.
     public func seek(to time: CMTime, toleranceBefore: CMTime, toleranceAfter: CMTime) {
         playback?.seek(to: time.microseconds, tolerance: toleranceBefore.microseconds)
