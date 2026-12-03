@@ -32,9 +32,11 @@ extension MediaPlayback {
                 index == Int(AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED),
                 let format = AMediaCodec_getOutputFormat(video.codec)
             {
+                let fullRange = 1 // `MediaFormat.COLOR_RANGE_FULL`
+                let standard = mediaFormatInteger(format, AMEDIAFORMAT_KEY_COLOR_STANDARD)
                 let color = VideoColor(
-                    range: mediaFormatInteger(format, AMEDIAFORMAT_KEY_COLOR_RANGE),
-                    standard: mediaFormatInteger(format, AMEDIAFORMAT_KEY_COLOR_STANDARD)
+                    isFullRange: mediaFormatInteger(format, AMEDIAFORMAT_KEY_COLOR_RANGE) == fullRange,
+                    matrixCoefficients: standard.flatMap(matrixCoefficients(ofStandard:))
                 )
 
                 AMediaFormat_delete(format)
@@ -52,7 +54,6 @@ extension MediaPlayback {
                 if !isBeforeTarget {
                     videoSeekTarget = nil
                     clock.withLock { $0.seekTarget = nil }
-                    onMain { $0.onFrame?() }
                 }
 
                 progressed = true
@@ -63,10 +64,6 @@ extension MediaPlayback {
                     let isLate = pending.microseconds < now.saturatingSubtracting(70_000)
                     _ = AMediaCodec_releaseOutputBuffer(video.codec, pending.index, !isLate)
                     video.pendingOutput = nil
-                    if !isLate {
-                        onMain { $0.onFrame?() }
-                    }
-
                     progressed = true
                 } else {
                     waitMicroseconds = min(waitMicroseconds, pending.microseconds.saturatingSubtracting(now))

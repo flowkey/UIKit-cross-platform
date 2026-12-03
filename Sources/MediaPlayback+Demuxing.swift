@@ -5,22 +5,23 @@ import Dispatch
 import Synchronization
 
 extension MediaPlayback {
-    func demuxLoop() {
-        guard let extractor = MediaExtractor(reader: reader) else {
+    func demuxLoop(source: MediaSource) {
+        guard let extractor = MediaExtractor(source: source) else {
             shared.withLock { $0.formatsAreKnown = true }
             playbackWake.signal()
             onMain { $0.onFailure?() }
             return
         }
 
-        let videoTrack = extractor.tracks.first { $0.isVideo }
-        let audioTrack = extractor.tracks.first { $0.isAudio }
+        let videoTrack = extractor.tracks.first(where: { $0.isVideo })
+        let audioTrack = extractor.tracks.first(where: { $0.isAudio })
         for track in [videoTrack, audioTrack].compactMap({ $0 }) {
             _ = AMediaExtractor_selectTrack(extractor.extractor, track.index)
         }
 
         let imageReader = videoTrack.flatMap { makeImageReader(for: $0) }
         shared.withLock {
+            $0.extractor = extractor
             $0.videoFormat = imageReader == nil ? nil : videoTrack?.format
             $0.audioFormat = audioTrack?.format
             $0.imageReader = imageReader
@@ -76,10 +77,6 @@ extension MediaPlayback {
 
             playbackWake.signal()
         }
-
-        // The formats belong to the extractor's tracks.
-        // The decoding thread is done with them once it is told to stop.
-        withExtendedLifetime(extractor) {}
     }
 
     private func makeImageReader(for videoTrack: MediaExtractor.Track) -> VideoImageReader? {
@@ -90,7 +87,9 @@ extension MediaPlayback {
             return nil
         }
 
-        return VideoImageReader(width: width, height: height)
+        return VideoImageReader(width: width, height: height, onImage: { [weak self] in
+            self?.onMain { $0.onFrame?() }
+        })
     }
 
     /// The sample at the extractor's position, which it then advances past. A negative `trackIndex` is the end.
@@ -101,9 +100,9 @@ extension MediaPlayback {
         }
 
         let size = max(Int(AMediaExtractor_getSampleSize(extractor.extractor)), 0)
-        packet.bytes = [UInt8](unsafeUninitializedCapacity: size) { buffer, count in
+        packet.bytes = [UInt8](unsafeUninitializedCapacity: size, initializingWith: { buffer, count in
             count = min(max(0, AMediaExtractor_readSampleData(extractor.extractor, buffer.baseAddress, size)), size)
-        }
+        })
 
         packet.microseconds = AMediaExtractor_getSampleTime(extractor.extractor)
         _ = AMediaExtractor_advance(extractor.extractor)

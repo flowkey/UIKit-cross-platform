@@ -12,7 +12,7 @@ extension AudioOutput {
         return writeIndex.load(ordering: .relaxed) - consumedIndex
     }
 
-    /// Appends interleaved stereo `samples`. The caller checks `freeFrames` first.
+    /// Appends interleaved stereo `samples`. The caller writes at most `freeFrames`.
     func write(_ samples: UnsafeBufferPointer<Float>) {
         guard let baseAddress = samples.baseAddress else {
             return
@@ -36,6 +36,20 @@ extension AudioOutput {
         writeIndex.store(index, ordering: .releasing)
     }
 
+    /// Writes what the ring takes now of interleaved stereo `samples`, and removes it from them.
+    ///
+    /// Returns whether it wrote anything.
+    func writeWhatFits(of samples: inout [Float]) -> Bool {
+        let sampleCount = min(max(freeFrames, 0) * Self.channelCount, samples.count)
+        if sampleCount == 0 {
+            return false
+        }
+
+        samples.withUnsafeBufferPointer { write(UnsafeBufferPointer(rebasing: $0[..<sampleCount])) }
+        samples.removeFirst(sampleCount)
+        return true
+    }
+
     /// Drops everything written. What is written next starts at `microseconds`, played at `speed`.
     func discard(startingAt microseconds: Int64, speed: Double) {
         let start = writeIndex.load(ordering: .relaxed)
@@ -53,7 +67,7 @@ extension AudioOutput {
             if segments.first.ringStart >= start {
                 segments = Segments(first: segment, later: [])
             } else {
-                segments.later.removeAll { $0.ringStart >= start }
+                segments.later.removeAll(where: { $0.ringStart >= start })
                 segments.later.append(segment)
             }
         }

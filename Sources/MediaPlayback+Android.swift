@@ -10,8 +10,10 @@ import Synchronization
 final class VideoImageReader: @unchecked Sendable {
     let reader: OpaquePointer
     let window: OpaquePointer
+    /// Called on a thread of the reader's once an image the decoder rendered is in the reader.
+    private let onImage: @Sendable () -> Void
 
-    init?(width: Int, height: Int) {
+    init?(width: Int, height: Int, onImage: @escaping @Sendable () -> Void) {
         // Images the layer holds while the GPU reads them, plus the decoder's own.
         let maxImages: Int32 = 6
         let format = Int32(AIMAGE_FORMAT_PRIVATE.rawValue)
@@ -35,6 +37,21 @@ final class VideoImageReader: @unchecked Sendable {
 
         self.reader = reader
         self.window = window
+        self.onImage = onImage
+
+        var listener = AImageReader_ImageListener()
+        listener.context = Unmanaged.passUnretained(self).toOpaque()
+        listener.onImageAvailable = { context, _ in
+            guard let context else {
+                return
+            }
+
+            Unmanaged<VideoImageReader>.fromOpaque(context).takeUnretainedValue().onImage()
+        }
+
+        guard AImageReader_setImageListener(reader, &listener) == AMEDIA_OK else {
+            return nil
+        }
     }
 
     deinit {
@@ -49,7 +66,9 @@ final class VideoImageReader: @unchecked Sendable {
 /// clock reaches it. It passes decoded audio through `TimeStretch` into an `AudioOutput`.
 /// The clock is the audio being heard, or the monotonic clock in a file without audio.
 final class MediaPlayback: @unchecked Sendable {
-    /// Called on the main thread when a video frame was rendered.
+    /// Called on the main thread once the decoders are made.
+    var onReady: (@MainActor () -> Void)?
+    /// Called on the main thread when a video frame is in the image reader.
     var onFrame: (@MainActor () -> Void)?
     /// Called on the main thread when waiting for data starts or stops.
     var onWaitingChange: (@MainActor (Bool) -> Void)?
@@ -61,6 +80,7 @@ final class MediaPlayback: @unchecked Sendable {
     enum Failure: Error {
         case unsupportedAudioFormat
         case decoderOutputOutOfBounds
+        case decoderInputTooLarge
     }
 
     struct Packet {
@@ -86,6 +106,9 @@ final class MediaPlayback: @unchecked Sendable {
         var videoFormat: OpaquePointer?
         var audioFormat: OpaquePointer?
         var formatsAreKnown = false
+        /// Owns the formats. The decoding thread keeps it until it ends, as it makes decoders from them.
+        var extractor: MediaExtractor?
+
         var imageReader: VideoImageReader?
         var videoColor = VideoColor()
     }
@@ -99,7 +122,8 @@ final class MediaPlayback: @unchecked Sendable {
         var seekTarget: Int64?
     }
 
-    let reader: MediaReader
+    /// Makes the decoders. The app always makes MediaCodec's, so `init` has a default. Only tests pass another.
+    let makeDecoder: @Sendable (_ format: OpaquePointer, _ window: OpaquePointer?) -> Decoder?
     let shared = Mutex(Shared())
     let clock = Mutex(Clock())
 
@@ -111,9 +135,14 @@ final class MediaPlayback: @unchecked Sendable {
 
     static let maximumQueuedBytes = 8 * 1024 * 1024
 
-    init(reader: MediaReader) {
-        self.reader = reader
-        DispatchQueue(label: "org.uikit.MediaPlayback.demux").async { [self] in demuxLoop() }
+    init(
+        source: MediaSource,
+        makeDecoder: @escaping @Sendable (_ format: OpaquePointer, _ window: OpaquePointer?) -> Decoder? = {
+            Decoder(format: $0, window: $1)
+        }
+    ) {
+        self.makeDecoder = makeDecoder
+        DispatchQueue(label: "org.uikit.MediaPlayback.demux").async { [self] in demuxLoop(source: source) }
         DispatchQueue(label: "org.uikit.MediaPlayback.decode").async { [self] in decodeLoop() }
     }
 
@@ -127,14 +156,6 @@ final class MediaPlayback: @unchecked Sendable {
     var imageReader: VideoImageReader? { shared.withLock { $0.imageReader } }
 
     /// The color signaling of the decoded video.
-    ///
-    /// The values are those of `AMEDIAFORMAT_KEY_COLOR_RANGE` and `AMEDIAFORMAT_KEY_COLOR_STANDARD`, and nil where
-    /// the stream has none.
-    struct VideoColor: Equatable, Sendable {
-        var range: Int?
-        var standard: Int?
-    }
-
     var videoColor: VideoColor { shared.withLock { $0.videoColor } }
 }
 #endif

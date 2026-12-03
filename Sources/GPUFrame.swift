@@ -109,4 +109,9 @@ struct GPUFrame {
     var vertices: [GPUVertex] = []
     /// The passes in the order they run, the screen's last.
     var passes: [GPUPass] = []
+    /// Passes into textures that `passes` sample, drawn with pipelines of their own before them.
+    ///
+    /// They run even when the screen has no drawable, so the textures they draw are never skipped. What they capture is
+    /// kept until the GPU has finished the frame.
+    var externalPasses: [@MainActor () -> Void] = []
 }

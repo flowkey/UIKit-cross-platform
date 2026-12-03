@@ -59,6 +59,15 @@ final class GPUFrameEncoder {
             return false
         }
 
+        let externalPasses = frame.externalPasses
+        for externalPass in externalPasses {
+            externalPass()
+        }
+
+        defer {
+            device.afterSubmittedFrames { withExtendedLifetime(externalPasses) {} }
+        }
+
         // Without a drawable only the screen's pass is skipped, so textures the frame draws into still get drawn.
         let drawable = try? device.nextDrawable(of: surface, size: size)
         let vertexBuffer = upload(frame.vertices)

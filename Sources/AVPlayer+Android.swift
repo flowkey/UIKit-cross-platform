@@ -39,11 +39,15 @@ public final class AVPlayer {
     private var observers: [Int: (keyPath: AnyKeyPath, notify: (AVPlayer) -> Void)] = [:]
     private var lastObserverIdentifier = 0
 
-    public init(playerItem: AVPlayerItem?) {
-        currentItem = playerItem
-
+    public convenience init(playerItem: AVPlayerItem?) {
         let asset = playerItem?.asset as? AVURLAsset
-        playback = asset?.makeReader().map { MediaPlayback(reader: $0) }
+        self.init(playerItem: playerItem, playback: asset?.makeReader().map { MediaPlayback(source: $0.source) })
+    }
+
+    /// Plays `playback`, which tests make from a local file.
+    init(playerItem: AVPlayerItem?, playback: MediaPlayback?) {
+        currentItem = playerItem
+        self.playback = playback
         guard let playback else {
             status = .failed
             return
@@ -64,17 +68,15 @@ public final class AVPlayer {
 
         playback.onFailure = { [weak self] in self?.status = .failed }
 
-        playback.onFrame = { [weak self] in
-            guard let self else {
+        playback.onReady = { [weak self] in
+            guard let self, status == .unknown else {
                 return
             }
 
-            if status == .unknown {
-                status = .readyToPlay
-            }
-
-            frameObserver?()
+            status = .readyToPlay
         }
+
+        playback.onFrame = { [weak self] in self?.frameObserver?() }
     }
 
     deinit {
@@ -150,13 +152,13 @@ public final class AVPlayer {
         let identifier = lastObserverIdentifier
 
         // An observation may be released off the main thread, so its entry goes on the next main turn.
-        let observation = NSKeyValueObservation { [weak self] in
+        let observation = NSKeyValueObservation(onInvalidate: { [weak self] in
             guard let self else {
                 return
             }
 
             Task { @MainActor in _ = self.observers.removeValue(forKey: identifier) }
-        }
+        })
 
         let notify: (AVPlayer) -> Void = { [weak observation] player in
             if observation?.isValid == true {

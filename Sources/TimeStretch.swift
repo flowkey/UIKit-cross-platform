@@ -29,6 +29,7 @@ struct TimeStretch {
 
         self.channelCount = channelCount
         self.sampleRate = sampleRate
+
         minimumPeriod = sampleRate / 400
         maximumPeriod = sampleRate / 65
         requiredFrames = 2 * maximumPeriod
@@ -71,29 +72,29 @@ struct TimeStretch {
 
             let period = pitchPeriod(at: position)
             if speed > 1 {
-                let newFrames: Int
+                let crossFadeFrames: Int
                 if speed >= 2 {
-                    newFrames = Int(saturating: Double(period) / (speed - 1))
+                    crossFadeFrames = Int(saturating: Double(period) / (speed - 1))
                 } else {
-                    newFrames = period
+                    crossFadeFrames = period
                     framesToCopy = Int(saturating: Double(period) * (2 - speed) / (speed - 1))
                 }
 
-                crossFade(frames: newFrames, from: position, to: position + period, into: &output)
-                position += period + newFrames
+                crossFade(frames: crossFadeFrames, from: position, to: position + period, into: &output)
+                position += period + crossFadeFrames
             } else {
-                let newFrames: Int
+                let crossFadeFrames: Int
                 // At least one new frame, so a speed near or below 0 still moves through the input.
                 if speed < 0.5 {
-                    newFrames = max(Int(saturating: Double(period) * speed / (1 - speed)), 1)
+                    crossFadeFrames = max(Int(saturating: Double(period) * speed / (1 - speed)), 1)
                 } else {
-                    newFrames = period
+                    crossFadeFrames = period
                     framesToCopy = max(Int(saturating: Double(period) * (2 * speed - 1) / (1 - speed)), 0)
                 }
 
                 output.append(contentsOf: input[position * channelCount ..< (position + period) * channelCount])
-                crossFade(frames: newFrames, from: position + period, to: position, into: &output)
-                position += newFrames
+                crossFade(frames: crossFadeFrames, from: position + period, to: position, into: &output)
+                position += crossFadeFrames
             }
         }
 

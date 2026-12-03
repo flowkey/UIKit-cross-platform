@@ -10,7 +10,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/SwiftAndroid/swift-jni", from: "3.0.0"),
         .package(path: "./SDL"),
-        .package(url: "https://github.com/flowkey/GPUCore.git", revision: "86dffb0395548a4efa7bf344f55c31210eb5763d"),
+        .package(url: "https://github.com/flowkey/GPUCore.git", revision: "41b8d9a1d92eca44f140852c1d1bd7fc4ba5ac37"),
     ],
     targets: [
         .target(
@@ -33,6 +33,18 @@ let package = Package(
             ],
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))],
             plugins: [.plugin(name: "CompileShaders", package: "GPUCore")]
+        ),
+        .testTarget(
+            name: "UIKitAndroidTests",
+            dependencies: [
+                "UIKit",
+                .target(name: "CAndroidMedia", condition: .when(platforms: [.android])),
+            ],
+            path: "UIKitAndroidTests",
+            exclude: ["Media"],
+            swiftSettings: [.interoperabilityMode(.Cxx, .when(platforms: [.android]))],
+            // SDL and JNI both define `JNI_OnLoad`. An app links one from the static library, and a test links both.
+            linkerSettings: [.unsafeFlags(["-Xlinker", "--allow-multiple-definition"], .when(platforms: [.android]))]
         ),
         .target(name: "UIKit_C_API", path: "UIKit_C_API"),
         .target(
