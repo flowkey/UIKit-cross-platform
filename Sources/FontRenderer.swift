@@ -162,7 +162,7 @@ public class FontRenderer {
         guard maximumLineCount > 0, ranges.count > maximumLineCount else { return ranges.map { String(text[$0]) } }
         let keptLines = ranges.prefix(maximumLineCount).map { String(text[$0]) }
         guard truncatesTail else { return keptLines }
-        let lastLine = String(text[ranges[maximumLineCount - 1].lowerBound..<ranges[maximumLineCount].upperBound].prefix { $0 != "\n" })
+        let lastLine = String(text[ranges[maximumLineCount - 1].lowerBound..<ranges[maximumLineCount].upperBound].prefix { !$0.isNewline })
         let truncatedLastLine = truncateTextIfNeeded(lastLine, wrapLength: CGFloat(wrapLength))
         return keptLines.dropLast() + [
             truncatedLastLine == lastLine ? truncateTextIfNeeded(lastLine + "…", wrapLength: CGFloat(wrapLength)) : truncatedLastLine
@@ -178,7 +178,7 @@ public class FontRenderer {
         while index < text.endIndex, maximumLineCount == 0 || ranges.count <= maximumLineCount {
             let character = text[index]
             let next = text.index(after: index)
-            if character == "\n" {
+            if character.isNewline {
                 ranges.append(lineStart..<index)
                 (lineStart, index, lastBreak) = (next, next, nil)
                 continue

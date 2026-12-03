@@ -176,7 +176,18 @@ class TextRenderingTests: XCTestCase {
     }
 
     func testWrappingHonoursExplicitNewlines() {
-        XCTAssertEqual(lines("first\nsecond\nthird", width: "first second third"), ["first", "second", "third"])
+        XCTAssertEqual(lines("first\nsecond\r\nthird\rfourth", width: "first second third fourth"), ["first", "second", "third", "fourth"])
+    }
+
+    func testALabelMeasuresItsLinesAtTheWidthItIsAskedAboutBeforeItIsLaidOut() {
+        let label = UILabel()
+        label.numberOfLines = 2
+        label.text = "one two three four five six"
+        let width = renderer.singleLineSize(of: "one two").width / (UIScreen.lastKnownScreenScale ?? 2)
+
+        let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        XCTAssertGreaterThan(size.height, label.font.lineHeight * 1.5)
+        XCTAssertLessThanOrEqual(size.width, width)
     }
 
     func testWrappingStopsAtTheLineLimitWithAnEllipsis() {
