@@ -15,6 +15,8 @@ extension MediaPlayback {
         var audioState = AudioState()
         /// The seek whose frame isn't shown yet.
         var videoSeekTarget: (microseconds: Int64, tolerance: Int64)?
+        /// The time of the video frame last rendered into the reader.
+        var shownVideoFrame: Int64?
         var isWaiting = false
         var reportedEnd = false
 
@@ -142,7 +144,12 @@ extension MediaPlayback {
 
         if
             let video = decoding.video,
-            advanceVideo(video, seekTarget: &decoding.videoSeekTarget, waitMicroseconds: &waitMicroseconds)
+            advanceVideo(
+                video,
+                seekTarget: &decoding.videoSeekTarget,
+                shownFrame: &decoding.shownVideoFrame,
+                waitMicroseconds: &waitMicroseconds
+            )
         {
             progressed = true
         }

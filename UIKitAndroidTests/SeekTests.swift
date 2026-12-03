@@ -52,6 +52,25 @@ struct SeekTests {
         #expect(await player.waitForFrame(at: 200_000))
         #expect(player.shownFrames.allSatisfy { $0 <= 200_000 })
     }
+
+    /// A seek forward shows the frames between the one on screen and its target, and a seek back none before its target.
+    @Test func aSeekShowsOnlyFramesTowardItsTarget() async throws {
+        let player = try SeekingPlayer()
+        defer { player.playback.stop() }
+        #expect(await player.waitForFrame(at: 0))
+
+        player.playback.seek(to: 2_800_000, tolerance: 0)
+        #expect(await player.waitForFrame(at: 2_800_000))
+        let framesForward = player.shownFrames.dropFirst()
+        #expect(framesForward.count > 1)
+        #expect(zip(framesForward, framesForward.dropFirst()).allSatisfy { $0 < $1 })
+        #expect(framesForward.last == 2_800_000)
+
+        let forwardCount = player.shownFrames.count
+        player.playback.seek(to: 1_500_000, tolerance: 0)
+        #expect(await player.waitForFrame(at: 1_500_000))
+        #expect(Array(player.shownFrames.dropFirst(forwardCount)) == [1_500_000])
+    }
 }
 
 /// A paused player of `video.mp4`, which records the time of each frame it shows.
