@@ -10,7 +10,7 @@ extension GPURenderer {
         cornerRadius: CGFloat,
         edgeWidth: CGFloat,
         maskedCorners: CACornerMask,
-        quadOutset: CGFloat = 0
+        quadOutset: CGFloat
     ) {
         let pixelsPerPoint = current.pixelsPerPoint
         let quad = rect.insetBy(dx: -quadOutset - 1 / pixelsPerPoint.x, dy: -quadOutset - 1 / pixelsPerPoint.y)

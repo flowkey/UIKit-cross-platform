@@ -1,5 +1,5 @@
 extension GPURenderer {
-    func fill(_ rect: CGRect, with color: UIColor, cornerRadius: CGFloat, maskedCorners: CACornerMask = .all) {
+    func fill(_ rect: CGRect, with color: UIColor, cornerRadius: CGFloat, maskedCorners: CACornerMask) {
         guard cornerRadius >= 1 else {
             appendQuad(
                 rect,
@@ -21,7 +21,8 @@ extension GPURenderer {
             color: color.straightColor,
             cornerRadius: cornerRadius,
             edgeWidth: max(snapped.width, snapped.height),
-            maskedCorners: maskedCorners
+            maskedCorners: maskedCorners,
+            quadOutset: 0
         )
     }
 
@@ -31,7 +32,7 @@ extension GPURenderer {
         lineColor: UIColor,
         lineThickness: CGFloat,
         cornerRadius: CGFloat,
-        maskedCorners: CACornerMask = .all
+        maskedCorners: CACornerMask
     ) {
         appendShape(
             pixelSnapped(rect),
@@ -39,7 +40,8 @@ extension GPURenderer {
             color: lineColor.straightColor,
             cornerRadius: max(cornerRadius, 0),
             edgeWidth: lineThickness,
-            maskedCorners: maskedCorners
+            maskedCorners: maskedCorners,
+            quadOutset: 0
         )
     }
 
@@ -51,7 +53,7 @@ extension GPURenderer {
         _ shapeRect: CGRect,
         color: UIColor,
         cornerRadius: CGFloat,
-        maskedCorners: CACornerMask = .all,
+        maskedCorners: CACornerMask,
         blurRadius: CGFloat
     ) {
         appendShape(
@@ -97,6 +99,9 @@ extension GPURenderer {
         }
     }
 
+    /// The whole texture, in the unit square `textureRect` spans.
+    static let wholeTexture = CGRect(x: 0, y: 0, width: 1, height: 1)
+
     /// Draws the part of `image` in `textureRect` over `rect`, in layer coordinates.
     ///
     /// `textureRect` spans 0...1 on both axes. With `snapsToPixels`, a quad that is untransformed, or only translated
@@ -104,9 +109,9 @@ extension GPURenderer {
     func blit(
         _ image: CGImage,
         in rect: CGRect,
-        textureRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1),
+        textureRect: CGRect,
         opacity: Float,
-        snapsToPixels: Bool = true
+        snapsToPixels: Bool
     ) {
         guard let texture = image.texture else {
             return
@@ -128,9 +133,9 @@ extension GPURenderer {
         isPremultiplied: Bool,
         filter: GPUSamplerFilter,
         in rect: CGRect,
-        textureRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1),
+        textureRect: CGRect,
         opacity: Float,
-        snapsToPixels: Bool = true
+        snapsToPixels: Bool
     ) {
         var mode: GPUDrawMode = .textured
         if isPremultiplied {

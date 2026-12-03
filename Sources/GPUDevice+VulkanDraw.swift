@@ -91,6 +91,7 @@ extension VulkanGPUDevice {
                     framebuffer: framebuffer,
                     width: texture.width,
                     height: texture.height,
+                    transform: VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
                     vertexBuffer: vertexBuffer,
                     resources: resources
                 )

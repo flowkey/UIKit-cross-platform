@@ -16,7 +16,7 @@ extension UIImage {
             testImage = UIGraphicsGetImageFromCurrentImageContext()!
             UIGraphicsEndImageContext()
         #else
-            testImage = UIImage(cgImage: CGImage(size: size)!, scale: 1)
+            testImage = UIImage(cgImage: CGImage(size: size, sourceData: nil)!, scale: 1)
         #endif
         return testImage
     }

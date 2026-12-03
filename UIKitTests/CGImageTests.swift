@@ -25,7 +25,7 @@ class CGImageTests: XCTestCase {
     }
 
     func testDataProviderIsNilWithoutSourceData() throws {
-        let image = try XCTUnwrap(CGImage(size: CGSize(width: 2, height: 1)))
+        let image = try XCTUnwrap(CGImage(size: CGSize(width: 2, height: 1), sourceData: nil))
         XCTAssertNil(image.dataProvider)
     }
 }

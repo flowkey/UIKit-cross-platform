@@ -21,7 +21,7 @@ extension UIScreen {
         // It is set again when the frame can't be shown.
         CALayer.layerTreeIsDirty = false
         renderer.clippingRect = window.bounds
-        window.layer.render(with: renderer)
+        window.layer.render(with: renderer, parentAbsoluteOpacity: 1)
         if !renderer.endFrame() {
             CALayer.layerTreeIsDirty = true
         }

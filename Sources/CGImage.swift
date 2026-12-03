@@ -27,7 +27,7 @@ public class CGImage {
         format: GPUTextureFormat,
         pixels: UnsafeRawBufferPointer?,
         bytesPerRow: Int,
-        isRenderTarget: Bool = false,
+        isRenderTarget: Bool,
         alphaInfo: CGImageAlphaInfo,
         sourceData: Data?
     ) {
@@ -101,6 +101,7 @@ public class CGImage {
             format: format,
             pixels: UnsafeRawBufferPointer(start: decoded, count: bytesPerRow * Int(height)),
             bytesPerRow: bytesPerRow,
+            isRenderTarget: false,
             alphaInfo: format == .alpha8 ? .alphaOnly : .last,
             sourceData: sourceData
         )
@@ -128,6 +129,7 @@ public class CGImage {
             format: .rgba8,
             pixels: UnsafeRawBufferPointer(start: converted.pointee.pixels, count: pitch * Int(converted.pointee.h)),
             bytesPerRow: pitch,
+            isRenderTarget: false,
             alphaInfo: .last,
             sourceData: nil
         )
@@ -167,6 +169,7 @@ public class CGImage {
             format: .rgba8,
             pixels: UnsafeRawBufferPointer(start: bytes, count: byteCount),
             bytesPerRow: width * 4,
+            isRenderTarget: false,
             alphaInfo: .premultipliedLast,
             sourceData: nil
         )

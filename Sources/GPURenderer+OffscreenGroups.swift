@@ -29,7 +29,7 @@ extension GPURenderer {
     /// Composites the group over the part of the screen it drew into.
     ///
     /// Only that part is cleared, drawn and blended. With a `clip`, only where the clip lets it through.
-    func endOffscreenGroup(opacity: Float, clip: GPUGroupClip? = nil) {
+    func endOffscreenGroup(opacity: Float, clip: GPUGroupClip?) {
         guard var group = endPass(), let texture = group.pass.target else {
             return
         }

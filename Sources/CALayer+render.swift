@@ -1,6 +1,6 @@
 extension CALayer {
     @MainActor
-    final func render(with renderer: GPURenderer, parentAbsoluteOpacity: Float = 1) {
+    final func render(with renderer: GPURenderer, parentAbsoluteOpacity: Float) {
         var opacity = self.opacity * parentAbsoluteOpacity
         if isHidden || opacity < 0.01 {
             return
@@ -135,7 +135,13 @@ extension CALayer {
                     y: gravity.offset.y - size.height * anchorPoint.y
                 )
 
-                renderer.blit(contents, in: CGRect(origin: origin, size: size), opacity: opacity)
+                renderer.blit(
+                    contents,
+                    in: CGRect(origin: origin, size: size),
+                    textureRect: GPURenderer.wholeTexture,
+                    opacity: opacity,
+                    snapsToPixels: true
+                )
             }
         }
 

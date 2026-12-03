@@ -13,7 +13,7 @@ extension VulkanGPUDevice {
         framebuffer: VkFramebuffer,
         width: Int,
         height: Int,
-        transform: VkSurfaceTransformFlagBitsKHR = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
+        transform: VkSurfaceTransformFlagBitsKHR,
         vertexBuffer: VulkanBuffer?,
         resources: VulkanFrameResources
     ) {

@@ -113,6 +113,7 @@ public final class AVPlayerLayer: CALayer {
                 format: .bgra8,
                 pixels: nil,
                 bytesPerRow: 0,
+                isRenderTarget: false,
                 alphaInfo: .last,
                 sourceData: nil
             )

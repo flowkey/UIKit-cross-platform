@@ -102,6 +102,7 @@ public class UIImage {
                 format: .rgba8,
                 pixels: $0,
                 bytesPerRow: width * 4,
+                isRenderTarget: false,
                 alphaInfo: .last,
                 sourceData: nil
             )
