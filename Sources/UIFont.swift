@@ -67,10 +67,6 @@ open class UIFont {
         return newlyLoadedRenderer
     }
 
-    internal func render(_ text: String?, color: UIColor) -> CGImage? {
-        return renderer?.render(text, color: color)
-    }
-
     /// The rendering backend for this font, exposed for multi-font (styled-run) rendering.
     internal var fontRenderer: FontRenderer? { renderer }
 }
@@ -167,17 +163,12 @@ extension UIFont {
 
 extension String {
     @MainActor
-    public func size(with font: UIFont, wrapLength: CGFloat = 0) -> CGSize {
+    public func size(with font: UIFont) -> CGSize {
         guard
             let renderer = font.renderer,
             let screen = UIScreen.main
         else { return .zero }
 
-        let wrapLengthInPixels = Int(wrapLength * screen.scale)
-        let retinaResolutionSize = wrapLengthInPixels > 0
-            ? renderer.size(ofLines: renderer.wordWrappedLines(of: self, wrapLength: wrapLengthInPixels, maximumLineCount: 0, truncatesTail: false))
-            : renderer.singleLineSize(of: self)
-
-        return retinaResolutionSize / screen.scale
+        return renderer.singleLineSize(of: self) / screen.scale
     }
 }

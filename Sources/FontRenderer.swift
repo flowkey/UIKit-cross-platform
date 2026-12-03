@@ -127,8 +127,7 @@ public class FontRenderer {
         return false
     }
 
-    func render(_ text: String?, color: UIColor) -> CGImage? {
-        guard let text = text else { return nil }
+    func render(_ text: String, color: UIColor) -> CGImage? {
         if needsFallback(text) { return renderWithFallback(text, color: color) }
         guard let surface = TTF_RenderUTF8_Blended(rawPointer, text, color.sdlColor) else { return nil }
         defer { SDL_FreeSurface(surface) }
@@ -163,16 +162,14 @@ public class FontRenderer {
         let keptLines = ranges.prefix(maximumLineCount).map { String(text[$0]) }
         guard truncatesTail else { return keptLines }
         let lastLine = String(text[ranges[maximumLineCount - 1].lowerBound..<ranges[maximumLineCount].upperBound].prefix { !$0.isNewline })
-        let truncatedLastLine = truncateTextIfNeeded(lastLine, wrapLength: CGFloat(wrapLength))
-        return keptLines.dropLast() + [
-            truncatedLastLine == lastLine ? truncateTextIfNeeded(lastLine + "…", wrapLength: CGFloat(wrapLength)) : truncatedLastLine
-        ]
+        return keptLines.dropLast() + [truncateTextIfNeeded(lastLine + "…", wrapLength: CGFloat(wrapLength))]
     }
 
     /// Breaks after spaces and hyphens, splits a word wider than `wrapLength` and honours explicit newlines.
     private func wordWrappedLineRanges(of text: String, wrapLength: Int, maximumLineCount: Int) -> [Range<String.Index>] {
         var ranges: [Range<String.Index>] = []
         var lineStart = text.startIndex
+        // Where the current line can end and the next one start: before a space, or after a hyphen.
         var lastBreak: (lineEnd: String.Index, nextLineStart: String.Index)?
         var index = text.startIndex
         while index < text.endIndex, maximumLineCount == 0 || ranges.count <= maximumLineCount {
@@ -180,35 +177,34 @@ public class FontRenderer {
             let next = text.index(after: index)
             if character.isNewline {
                 ranges.append(lineStart..<index)
-                (lineStart, index, lastBreak) = (next, next, nil)
-                continue
+                lineStart = next
+                index = next
+                lastBreak = nil
+            } else if character != " ", index > lineStart, width(of: text[lineStart..<next]) > wrapLength {
+                if let lastBreak, lastBreak.lineEnd > lineStart {
+                    ranges.append(lineStart..<lastBreak.lineEnd)
+                    lineStart = lastBreak.nextLineStart
+                } else {
+                    ranges.append(lineStart..<index)
+                    lineStart = index
+                }
+                index = lineStart
+                lastBreak = nil
+            } else {
+                if character == " " {
+                    lastBreak = (index, next)
+                } else if character == "-" || character == "–" {
+                    lastBreak = (next, next)
+                }
+                index = next
             }
-            if character != " ", index > lineStart, width(of: text[lineStart..<next]) > wrapLength {
-                let (lineEnd, nextLineStart) = lastBreak.flatMap { $0.lineEnd > lineStart ? $0 : nil } ?? (index, index)
-                ranges.append(lineStart..<lineEnd)
-                (lineStart, index, lastBreak) = (nextLineStart, nextLineStart, nil)
-                continue
-            }
-            if character == " " {
-                lastBreak = (index, next)
-            } else if character == "-" || character == "–" {
-                lastBreak = (next, next)
-            }
-            index = next
         }
         ranges.append(lineStart..<text.endIndex)
         return ranges
     }
 
     private func width(of text: Substring) -> Int {
-        var width: Int32 = 0
-        var height: Int32 = 0
-        TTF_SizeUTF8(rawPointer, String(text), &width, &height)
-        return Int(width)
-    }
-
-    func render(lines: [String], color: UIColor, wrapLength: Int, alignment: NSTextAlignment) -> CGImage? {
-        renderWrapped(lines, color: color, wrapLength: wrapLength, alignment: alignment)
+        Int(size(String(text)).width)
     }
 
     func size(ofLines lines: [String]) -> CGSize {
@@ -218,7 +214,7 @@ public class FontRenderer {
 
     /// Composes pre-wrapped `lines` into a single surface of `wrapLength` width, positioning each
     /// line according to `alignment`.
-    private func renderWrapped(_ lines: [String], color: UIColor, wrapLength: Int, alignment: NSTextAlignment) -> CGImage? {
+    func render(lines: [String], color: UIColor, wrapLength: Int, alignment: NSTextAlignment) -> CGImage? {
         let lineHeight = TTF_FontHeight(rawPointer)
         let height = Self.totalHeight(lineCount: lines.count, lineHeight: lineHeight)
 
@@ -301,7 +297,7 @@ private func blit(_ surface: UnsafeMutablePointer<SDLSurface>, onto target: Unsa
     SDL_UpperBlit(surface, nil, target, &destination)
 }
 
-/// Extra vertical padding between wrapped lines, matching SDL_ttf's own 2px inter-line gap.
+/// Extra vertical padding between wrapped lines, as SDL_ttf's own wrapping used.
 private let lineSpacing: Int32 = 2
 
 // Not `@MainActor` — Foundation's `NSAttributedString` isn't isolated. The stored `UIFont` is only
