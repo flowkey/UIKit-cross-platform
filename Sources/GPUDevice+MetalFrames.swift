@@ -49,13 +49,12 @@ extension MetalGPUDevice {
 
     /// The frame's vertices in a shared buffer, nil when there are none.
     private func makeVertexBuffer(_ vertices: [GPUVertex]) -> (any MTLBuffer)? {
-        vertices.withUnsafeBytes { bytes in
-            guard let baseAddress = bytes.baseAddress, !vertices.isEmpty else {
-                return nil
-            }
-
-            return device.makeBuffer(bytes: baseAddress, length: bytes.count, options: .storageModeShared)
+        if vertices.isEmpty {
+            return nil
         }
+
+        let byteCount = vertices.count * GPUVertex.stride
+        return device.makeBuffer(bytes: vertices, length: byteCount, options: .storageModeShared)
     }
 
     private func encode(

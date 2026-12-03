@@ -62,11 +62,7 @@ extension VulkanGPUDevice {
         let vertexByteCount = frame.vertices.count * GPUVertex.stride
         let vertexBuffer = vertexByteCount > 0 ? resources.vertexBuffer(byteCount: vertexByteCount) : nil
         if let vertexBuffer, let mapped = vertexBuffer.mapped {
-            frame.vertices.withUnsafeBytes { vertexBytes in
-                if let baseAddress = vertexBytes.baseAddress {
-                    mapped.copyMemory(from: baseAddress, byteCount: vertexByteCount)
-                }
-            }
+            mapped.copyMemory(from: frame.vertices, byteCount: vertexByteCount)
         }
 
         for pass in frame.passes {

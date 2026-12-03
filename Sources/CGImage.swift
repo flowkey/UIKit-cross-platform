@@ -70,23 +70,19 @@ public class CGImage {
         var height: Int32 = 0
         var channels: Int32 = 0
 
-        let decoded = sourceData.withUnsafeBufferPointer { buffer -> UnsafeMutablePointer<UInt8>? in
-            guard
-                let byteCount = Int32(exactly: buffer.count),
-                stbi_info_from_memory(buffer.baseAddress, byteCount, &width, &height, &channels) != 0
-            else {
-                return nil
-            }
-
-            // GPUs sample no three-byte format, so RGB is decoded as RGBA.
-            if channels == 3 {
-                channels = 4
-            }
-
-            return stbi_load_from_memory(buffer.baseAddress, byteCount, &width, &height, nil, channels)
+        guard
+            let byteCount = Int32(exactly: sourceData.count),
+            stbi_info_from_memory(sourceData, byteCount, &width, &height, &channels) != 0
+        else {
+            return nil
         }
 
-        guard let decoded else {
+        // GPUs sample no three-byte format, so RGB is decoded as RGBA.
+        if channels == 3 {
+            channels = 4
+        }
+
+        guard let decoded = stbi_load_from_memory(sourceData, byteCount, &width, &height, nil, channels) else {
             return nil
         }
 

@@ -38,10 +38,7 @@ extension CGImage {
         var decodedWidth: Int32 = 0
         var decodedHeight: Int32 = 0
         let channels = Int32(bitsPerPixel / 8)
-        let decoded = sourceData.withUnsafeBufferPointer {
-            stbi_load_from_memory($0.baseAddress, byteCount, &decodedWidth, &decodedHeight, nil, channels)
-        }
-
+        let decoded = stbi_load_from_memory(sourceData, byteCount, &decodedWidth, &decodedHeight, nil, channels)
         guard let decoded else {
             return nil
         }
@@ -73,7 +70,7 @@ extension CGImage {
     @MainActor
     public func pngData() -> Data? {
         guard
-            var pixels = rgbaPixels(),
+            let pixels = rgbaPixels(),
             let pngWidth = Int32(exactly: width),
             let pngHeight = Int32(exactly: height),
             let pngBytesPerRow = Int32(exactly: width * 4)
@@ -81,26 +78,27 @@ extension CGImage {
             return nil
         }
 
-        struct ArrayInitInfo {
-            var buffer: UnsafeMutableBufferPointer<UInt8>
-            var initializedCount: Int
+        let png = PNGBytes()
+        let context = Unmanaged.passUnretained(png).toOpaque()
+        let written = stbi_write_png_to_func(appendPNGBytes, context, pngWidth, pngHeight, 4, pixels, pngBytesPerRow)
+        if written == 0 || png.bytes.isEmpty {
+            return nil
         }
 
-        let pngWritingFunc: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int32) -> Void = { (outData, pngData, dataSize) in
-            guard let pngData = pngData, dataSize > 0 else { return }
-
-            let buffer = UnsafeMutableBufferPointer(start: pngData.assumingMemoryBound(to: UInt8.self), count: Int(dataSize))
-
-            outData?.bindMemory(to: ArrayInitInfo.self, capacity: 1).pointee.initializedCount = Int(dataSize)
-            _ = outData?.bindMemory(to: ArrayInitInfo.self, capacity: 1).pointee.buffer.initialize(from: buffer)
-        }
-
-        let data = [UInt8](unsafeUninitializedCapacity: pixels.count) { buffer, initializedCount in
-            var info = ArrayInitInfo(buffer: buffer, initializedCount: initializedCount)
-            stbi_write_png_to_func(pngWritingFunc, &info, pngWidth, pngHeight, 4, &pixels, pngBytesPerRow)
-            initializedCount = info.initializedCount
-        }
-
-        return data.count > 0 ? data : nil
+        return png.bytes
     }
+}
+
+/// The PNG that `stbi_write_png_to_func` writes, in the pieces it hands to `appendPNGBytes`.
+private final class PNGBytes {
+    var bytes: Data = []
+}
+
+private func appendPNGBytes(context: UnsafeMutableRawPointer?, bytes: UnsafeMutableRawPointer?, byteCount: Int32) {
+    guard let context, let bytes, byteCount > 0 else {
+        return
+    }
+
+    let png = Unmanaged<PNGBytes>.fromOpaque(context).takeUnretainedValue()
+    png.bytes.append(contentsOf: UnsafeRawBufferPointer(start: bytes, count: Int(byteCount)))
 }
