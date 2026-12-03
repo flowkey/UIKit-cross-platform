@@ -16,7 +16,11 @@ extension Data {
 
         defer { _ = fileReader.pointee.close(fileReader) }
 
+        // SDL reports -1 for a file without a size, such as a pipe.
         let fileSize = Int(fileReader.pointee.size(fileReader))
+        if fileSize < 0 {
+            return nil
+        }
 
         let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: fileSize)
         defer { buffer.deallocate() }
