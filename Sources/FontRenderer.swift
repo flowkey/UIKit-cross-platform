@@ -1,11 +1,3 @@
-//
-//  FontLoader.swift
-//  UIKit
-//
-//  Created by Geordie Jay on 19.06.17.
-//  Copyright © 2017 flowkey. All rights reserved.
-//
-
 internal import SDL_ttf
 
 

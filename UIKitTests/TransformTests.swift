@@ -1,11 +1,3 @@
-//
-//  TransformTests.swift
-//  UIKitTests
-//
-//  Created by Geordie Jay on 12.02.18.
-//  Copyright © 2018 flowkey. All rights reserved.
-//
-
 import XCTest
 @testable import UIKit
 

@@ -1,11 +1,3 @@
-//
-//  CALayer+render.swift
-//  UIKit
-//
-//  Created by Chris on 27.06.17.
-//  Copyright © 2017 flowkey. All rights reserved.
-//
-
 extension CALayer {
     @MainActor
     final func render(with renderer: GPURenderer, parentAbsoluteOpacity: Float = 1) {

@@ -1,11 +1,3 @@
-//
-//  Texture+Size.swift
-//  UIKitTests
-//
-//  Created by Chris on 13.07.17.
-//  Copyright © 2017 flowkey. All rights reserved.
-//
-
 @testable import UIKit
 
 extension CGImage {

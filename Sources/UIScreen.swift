@@ -1,11 +1,3 @@
-//
-//  UIScreen.swift
-//  UIKit
-//
-//  Created by Chris on 08.08.17.
-//  Copyright © 2017 flowkey. All rights reserved.
-//
-
 internal import SDL
 
 extension SDLWindowFlags: @retroactive OptionSet {}

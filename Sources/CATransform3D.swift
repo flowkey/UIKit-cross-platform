@@ -1,11 +1,3 @@
-//
-//  CATransform3D.swift
-//  UIKit
-//
-//  Created by Geordie Jay on 26.01.18.
-//  Copyright © 2018 flowkey. All rights reserved.
-//
-
 public struct CATransform3D {
     public init(
         m11: Float, m12: Float, m13: Float, m14: Float,

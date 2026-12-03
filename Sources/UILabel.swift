@@ -1,11 +1,3 @@
-//
-//  UILabel.swift
-//  UIKit
-//
-//  Created by Chris on 19.06.17.
-//  Copyright © 2017 flowkey. All rights reserved.
-//
-
 public enum NSTextAlignment: Int {
     case center
     case left
