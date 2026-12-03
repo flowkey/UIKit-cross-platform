@@ -32,7 +32,7 @@ struct SeekTests {
         await player.stop()
     }
 
-    /// A seek stuck for half a second without a frame gives way to a newer one, and its own frame never shows.
+    /// A seek stuck for a second without a frame gives way to a newer one, and its own frame never shows.
     @Test func aStuckSeekGivesWayToANewerOne() async throws {
         let player = try SeekingPlayer()
         #expect(await player.waitForFrame(at: 0))
@@ -41,7 +41,7 @@ struct SeekTests {
         player.probe.readsAreHeld.store(true, ordering: .releasing)
         for target: Int64 in [2_500_000, 200_000] {
             player.playback.seek(to: target, tolerance: 0)
-            _ = await wait(seconds: 1, until: { player.playback.shared.withLock { $0.pendingSeek == nil } })
+            _ = await wait(seconds: 2, until: { player.playback.shared.withLock { $0.pendingSeek == nil } })
         }
 
         player.probe.readsAreHeld.store(false, ordering: .releasing)

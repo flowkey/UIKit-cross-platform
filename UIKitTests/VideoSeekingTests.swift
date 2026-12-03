@@ -58,7 +58,8 @@ struct VideoSeekingTests {
         #expect(!restartWaits(seekInFlightHasShownFrame: true, nanosecondsInFlight: 100_000_000))
     }
 
-    @Test func aRestartWaitsAtMostHalfASecond() {
-        #expect(!restartWaits(seekInFlightHasShownFrame: false, nanosecondsInFlight: 500_000_000))
+    @Test func aRestartWaitsAtMostASecond() {
+        #expect(restartWaits(seekInFlightHasShownFrame: false, nanosecondsInFlight: 900_000_000))
+        #expect(!restartWaits(seekInFlightHasShownFrame: false, nanosecondsInFlight: 1_000_000_000))
     }
 }

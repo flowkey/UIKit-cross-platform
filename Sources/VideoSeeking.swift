@@ -33,8 +33,9 @@ func decodesOn(to target: Int64, from decodedUpTo: Int64, seekInFlight: Int64?) 
 
 /// Whether a seek that restarts decoding waits for the seek in flight.
 ///
-/// It waits until that one shows a frame, its own or one on the way, but at most 500 ms.
+/// It waits until that one shows a frame, its own or one on the way, but at most a second. Decoding a GOP of 1080p
+/// takes about half of that on a MediaTek tablet, and a restart before then throws that work away.
 /// A steady scrub then keeps showing frames, each toward the newest target.
 func restartWaits(seekInFlightHasShownFrame: Bool, nanosecondsInFlight: Int64) -> Bool {
-    !seekInFlightHasShownFrame && nanosecondsInFlight < 500_000_000
+    !seekInFlightHasShownFrame && nanosecondsInFlight < 1_000_000_000
 }
