@@ -31,7 +31,8 @@ class UIFontTests: XCTestCase {
     func testGetWrappedMultilineTextSize() {
         let wrapLength: CGFloat = 200
         let calculatedSize = multilineText.size(with: testFont, wrapLength: wrapLength)
-        XCTAssertEqual(calculatedSize.width, CGFloat(wrapLength))
+        XCTAssertGreaterThan(calculatedSize.width, 0)
+        XCTAssertLessThanOrEqual(calculatedSize.width, wrapLength)
 
         let numberOfLines = CGFloat(multilineText.numberOfLines())
 
@@ -119,7 +120,7 @@ class FontMetricsTests: XCTestCase {
 }
 
 /// Tests for the text-rendering helpers this UIKit polyfill adds on top of SDL_ttf:
-/// single-line ellipsis truncation, greedy word wrapping, and attributed (multi-font) text.
+/// single-line ellipsis truncation, UIKit-style word wrapping, and attributed (multi-font) text.
 /// These only exercise measurement (`TTF_SizeUTF8`), so they need no GPU/render target.
 @MainActor
 class TextRenderingTests: XCTestCase {
@@ -150,24 +151,43 @@ class TextRenderingTests: XCTestCase {
 
     // MARK: Word wrapping
 
-    func testWrapLinesKeepsTextOnOneLineWhenItFits() {
-        let text = "one two three"
-        let wideEnough = Int(renderer.singleLineSize(of: text).width) + 100
-        XCTAssertEqual(renderer.wrapLines(of: text, wrapLength: wideEnough), [text])
+    private func lines(_ text: String, width sample: String, maximumLineCount: Int = 0, truncatesTail: Bool = true) -> [String] {
+        let width = Int(renderer.singleLineSize(of: sample).width)
+        return renderer.wordWrappedLines(of: text, wrapLength: width, maximumLineCount: maximumLineCount, truncatesTail: truncatesTail)
     }
 
-    func testWrapLinesBreaksLongTextAcrossLinesKeepingEveryWord() {
+    func testWrappingKeepsTextThatFitsOnOneLine() {
+        XCTAssertEqual(lines("one two three", width: "one two three four"), ["one two three"])
+    }
+
+    func testWrappingBreaksAfterSpacesWithoutLosingWordsWhenUnlimited() {
         let text = "one two three four five six seven eight nine ten"
-        let narrow = Int(renderer.singleLineSize(of: "one two three").width)
-
-        let lines = renderer.wrapLines(of: text, wrapLength: narrow)
-        XCTAssertGreaterThan(lines.count, 1)
-        // Greedy word wrapping never drops or reorders words.
-        XCTAssertEqual(lines.joined(separator: " "), text)
+        let wrapped = lines(text, width: "one two three")
+        XCTAssertGreaterThan(wrapped.count, 1)
+        XCTAssertEqual(wrapped.joined(separator: " "), text)
     }
 
-    func testWrapLinesHonoursExplicitNewlines() {
-        XCTAssertEqual(renderer.wrapLines(of: "first\nsecond\nthird", wrapLength: 10_000), ["first", "second", "third"])
+    func testWrappingBreaksAfterHyphens() {
+        XCTAssertEqual(lines("well-known", width: "well-kno"), ["well-", "known"])
+    }
+
+    func testWrappingSplitsAWordWiderThanTheLine() {
+        XCTAssertEqual(lines("abcdefgh", width: "abcd").joined(), "abcdefgh")
+    }
+
+    func testWrappingHonoursExplicitNewlines() {
+        XCTAssertEqual(lines("first\nsecond\nthird", width: "first second third"), ["first", "second", "third"])
+    }
+
+    func testWrappingStopsAtTheLineLimitWithAnEllipsis() {
+        let wrapped = lines("one two three four five six", width: "one two", maximumLineCount: 2)
+        XCTAssertEqual(wrapped.count, 2)
+        XCTAssertEqual(wrapped[0], "one two")
+        XCTAssertTrue(wrapped[1].hasSuffix("…"))
+    }
+
+    func testWrappingStopsAtTheLineLimitWithoutAnEllipsisUnlessTruncatingTail() {
+        XCTAssertEqual(lines("one two three four five six", width: "one two", maximumLineCount: 2, truncatesTail: false), ["one two", "three"])
     }
 
     // MARK: Attributed (multi-font) text

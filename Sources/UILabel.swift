@@ -76,13 +76,15 @@ open class UILabel: UIView {
     // fit stores its width as `textPixels / scale`; multiplying back by scale can land a hair
     // below `textPixels` at fractional scales, so rounding up recovers the whole pixel and text
     // that fits isn't clipped.
-    private var wrapLengthInPixels: CGFloat {
-        (bounds.width * (UIScreen.lastKnownScreenScale ?? 2)).rounded(.up)
+    private func wrapLengthInPixels(width: CGFloat) -> CGFloat {
+        (width * (UIScreen.lastKnownScreenScale ?? 2)).rounded(.up)
     }
 
-    private var limitedLines: (lines: [String], renderer: FontRenderer)? {
-        guard numberOfLines > 1, lineBreakMode == .byTruncatingTail, let text = text, bounds.width > 0, let renderer = font.fontRenderer else { return nil }
-        return (renderer.wordWrappedLines(of: text, wrapLength: Int(wrapLengthInPixels), maximumLineCount: numberOfLines), renderer)
+    private func wrappedLines(width: CGFloat) -> (lines: [String], wrapLength: Int, renderer: FontRenderer)? {
+        guard numberOfLines != 1, let text = text, width > 0, let renderer = font.fontRenderer else { return nil }
+        let wrapLength = Int(min(wrapLengthInPixels(width: width), CGFloat(Int32.max)))
+        let lines = renderer.wordWrappedLines(of: text, wrapLength: wrapLength, maximumLineCount: numberOfLines, truncatesTail: lineBreakMode == .byTruncatingTail)
+        return (lines, wrapLength, renderer)
     }
 
     open override func draw() {
@@ -91,19 +93,18 @@ open class UILabel: UIView {
             layer.contents = FontRenderer.renderAttributedString(attributedText, color: textColor, wrapLength: attributedWrapLength, alignment: textAlignment, defaultFont: font)
             return
         }
-        if let limited = limitedLines {
-            layer.contents = limited.renderer.render(lines: limited.lines, color: textColor, wrapLength: Int(wrapLengthInPixels), alignment: textAlignment)
+        if let wrapped = wrappedLines(width: bounds.width) {
+            layer.contents = wrapped.renderer.render(lines: wrapped.lines, color: textColor, wrapLength: wrapped.wrapLength, alignment: textAlignment)
             return
         }
         // Single-line, tail-truncating labels get a trailing ellipsis to fit their width, matching
         // UIKit's default behaviour instead of overflowing/clipping.
         var textToRender = text
         if numberOfLines == 1, lineBreakMode == .byTruncatingTail, let text = text, bounds.width > 0, let renderer = font.fontRenderer {
-            textToRender = renderer.truncateTextIfNeeded(text, wrapLength: wrapLengthInPixels)
+            textToRender = renderer.truncateTextIfNeeded(text, wrapLength: wrapLengthInPixels(width: bounds.width))
         }
 
-        let wrapLength = (numberOfLines != 1) ? bounds.width : 0
-        layer.contents = font.render(textToRender, color: textColor, wrapLength: wrapLength, alignment: textAlignment)
+        layer.contents = font.render(textToRender, color: textColor)
     }
 
     override open func display(_ layer: CALayer) {
@@ -124,14 +125,12 @@ open class UILabel: UIView {
         if let attributedText = attributedText {
             return FontRenderer.getAttributedStringSize(attributedText, wrapLength: attributedWrapLength, defaultFont: font) / (UIScreen.lastKnownScreenScale ?? 2)
         }
-        if let limited = limitedLines {
-            return limited.renderer.size(ofLines: limited.lines, wrapLength: Int(wrapLengthInPixels)) / (UIScreen.lastKnownScreenScale ?? 2)
+        if let wrapped = wrappedLines(width: size.width > 0 ? size.width : bounds.width) {
+            return wrapped.renderer.size(ofLines: wrapped.lines) / (UIScreen.lastKnownScreenScale ?? 2)
         }
 
         guard let text = self.text else { return .zero }
-        let wrapLength = (numberOfLines != 1) ? bounds.width : 0
-
-        return text.size(with: self.font, wrapLength: wrapLength)
+        return text.size(with: self.font)
     }
 
     open var shadowColor: UIColor? {
