@@ -44,8 +44,11 @@ extension MediaPlayback {
         decoding.audioPackets.removeAll()
         demuxWake.signal()
 
-        decoding.video?.flush()
-        decoding.audio?.flush()
+        // Until their first output, the decoders are taken to be at `target`, which they pass on the way.
+        for decoder in [decoding.video, decoding.audio].compactMap({ $0 }) {
+            decoder.flush()
+            decoder.decodedUpTo = target
+        }
     }
 
     /// Replaces the video decoder with a new one, which takes the packets the old one didn't.

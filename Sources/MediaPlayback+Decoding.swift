@@ -68,18 +68,12 @@ extension MediaPlayback {
     /// One turn of the decoding loop, which waits when nothing happened. Returns whether to go on.
     private func decodeTurn(_ decoding: inout DecodingState) -> Bool {
         let commands = shared.withLock { state in
-            // A seek waits until the one in flight shows its frame, then the newest is taken.
-            // Restarting the decoder for every scrub step would never finish one.
-            let seek = decoding.videoSeekTarget == nil ? state.pendingSeek : nil
             defer {
-                if seek != nil {
-                    state.pendingSeek = nil
-                }
-
+                state.pendingSeek = nil
                 state.speedChanged = false
             }
 
-            return (isStopped: state.isStopped, seek: seek, speed: state.speedChanged ? state.speed : nil)
+            return (isStopped: state.isStopped, seek: state.pendingSeek, speed: state.speedChanged ? state.speed : nil)
         }
 
         if commands.isStopped {

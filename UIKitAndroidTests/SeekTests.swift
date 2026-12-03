@@ -34,6 +34,24 @@ struct SeekTests {
         #expect(await player.waitForFrame(at: 2_500_000))
         #expect(player.probe.videoDecoderCount.load(ordering: .relaxed) == 2)
     }
+
+    /// A seek that comes while an earlier one decodes toward its target goes on at once, so the earlier one never shows.
+    @Test func aNewSeekAbandonsTheOneInFlight() async throws {
+        let player = try SeekingPlayer()
+        defer { player.playback.stop() }
+        #expect(await player.waitForFrame(at: 0))
+
+        // The demuxer can't read the first seek's samples, so it is still in flight when the second comes.
+        player.probe.readsAreHeld.store(true, ordering: .releasing)
+        for target: Int64 in [2_500_000, 200_000] {
+            player.playback.seek(to: target, tolerance: 0)
+            _ = await wait(seconds: 1, until: { player.playback.shared.withLock { $0.pendingSeek == nil } })
+        }
+
+        player.probe.readsAreHeld.store(false, ordering: .releasing)
+        #expect(await player.waitForFrame(at: 200_000))
+        #expect(player.shownFrames.allSatisfy { $0 <= 200_000 })
+    }
 }
 
 /// A paused player of `video.mp4`, which records the time of each frame it shows.
