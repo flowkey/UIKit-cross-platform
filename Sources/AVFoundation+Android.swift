@@ -157,44 +157,36 @@ public final class AVPlayerItem {
 
     /// Calls `changeHandler` whenever `presentationSize` changes.
     ///
-    /// `presentationSize` is the only property that can be observed.
-    public func observe<Value>(
-        _ keyPath: KeyPath<AVPlayerItem, Value>,
-        changeHandler: @escaping (AVPlayerItem, NSKeyValueObservedChange<Value>) -> Void
+    /// `keyPath` is there to match AVFoundation's signature. `presentationSize` is the only property it observes.
+    /// A key path to any other `CGSize` property, such as one an extension adds, gives an observation that never
+    /// reports.
+    public func observe(
+        _ keyPath: KeyPath<AVPlayerItem, CGSize>,
+        changeHandler: @escaping (AVPlayerItem, NSKeyValueObservedChange<CGSize>) -> Void
     ) -> NSKeyValueObservation {
-        precondition(keyPath == \AVPlayerItem.presentationSize, "Only presentationSize can be observed")
+        if keyPath != \AVPlayerItem.presentationSize {
+            return NSKeyValueObservation(onInvalidate: {})
+        }
 
-        lastObserverIdentifier += 1
+        lastObserverIdentifier &+= 1
         let identifier = lastObserverIdentifier
-        presentationSizeObservers[identifier] = { [unowned self] in changeHandler(self, NSKeyValueObservedChange()) }
 
-        return NSKeyValueObservation { [weak self] in
-            MainActor.assumeIsolated {
-                _ = self?.presentationSizeObservers.removeValue(forKey: identifier)
+        // An observation may be released off the main thread, so its entry goes on the next main turn.
+        let observation = NSKeyValueObservation(onInvalidate: { [weak self] in
+            guard let self else {
+                return
+            }
+
+            Task { @MainActor in _ = self.presentationSizeObservers.removeValue(forKey: identifier) }
+        })
+
+        presentationSizeObservers[identifier] = { [unowned self, weak observation] in
+            if observation?.isValid == true {
+                changeHandler(self, NSKeyValueObservedChange())
             }
         }
+
+        return observation
     }
 }
-
-/// An observation made by `observe(_:changeHandler:)`.
-///
-/// It ends with `invalidate()` or when it is released.
-public final class NSKeyValueObservation {
-    private var onInvalidate: (() -> Void)?
-
-    init(onInvalidate: @escaping () -> Void) {
-        self.onInvalidate = onInvalidate
-    }
-
-    var isValid: Bool { onInvalidate != nil }
-
-    public func invalidate() {
-        onInvalidate?()
-        onInvalidate = nil
-    }
-
-    deinit { invalidate() }
-}
-
-public struct NSKeyValueObservedChange<Value> {}
 #endif
