@@ -57,7 +57,10 @@ open class UILabel: UIView {
     }
 
     open var font: UIFont! = .systemFont(ofSize: 16) {
-        didSet { if font != oldValue { setNeedsDisplay() } }
+        didSet {
+            if font == nil { font = .systemFont(ofSize: 16) }
+            if font != oldValue { setNeedsDisplay() }
+        }
     }
 
     override open var frame: CGRect {
