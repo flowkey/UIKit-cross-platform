@@ -56,7 +56,7 @@ open class UILabel: UIView {
         layer.contentsGravity = textAlignment.contentsGravity()
     }
 
-    open var font: UIFont = .systemFont(ofSize: 16) {
+    open var font: UIFont! = .systemFont(ofSize: 16) {
         didSet { if font != oldValue { setNeedsDisplay() } }
     }
 
