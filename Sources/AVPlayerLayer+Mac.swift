@@ -7,8 +7,8 @@
 //  Copyright © 2017 flowkey. All rights reserved.
 //
 
+internal import GPUCore
 import AVFoundation
-internal import var SDL_gpu.GPU_FORMAT_BGRA
 
 public typealias AVPlayer = AVFoundation.AVPlayer
 
@@ -108,7 +108,16 @@ public final class AVPlayerLayer: CALayer {
 
         if contents?.width != width || contents?.height != height {
             contentsScale = 1.0 // this doesn't work on init because we set contentsScale in UIView.init afterwards
-            contents = VideoTexture(width: width, height: height, format: GPU_FORMAT_BGRA)
+            contents = CGImage(
+                width: width,
+                height: height,
+                format: .bgra8Unorm,
+                pixels: nil,
+                bytesPerRow: 0,
+                isRenderTarget: false,
+                alphaInfo: .last,
+                sourceData: nil
+            )
         }
 
         contents?.replacePixels(with: pixelBytes, bytesPerPixel: 4, bytesPerRow: CVPixelBufferGetBytesPerRow(pixelBuffer))

@@ -18,10 +18,14 @@ class CGImageTests: XCTestCase {
         XCTAssertEqual(image.alphaInfo, .last)
         XCTAssertEqual(image.byteOrderInfo, .orderDefault)
         XCTAssertEqual(image.dataProvider?.data, [255, 0, 0, 255, 0, 0, 255, 128])
+
+        let png = try XCTUnwrap(image.pngData())
+        let reencoded = try XCTUnwrap(CGImage(size: CGSize(width: 2, height: 1), sourceData: png))
+        XCTAssertEqual(reencoded.dataProvider?.data, [255, 0, 0, 255, 0, 0, 255, 128])
     }
 
     func testDataProviderIsNilWithoutSourceData() throws {
-        let image = try XCTUnwrap(CGImage(size: CGSize(width: 2, height: 1)))
+        let image = try XCTUnwrap(CGImage(size: CGSize(width: 2, height: 1), sourceData: nil))
         XCTAssertNil(image.dataProvider)
     }
 }

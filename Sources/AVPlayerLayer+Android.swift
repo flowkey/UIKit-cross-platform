@@ -33,7 +33,7 @@ public class AVPlayerLayer: JNIObject {
     public var frame: CGRect {
         get { return .zero } // FIXME: This would require returning a JavaObject with the various params
         set {
-            guard let scale = UIScreen.main?.scale else { return }
+            let scale = UIScreen.main.scale
             let scaledFrame = (newValue * scale)
             try! call("setFrame", arguments: [
                 JavaInt(scaledFrame.origin.x.rounded()),

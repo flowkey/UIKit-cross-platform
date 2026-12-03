@@ -1,12 +1,3 @@
-//
-//  CGAffineTransform+animations.swift
-//  FlowkeyPlayerSDLPackageDescription
-//
-//  Created by Michael Knoch on 19.01.18.
-//
-
-internal import SDL_gpu
-
 // It doesn't make sense to make these public, they're only to simplify our animation code:
 internal extension CATransform3D {
     static func - (_ a: CATransform3D, _ b: CATransform3D) -> CATransform3D {

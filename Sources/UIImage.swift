@@ -1,5 +1,4 @@
 internal import SDL
-internal import SDL_gpu
 
 #if os(macOS)
 import Foundation
@@ -75,37 +74,45 @@ public class UIImage {
         withTintColor(color, renderingMode: .automatic)
     }
 
+    /// The image's alpha, filled with `color`.
+    @MainActor
     public func withTintColor(_ color: UIColor, renderingMode: RenderingMode) -> UIImage {
-        guard let surface = GPU_CopySurfaceFromImage(cgImage.rawPointer) else { return self }
-        defer { SDL_FreeSurface(surface) }
-
-        let width = Int(surface.pointee.w)
-        let height = Int(surface.pointee.h)
-        let bytesPerPixel = Int(surface.pointee.format.pointee.BytesPerPixel)
-        let pitch = Int(surface.pointee.pitch)
-        guard let pixels = surface.pointee.pixels, bytesPerPixel == 4 else { return self }
-
-        var tinted = [UInt8](repeating: 0, count: width * height * 4)
-        for y in 0 ..< height {
-            for x in 0 ..< width {
-                let pixel = pixels.load(fromByteOffset: y * pitch + x * bytesPerPixel, as: UInt32.self)
-                var red: UInt8 = 0, green: UInt8 = 0, blue: UInt8 = 0, alpha: UInt8 = 0
-                SDL_GetRGBA(pixel, surface.pointee.format, &red, &green, &blue, &alpha)
-                let index = (y * width + x) * 4
-                tinted[index] = color.redValue
-                tinted[index + 1] = color.greenValue
-                tinted[index + 2] = color.blueValue
-                tinted[index + 3] = UInt8((UInt16(alpha) * UInt16(color.alphaValue) + 127) / 255)
-            }
+        let width = cgImage.width
+        let height = cgImage.height
+        guard
+            let pixels = cgImage.rgbaPixels(),
+            let byteCount = CGImage.byteCount(width: width, height: height, bytesPerPixel: 4),
+            pixels.count == byteCount
+        else {
+            return self
         }
 
-        guard
-            let image = CGImage(width: width, height: height)
-        else { return self }
-        tinted.withUnsafeBufferPointer { image.replacePixels(with: $0.baseAddress!, bytesPerPixel: 4) }
-        // Rebuilt from PNG data, which the image can decode again after Android loses the GL context.
-        guard let pngData = image.pngData(), let recoverableImage = CGImage(pngData) else { return UIImage(cgImage: image, scale: scale) }
-        return UIImage(cgImage: recoverableImage, scale: scale)
+        var tinted = [UInt8](repeating: 0, count: byteCount)
+        for pixel in 0 ..< width * height {
+            tinted[pixel * 4] = color.redValue
+            tinted[pixel * 4 + 1] = color.greenValue
+            tinted[pixel * 4 + 2] = color.blueValue
+            tinted[pixel * 4 + 3] = UInt8((UInt16(pixels[pixel * 4 + 3]) * UInt16(color.alphaValue) + 127) / 255)
+        }
+
+        let image = tinted.withUnsafeBytes {
+            CGImage(
+                width: width,
+                height: height,
+                format: .rgba8Unorm,
+                pixels: $0,
+                bytesPerRow: width * 4,
+                isRenderTarget: false,
+                alphaInfo: .last,
+                sourceData: nil
+            )
+        }
+
+        guard let image else {
+            return self
+        }
+
+        return UIImage(cgImage: image, scale: scale)
     }
 }
 

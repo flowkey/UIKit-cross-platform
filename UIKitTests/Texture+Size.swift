@@ -1,21 +1,24 @@
-//
-//  Texture+Size.swift
-//  UIKitTests
-//
-//  Created by Chris on 13.07.17.
-//  Copyright © 2017 flowkey. All rights reserved.
-//
-
-import SDL_gpu
+import GPUCore
 @testable import UIKit
 
 extension CGImage {
-    convenience init?(size: CGSize, bytesPerPixel: Int32 = 4, sourceData: Data? = nil) {
-        // CGImage takes care of deiniting the memory on cleanup so pass this as retained:
-        let pointer = UnsafeMutablePointer<GPU_Image>.allocate(capacity: 1)
-        pointer.pointee.w = UInt16(size.width)
-        pointer.pointee.h = UInt16(size.height)
-        pointer.pointee.bytes_per_pixel = bytesPerPixel
-        self.init(pointer, sourceData: sourceData)
+    @MainActor
+    convenience init?(size: CGSize, bytesPerPixel: Int32 = 4, sourceData: Data?) {
+        let format: GPUTextureFormat = switch bytesPerPixel {
+        case 1: .alpha8Unorm
+        case 2: .luminanceAlpha8Unorm
+        default: .rgba8Unorm
+        }
+
+        self.init(
+            width: Int(size.width),
+            height: Int(size.height),
+            format: format,
+            pixels: nil,
+            bytesPerRow: 0,
+            isRenderTarget: false,
+            alphaInfo: format == .alpha8Unorm ? .alphaOnly : .last,
+            sourceData: sourceData
+        )
     }
 }

@@ -1,11 +1,3 @@
-//
-//  CATransform3D.swift
-//  UIKit
-//
-//  Created by Geordie Jay on 26.01.18.
-//  Copyright © 2018 flowkey. All rights reserved.
-//
-
 public struct CATransform3D {
     public init(
         m11: Float, m12: Float, m13: Float, m14: Float,
@@ -31,18 +23,6 @@ public struct CATransform3D {
     public var m21: Float; public var m22: Float; public var m23: Float; public var m24: Float
     public var m31: Float; public var m32: Float; public var m33: Float; public var m34: Float
     public var m41: Float; public var m42: Float; public var m43: Float; public var m44: Float
-}
-
-extension CATransform3D {
-    init(unsafePointer: UnsafePointer<Float>) {
-        let buffer = UnsafeBufferPointer(start: unsafePointer, count: 16)
-        self.init(
-            m11: buffer[0], m12: buffer[1], m13: buffer[2], m14: buffer[3],
-            m21: buffer[4], m22: buffer[5], m23: buffer[6], m24: buffer[7],
-            m31: buffer[8], m32: buffer[9], m33: buffer[10], m34: buffer[11],
-            m41: buffer[12], m42: buffer[13], m43: buffer[14], m44: buffer[15]
-        )
-    }
 }
 
 internal extension CATransform3D {

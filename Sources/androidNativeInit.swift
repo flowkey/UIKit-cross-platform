@@ -30,17 +30,12 @@ public func nativeInit(env: UnsafeMutablePointer<JNIEnv>, view: JavaObject) -> J
         )
     }
 
-    // UIApplicationMain also inits a screen, so this is a special case.
-    if UIScreen.main == nil {
-        UIScreen.main = UIScreen()
-    }
-
     return 0
 }
 
 @MainActor
-@_cdecl("Java_org_libsdl_app_SDLActivity_nativeDestroyScreen")
-public func nativeDestroyScreen(env: UnsafeMutablePointer<JNIEnv>, view: JavaObject) {
+@_cdecl("Java_org_libsdl_app_SDLActivity_nativeEnterBackground")
+public func nativeEnterBackground(env: UnsafeMutablePointer<JNIEnv>, view: JavaObject) {
     UIApplication.onWillEnterBackground()
     UIApplication.onDidEnterBackground()
 }

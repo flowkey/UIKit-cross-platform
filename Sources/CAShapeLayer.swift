@@ -56,20 +56,27 @@ open class CAShapeLayer: CALayer {
         CAShapeLayer(layer: self)
     }
 
-    override func sdlRenderContent(at origin: CGPoint, opacity: Float, renderer: UIScreen) {
+    override func renderContent(at origin: CGPoint, opacity: Float, renderer: GPURenderer) {
         guard let path else { return }
 
         if path.subpaths.isEmpty {
             let rect = path.boundingBox.offsetBy(origin)
             if let fillColor {
-                renderer.fill(rect, with: fillColor.multiplyingAlpha(by: opacity), cornerRadius: path.cornerRadius)
+                renderer.fill(
+                    rect,
+                    with: fillColor.multiplyingAlpha(by: opacity),
+                    cornerRadius: path.cornerRadius,
+                    maskedCorners: .all
+                )
             }
+
             if let strokeColor, lineWidth > 0 {
                 renderer.outline(
                     rect.insetBy(dx: -lineWidth / 2, dy: -lineWidth / 2),
                     lineColor: strokeColor.multiplyingAlpha(by: opacity),
                     lineThickness: lineWidth,
-                    cornerRadius: path.cornerRadius + lineWidth / 2
+                    cornerRadius: path.cornerRadius + lineWidth / 2,
+                    maskedCorners: .all
                 )
             }
             return

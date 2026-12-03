@@ -1,11 +1,3 @@
-//
-//  UILabel.swift
-//  UIKit
-//
-//  Created by Chris on 19.06.17.
-//  Copyright © 2017 flowkey. All rights reserved.
-//
-
 public enum NSTextAlignment: Int {
     case center
     case left
@@ -74,7 +66,7 @@ open class UILabel: UIView {
     // below `textPixels` at fractional scales, so rounding up recovers the whole pixel and text
     // that fits isn't clipped.
     private func wrapLengthInPixels(width: CGFloat) -> Int {
-        Int(min((width * (UIScreen.lastKnownScreenScale ?? 2)).rounded(.up), CGFloat(Int32.max)))
+        Int(clamping: min((width * UIScreen.main.scale).rounded(.up), CGFloat(Int32.max)))
     }
 
     /// Wrap width in device pixels for the attributed-text path (0 = single line = no wrapping).
@@ -123,10 +115,16 @@ open class UILabel: UIView {
 
     override open func sizeThatFits(_ size: CGSize) -> CGSize {
         if let attributedText = attributedText {
-            return FontRenderer.getAttributedStringSize(attributedText, wrapLength: attributedWrapLength, defaultFont: font) / (UIScreen.lastKnownScreenScale ?? 2)
+            let sizeInPixels = FontRenderer.getAttributedStringSize(
+                attributedText,
+                wrapLength: attributedWrapLength,
+                defaultFont: font
+            )
+
+            return sizeInPixels / UIScreen.main.scale
         }
         if let lines = wrappedLines(width: size.width > 0 ? size.width : bounds.width), let renderer = font.fontRenderer {
-            return renderer.size(ofLines: lines) / (UIScreen.lastKnownScreenScale ?? 2)
+            return renderer.size(ofLines: lines) / UIScreen.main.scale
         }
 
         guard let text = self.text else { return .zero }

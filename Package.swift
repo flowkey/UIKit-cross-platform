@@ -10,6 +10,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/SwiftAndroid/swift-jni", from: "3.0.0"),
         .package(path: "./SDL"),
+        .package(url: "https://github.com/flowkey/GPUCore.git", revision: "86dffb0395548a4efa7bf344f55c31210eb5763d"),
     ],
     targets: [
         .target(
@@ -18,10 +19,19 @@ let package = Package(
                 .product(name: "SDL", package: "SDL"),
                 .product(name: "JNI", package: "swift-jni", condition: .when(platforms: [.android])),
                 .target(name: "UIKit_C_API", condition: .when(platforms: [.android])),
+                .product(name: "GPUCore", package: "GPUCore"),
+                .product(name: "GPUCoreMetal", package: "GPUCore", condition: .when(platforms: [.macOS])),
+                .product(name: "GPUCoreVulkan", package: "GPUCore", condition: .when(platforms: [.android])),
             ],
             path: "Sources",
             exclude: ["Mac-Info.plist"],
-            swiftSettings: [.interoperabilityMode(.Cxx, .when(platforms: [.android]))]
+            swiftSettings: [
+                .interoperabilityMode(.Cxx, .when(platforms: [.android])),
+                // Imports C pointer parameters annotated with __counted_by as Span.
+                .enableExperimentalFeature("SafeInteropWrappers"),
+            ],
+            linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))],
+            plugins: [.plugin(name: "CompileShaders", package: "GPUCore")]
         ),
         .target(name: "UIKit_C_API", path: "UIKit_C_API"),
     ],

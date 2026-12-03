@@ -76,12 +76,16 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
 
     private external fun nativeProcessEventsAndRender()
     private external fun nativeInit(): Int
-    private external fun nativeDestroyScreen() // from this state we can still reinit without issues
+    private external fun nativeEnterBackground()
     private external fun nativeQuit()
     private external fun nativeResume()
     private external fun onNativeResize(x: Int, y: Int, format: Int, rate: Float)
     private external fun onNativeSurfaceChanged()
     private external fun onNativeSurfaceDestroyed()
+    /** Gives UIKit's Vulkan renderer the surface to present to; called again whenever it changes. */
+    private external fun onNativeSurfaceReady(surface: Surface)
+    /** UIKit's renderer lets go of the surface before this returns, as Android requires. */
+    private external fun onNativeSurfaceLost()
     private external fun onNativeShouldRelayout()
 
     // SDLOnKeyListener conformance
@@ -349,6 +353,7 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
         // Set mIsSurfaceReady to 'true' *before* making a call to handleResume
         mIsSurfaceReady = true
         onNativeSurfaceChanged()
+        onNativeSurfaceReady(holder.surface)
 
         doNativeInitAndPostFrameCallbackIfNotRunning()
 
@@ -361,8 +366,9 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         Log.v(TAG, "surfaceDestroyed()")
         mIsSurfaceReady = false
+        onNativeSurfaceLost()
         onNativeSurfaceDestroyed()
-        nativeDestroyScreen()
+        nativeEnterBackground()
         removeFrameCallback()
     }
 
