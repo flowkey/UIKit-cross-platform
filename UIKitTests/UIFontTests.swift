@@ -159,6 +159,17 @@ class TextRenderingTests: XCTestCase {
         XCTAssertLessThanOrEqual(size.width, width)
     }
 
+    func testWhitespaceWithoutInkStillCountsTowardsTheWidth() {
+        XCTAssertGreaterThan(renderer.singleLineSize(of: "aaaa\u{00A0}bbbb").width, renderer.singleLineSize(of: "aaaa").width)
+        XCTAssertGreaterThan(lines("aaaa\u{00A0}bbbb cccc dddd", width: "aaaa bbbb").count, 1)
+    }
+
+    func testTruncationDropsTheSpaceBeforeTheEllipsis() {
+        let text = "Hello world, this does not fit"
+        let width = renderer.singleLineSize(of: "Hello w").width
+        XCTAssertEqual(renderer.truncateTextIfNeeded(text, wrapLength: width), "Hello…")
+    }
+
     func testWrappingStopsAtTheLineLimitWithAnEllipsis() {
         let wrapped = lines("one two three four five six", width: "one two", maximumLineCount: 2)
         XCTAssertEqual(wrapped.count, 2)
