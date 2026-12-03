@@ -1,0 +1,83 @@
+#if os(Android)
+import Android
+import CAndroidMedia
+import Dispatch
+import Synchronization
+
+extension MediaPlayback {
+    /// Takes the video decoder's next output and shows, drops or keeps it by the clock.
+    ///
+    /// Frames before a seek's target are dropped. `waitMicroseconds` shrinks to the time until a kept frame is due.
+    /// Returns whether anything happened.
+    func advanceVideo(
+        _ video: Decoder,
+        seekTarget videoSeekTarget: inout (microseconds: Int64, tolerance: Int64)?,
+        waitMicroseconds: inout Int64
+    ) -> Bool {
+        var progressed = false
+        if video.pendingOutput == nil, !video.outputEnded {
+            var bufferInfo = AMediaCodecBufferInfo()
+            let index = AMediaCodec_dequeueOutputBuffer(video.codec, &bufferInfo, 0)
+            if index >= 0 {
+                if bufferInfo.flags & UInt32(AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) != 0 {
+                    video.outputEnded = true
+                    _ = AMediaCodec_releaseOutputBuffer(video.codec, Int(index), false)
+                } else {
+                    video.pendingOutput = (Int(index), bufferInfo.presentationTimeUs)
+                    video.decodedUpTo = bufferInfo.presentationTimeUs
+                }
+
+                progressed = true
+            } else if
+                index == Int(AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED),
+                let format = AMediaCodec_getOutputFormat(video.codec)
+            {
+                let color = VideoColor(
+                    range: mediaFormatInteger(format, AMEDIAFORMAT_KEY_COLOR_RANGE),
+                    standard: mediaFormatInteger(format, AMEDIAFORMAT_KEY_COLOR_STANDARD)
+                )
+
+                AMediaFormat_delete(format)
+                shared.withLock { $0.videoColor = color }
+                progressed = true
+            }
+        }
+
+        if let pending = video.pendingOutput {
+            if let target = videoSeekTarget {
+                let isBeforeTarget = pending.microseconds < target.microseconds - target.tolerance
+                _ = AMediaCodec_releaseOutputBuffer(video.codec, pending.index, !isBeforeTarget)
+                video.pendingOutput = nil
+
+                if !isBeforeTarget {
+                    videoSeekTarget = nil
+                    clock.withLock { $0.seekTarget = nil }
+                    onMain { $0.onFrame?() }
+                }
+
+                progressed = true
+            } else if isRunning {
+                let now = currentMicroseconds()
+                if pending.microseconds <= now + 4_000 {
+                    // A frame more than a few frames late is dropped instead of shown.
+                    let isLate = pending.microseconds < now - 70_000
+                    _ = AMediaCodec_releaseOutputBuffer(video.codec, pending.index, !isLate)
+                    video.pendingOutput = nil
+                    if !isLate {
+                        onMain { $0.onFrame?() }
+                    }
+
+                    progressed = true
+                } else {
+                    waitMicroseconds = min(waitMicroseconds, pending.microseconds - now)
+                }
+            }
+        } else if video.outputEnded, videoSeekTarget != nil {
+            videoSeekTarget = nil
+            clock.withLock { $0.seekTarget = nil }
+        }
+
+        return progressed
+    }
+}
+#endif
