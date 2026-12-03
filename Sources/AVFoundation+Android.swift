@@ -11,7 +11,8 @@ public struct CMTime: Equatable, Sendable {
     }
 
     public init(seconds: Double, preferredTimescale: Int32) {
-        self.init(value: Int64((seconds * Double(preferredTimescale)).rounded()), timescale: preferredTimescale)
+        let value = (seconds * Double(preferredTimescale)).rounded()
+        self.init(value: Int64(value), timescale: preferredTimescale)
     }
 
     public static let zero = CMTime(value: 0, timescale: 1)
@@ -47,7 +48,9 @@ public struct AVAsyncProperty<Root, Value>: Sendable {
 }
 
 extension AVAsyncProperty where Root == AVAsset, Value == [AVAssetTrack] {
-    public static var tracks: AVAsyncProperty<AVAsset, [AVAssetTrack]> { AVAsyncProperty { try await $0.loadTracks() } }
+    public static var tracks: AVAsyncProperty<AVAsset, [AVAssetTrack]> {
+        AVAsyncProperty { try await $0.loadTracks() }
+    }
 }
 
 public final class AVAssetTrack: Sendable {
@@ -87,17 +90,31 @@ public final class AVURLAsset: AVAsset, @unchecked Sendable {
     }
 
     override func loadTracks() async throws -> [AVAssetTrack] {
-        guard let reader = await makeReader() else { throw AVAssetError.unreadable(url: url) }
+        guard let reader = await makeReader() else {
+            throw AVAssetError.unreadable(url: url)
+        }
+
         return try await Task.detached {
             guard let extractor = MediaExtractor(reader: reader) else {
                 throw AVAssetError.unreadable(url: reader.url)
             }
+
             return extractor.tracks.map { track in
-                AVAssetTrack(
-                    mediaType: track.isVideo ? .video : track.isAudio ? .audio : .text,
-                    timeRange: CMTimeRange(start: .zero, duration: CMTime(microseconds: track.durationMicroseconds)))
+                let duration = CMTime(microseconds: track.durationMicroseconds)
+                return AVAssetTrack(
+                    mediaType: AVURLAsset.mediaType(of: track),
+                    timeRange: CMTimeRange(start: .zero, duration: duration)
+                )
             }
         }.value
+    }
+
+    private static func mediaType(of track: MediaExtractor.Track) -> AVMediaType {
+        if track.isVideo {
+            return .video
+        }
+
+        return track.isAudio ? .audio : .text
     }
 }
 
@@ -107,7 +124,7 @@ public enum AVAudioTimePitchAlgorithm: Sendable {
 
 public final class AVPlayerItem {
     public let asset: AVAsset
-    /// Accepted for compatibility: a changed rate keeps the pitch, by time-domain stretching.
+    /// Accepted for compatibility. A changed rate always keeps the pitch through time-domain stretching.
     public var audioTimePitchAlgorithm: AVAudioTimePitchAlgorithm = .timeDomain
 
     public init(asset: AVAsset) {
@@ -115,7 +132,9 @@ public final class AVPlayerItem {
     }
 }
 
-/// An observation made by `observe(_:changeHandler:)`; it ends with `invalidate()` or when released.
+/// An observation made by `observe(_:changeHandler:)`.
+///
+/// It ends with `invalidate()` or when it is released.
 public final class NSKeyValueObservation {
     private var onInvalidate: (() -> Void)?
 

@@ -116,7 +116,8 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
         mSurface = SurfaceView(context)
         mSurface.setZOrderMediaOverlay(true) // so we can cover the video (fixes Android 8 bug)
 
-        // Opaque, so the display hardware doesn't blend it with what's behind: the app draws everything, video included.
+        // Opaque, so the display hardware doesn't blend it with what's behind it.
+        // The app draws everything, video included.
         mSurface.holder?.setFormat(PixelFormat.RGBX_8888)
         mSurface.isFocusable = true
         mSurface.isFocusableInTouchMode = true

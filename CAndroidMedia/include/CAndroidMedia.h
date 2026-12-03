@@ -1,5 +1,8 @@
-// The NDK's media APIs: demuxing and hardware decoding (MediaCodec), decoded images as hardware buffers (ImageReader), and
-// audio output (AAudio).
+// The NDK's media APIs.
+//
+// - Demuxing and hardware decoding with MediaCodec
+// - Decoded images as hardware buffers with ImageReader
+// - Audio output with AAudio
 #ifndef UIKIT_CANDROIDMEDIA_H
 #define UIKIT_CANDROIDMEDIA_H
 

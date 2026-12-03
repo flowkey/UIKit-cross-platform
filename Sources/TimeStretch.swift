@@ -1,18 +1,22 @@
-/// Changes the speed of interleaved float audio without changing its pitch, by repeating or skipping whole pitch periods and
-/// cross-fading across each seam: the speed change of Sonic (Bill Cox's library, which ExoPlayer and Android use), with pitch
-/// periods found by the average magnitude difference function.
+/// Changes the speed of interleaved float audio without changing its pitch.
+///
+/// It repeats or skips whole pitch periods and cross-fades across each seam, as the speed change of Sonic does.
+/// Sonic is Bill Cox's library, which ExoPlayer and Android use.
+/// The average magnitude difference function finds the pitch periods.
 struct TimeStretch {
     let channelCount: Int
     let sampleRate: Int
+
     /// Output duration is input duration divided by `speed`.
     var speed: Double = 1
 
     private let minimumPeriod: Int
     private let maximumPeriod: Int
-    /// The input one step needs: two of the longest periods.
+    /// The input one step needs, which is two of the longest periods.
     private let requiredFrames: Int
     /// Downsampling for the coarse period search.
     private let searchStep: Int
+
     private var input: [Float] = []
     /// Input frames copied through unchanged before the next period is repeated or skipped.
     private var framesToCopy = 0
@@ -32,10 +36,16 @@ struct TimeStretch {
         framesToCopy = 0
     }
 
-    /// Appends `samples` (interleaved) and returns the output ready so far; up to two of the longest periods stay buffered.
+    /// Appends the interleaved `samples` and returns the output ready so far.
+    ///
+    /// Up to two of the longest periods stay buffered.
     mutating func process(_ samples: UnsafeBufferPointer<Float>) -> [Float] {
-        if abs(speed - 1) < 0.00001, input.isEmpty { return Array(samples) }
+        if abs(speed - 1) < 0.00001, input.isEmpty {
+            return Array(samples)
+        }
+
         input.append(contentsOf: samples)
+
         var output: [Float] = []
         let inputFrames = input.count / channelCount
         var position = 0
@@ -45,6 +55,7 @@ struct TimeStretch {
                 position = inputFrames
                 break
             }
+
             if framesToCopy > 0 {
                 let frames = min(framesToCopy, requiredFrames)
                 output.append(contentsOf: input[position * channelCount ..< (position + frames) * channelCount])
@@ -52,6 +63,7 @@ struct TimeStretch {
                 position += frames
                 continue
             }
+
             let period = pitchPeriod(at: position)
             if speed > 1 {
                 let newFrames: Int
@@ -61,6 +73,7 @@ struct TimeStretch {
                     newFrames = period
                     framesToCopy = Int(Double(period) * (2 - speed) / (speed - 1))
                 }
+
                 crossFade(frames: newFrames, from: position, to: position + period, into: &output)
                 position += period + newFrames
             } else {
@@ -71,56 +84,81 @@ struct TimeStretch {
                     newFrames = period
                     framesToCopy = Int(Double(period) * (2 * speed - 1) / (1 - speed))
                 }
+
                 output.append(contentsOf: input[position * channelCount ..< (position + period) * channelCount])
                 crossFade(frames: newFrames, from: position + period, to: position, into: &output)
                 position += newFrames
             }
         }
+
         input.removeFirst(position * channelCount)
         return output
     }
 
     /// `frames` frames fading out the input at `fadingOut` while fading in the input at `fadingIn`.
     private func crossFade(frames: Int, from fadingOut: Int, to fadingIn: Int, into output: inout [Float]) {
-        guard frames > 0 else { return }
+        guard frames > 0 else {
+            return
+        }
+
         output.reserveCapacity(output.count + frames * channelCount)
         for frame in 0 ..< frames {
             let fadeIn = Float(frame) / Float(frames)
             for channel in 0 ..< channelCount {
-                let out = input[(fadingOut + frame) * channelCount + channel]
-                let into = input[(fadingIn + frame) * channelCount + channel]
-                output.append(out * (1 - fadeIn) + into * fadeIn)
+                let fadingOutSample = input[(fadingOut + frame) * channelCount + channel]
+                let fadingInSample = input[(fadingIn + frame) * channelCount + channel]
+                output.append(fadingOutSample * (1 - fadeIn) + fadingInSample * fadeIn)
             }
         }
     }
 
-    /// The pitch period at `position`: the lag between `minimumPeriod` and `maximumPeriod` frames with the smallest average
-    /// difference, searched on a downsampled mono mix and refined at full rate.
+    /// The pitch period at `position`.
+    ///
+    /// It is the lag between `minimumPeriod` and `maximumPeriod` frames with the smallest average difference.
+    /// The search runs on a downsampled mono mix and is refined at the full rate.
     private func pitchPeriod(at position: Int) -> Int {
         func mono(_ frame: Int) -> Float {
             var sum: Float = 0
-            for channel in 0 ..< channelCount { sum += input[frame * channelCount + channel] }
+            for channel in 0 ..< channelCount {
+                sum += input[frame * channelCount + channel]
+            }
+
             return sum
         }
+
         let step = searchStep
         let coarseCount = requiredFrames / step
         var coarse = [Float](repeating: 0, count: coarseCount)
         for index in 0 ..< coarseCount {
             var sum: Float = 0
-            for offset in 0 ..< step { sum += mono(position + index * step + offset) }
+            for offset in 0 ..< step {
+                sum += mono(position + index * step + offset)
+            }
+
             coarse[index] = sum
         }
+
         let coarsePeriod = Self.bestPeriod(in: minimumPeriod / step ... maximumPeriod / step) { lag in
             var difference: Float = 0
-            for index in 0 ..< lag { difference += abs(coarse[index] - coarse[index + lag]) }
+            for index in 0 ..< lag {
+                difference += abs(coarse[index] - coarse[index + lag])
+            }
+
             return difference
         }
-        guard step > 1 else { return coarsePeriod }
+
+        guard step > 1 else {
+            return coarsePeriod
+        }
+
         let lower = max(minimumPeriod, coarsePeriod * step - step)
         let upper = min(maximumPeriod, coarsePeriod * step + step)
         return Self.bestPeriod(in: lower ... upper) { lag in
             var difference: Float = 0
-            for index in 0 ..< lag { difference += abs(mono(position + index) - mono(position + index + lag)) }
+            for index in 0 ..< lag {
+                difference += abs(mono(position + index) - mono(position + index + lag))
+            }
+
             return difference
         }
     }
@@ -136,6 +174,7 @@ struct TimeStretch {
                 best = lag
             }
         }
+
         return best
     }
 }

@@ -1,5 +1,6 @@
 #version 450
-// One triangle covering the target; the texture coordinates span the decoded frame's crop rectangle.
+// One triangle covering the target.
+// The texture coordinates span the decoded frame's crop rectangle.
 
 layout(push_constant) uniform Crop {
     vec2 origin;

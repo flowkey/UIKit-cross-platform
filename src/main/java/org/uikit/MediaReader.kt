@@ -25,9 +25,11 @@ import java.net.CookieHandler
 import java.nio.ByteBuffer
 
 /**
- * The bytes of a media file (http, https or a local path) for the native demuxer, from the network through a disk cache.
- * Reads go through aligned blocks kept in memory: the demuxer alternates between the file's index and its samples, and
- * each of those jumps would otherwise reopen the connection.
+ * The bytes of a media file for the native demuxer, from the network through a disk cache.
+ *
+ * The file is at an http or https URL or a local path.
+ * Reads go through aligned blocks kept in memory. The demuxer alternates between the file's index and its samples,
+ * and each of those jumps would otherwise reopen the connection.
  */
 @Suppress("unused")
 class MediaReader(sdlView: SDLActivity, url: String) {
@@ -37,54 +39,82 @@ class MediaReader(sdlView: SDLActivity, url: String) {
     } else {
         DefaultDataSource.Factory(sdlView.context).createDataSource()
     }
+
     val buffer: ByteBuffer = ByteBuffer.allocateDirect(MAXIMUM_READ)
 
-    /** Recently read blocks by index, least recently used first; the last block of the file may be shorter. */
+    /**
+     * Recently read blocks by index, least recently used first.
+     *
+     * The last block of the file may be shorter than the others.
+     */
     private val blocks = object : LinkedHashMap<Long, ByteArray>(MAXIMUM_BLOCKS, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) = size > MAXIMUM_BLOCKS
     }
 
-    /** Where the open data source reads next; -1 when none is open. */
+    /** Where the open data source reads next, or -1 when none is open. */
     private var openPosition = -1L
     private var size = C.LENGTH_UNSET.toLong()
 
-    /** The file's size in bytes, or -1 while unknown. */
+    /** The file's size in bytes, or -1 while it is unknown. */
     @Synchronized
     fun getSize(): Long {
         if (size == C.LENGTH_UNSET.toLong() && openPosition < 0) {
-            try { open(0) } catch (error: IOException) { Log.e(TAG, "opening $uri failed", error) }
+            try {
+                open(0)
+            } catch (error: IOException) {
+                Log.e(TAG, "opening $uri failed", error)
+            }
         }
+
         return size
     }
 
     /**
-     * Copies `byteCount` bytes at `position` into `buffer`, fewer only at the end of the file, since the demuxer takes a
-     * short read for an error: the count copied, 0 at the end, -2 on an error. The platform's data source takes any
-     * negative count for an error, which fails a read that reaches the end of the file.
+     * Copies `byteCount` bytes at `position` into `buffer`, and fewer only at the end of the file.
+     *
+     * Returns the number of bytes copied, 0 at the end of the file, or -2 on an error.
+     * The demuxer takes a short read for an error.
+     * The platform's data source takes any negative count for an error, which fails a read that reaches the end of the
+     * file.
      */
     @Synchronized
     fun readAt(position: Long, byteCount: Int): Int {
-        if (size != C.LENGTH_UNSET.toLong() && position >= size) return 0
+        if (size != C.LENGTH_UNSET.toLong() && position >= size) {
+            return 0
+        }
+
         buffer.clear()
+
         var copied = 0
         val wanted = minOf(byteCount, MAXIMUM_READ)
         while (copied < wanted) {
             val index = (position + copied) / BLOCK_SIZE
             val block = blocks[index] ?: readBlockRetrying(index)?.also { blocks[index] = it } ?: return -2
             val offset = (position + copied - index * BLOCK_SIZE).toInt()
-            if (offset >= block.size) break
+            if (offset >= block.size) {
+                break
+            }
+
             val count = minOf(wanted - copied, block.size - offset)
             buffer.put(block, offset, count)
             copied += count
-            if (block.size < BLOCK_SIZE) break
+
+            if (block.size < BLOCK_SIZE) {
+                break
+            }
         }
+
         return copied
     }
 
     @Synchronized
     fun close() = closeSource()
 
-    /** The block at `index`, trying again after a failed read (a dropped connection) a few times; null if none succeeds. */
+    /**
+     * The block at `index`, or null if no attempt to read it succeeds.
+     *
+     * A failed read, such as one on a dropped connection, is tried again a few times.
+     */
     private fun readBlockRetrying(index: Long): ByteArray? {
         for (attempt in 1..READ_ATTEMPTS) {
             try {
@@ -92,36 +122,55 @@ class MediaReader(sdlView: SDLActivity, url: String) {
             } catch (error: IOException) {
                 Log.e(TAG, "reading $uri at ${index * BLOCK_SIZE} failed (attempt $attempt)", error)
                 closeSource()
-                if (attempt < READ_ATTEMPTS) Thread.sleep(1000L * attempt)
+                if (attempt < READ_ATTEMPTS) {
+                    Thread.sleep(1000L * attempt)
+                }
             }
         }
+
         return null
     }
 
     /** The block at `index`, read on from the open position when it starts there. */
     private fun readBlock(index: Long): ByteArray {
         val start = index * BLOCK_SIZE
-        if (start != openPosition) open(start)
+        if (start != openPosition) {
+            open(start)
+        }
+
         val bytes = ByteArray(BLOCK_SIZE)
         var filled = 0
         while (filled < BLOCK_SIZE) {
-            val read = dataSource.read(bytes, filled, BLOCK_SIZE - filled)
-            if (read == C.RESULT_END_OF_INPUT) break
-            filled += read
+            val bytesRead = dataSource.read(bytes, filled, BLOCK_SIZE - filled)
+            if (bytesRead == C.RESULT_END_OF_INPUT) {
+                break
+            }
+
+            filled += bytesRead
         }
+
         openPosition = start + filled
         return if (filled == BLOCK_SIZE) bytes else bytes.copyOf(filled)
     }
 
     private fun open(position: Long) {
         closeSource()
-        val length = dataSource.open(DataSpec.Builder().setUri(uri).setPosition(position).build())
-        if (length != C.LENGTH_UNSET.toLong()) size = position + length
+
+        val dataSpec = DataSpec.Builder().setUri(uri).setPosition(position).build()
+        val length = dataSource.open(dataSpec)
+        if (length != C.LENGTH_UNSET.toLong()) {
+            size = position + length
+        }
+
         openPosition = position
     }
 
     private fun closeSource() {
-        try { dataSource.close() } catch (_: IOException) {}
+        try {
+            dataSource.close()
+        } catch (_: IOException) {
+        }
+
         openPosition = -1
     }
 
@@ -144,15 +193,9 @@ private object MediaCache {
 
     @Synchronized
     fun dataSource(context: Context): CacheDataSource {
-        val cache = cache ?: SimpleCache(
-            File(context.cacheDir, "media"), LeastRecentlyUsedCacheEvictor(MEDIA_CACHE_SIZE), StandaloneDatabaseProvider(context)
-        ).also { cache = it }
-        val client = okHttpClient ?: OkHttpClient.Builder()
-            .cache(OkHttpCache(File(context.cacheDir, "http_http2_cache"), HTTP_CACHE_SIZE))
-            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
-            .apply { CookieHandler.getDefault()?.let { cookieJar(JavaNetCookieJar(it)) } }
-            .build()
-            .also { okHttpClient = it }
+        val cache = cache ?: makeCache(context).also { cache = it }
+        val client = okHttpClient ?: makeOkHttpClient(context).also { okHttpClient = it }
+
         return CacheDataSource(
             cache,
             OkHttpDataSource.Factory(client).createDataSource(),
@@ -161,5 +204,25 @@ private object MediaCache {
             CacheDataSource.FLAG_BLOCK_ON_CACHE or CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR,
             null
         )
+    }
+
+    private fun makeCache(context: Context) = SimpleCache(
+        File(context.cacheDir, "media"),
+        LeastRecentlyUsedCacheEvictor(MEDIA_CACHE_SIZE),
+        StandaloneDatabaseProvider(context)
+    )
+
+    private fun makeOkHttpClient(context: Context): OkHttpClient {
+        val httpCache = OkHttpCache(File(context.cacheDir, "http_http2_cache"), HTTP_CACHE_SIZE)
+        val builder = OkHttpClient.Builder()
+            .cache(httpCache)
+            .protocols(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1))
+
+        val cookieHandler = CookieHandler.getDefault()
+        if (cookieHandler != null) {
+            builder.cookieJar(JavaNetCookieJar(cookieHandler))
+        }
+
+        return builder.build()
     }
 }

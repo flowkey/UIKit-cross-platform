@@ -18,37 +18,61 @@ public final class AVPlayer {
     public var actionAtItemEnd: ActionAtItemEnd = .advance
 
     public private(set) var status: Status = .unknown {
-        didSet { if status != oldValue { notifyObservers(of: \AVPlayer.status) } }
+        didSet {
+            if status != oldValue {
+                notifyObservers(of: \AVPlayer.status)
+            }
+        }
     }
 
     public private(set) var timeControlStatus: TimeControlStatus = .paused {
-        didSet { if timeControlStatus != oldValue { notifyObservers(of: \AVPlayer.timeControlStatus) } }
+        didSet {
+            if timeControlStatus != oldValue {
+                notifyObservers(of: \AVPlayer.timeControlStatus)
+            }
+        }
     }
 
     let playback: MediaPlayback?
     private var isWaitingForData = false
+
     private var observers: [Int: (keyPath: AnyKeyPath, notify: () -> Void)] = [:]
     private var lastObserverIdentifier = 0
 
     public init(playerItem: AVPlayerItem?) {
         currentItem = playerItem
-        playback = (playerItem?.asset as? AVURLAsset)?.makeReader().map { MediaPlayback(reader: $0) }
+
+        let asset = playerItem?.asset as? AVURLAsset
+        playback = asset?.makeReader().map { MediaPlayback(reader: $0) }
         guard let playback else {
             status = .failed
             return
         }
+
         playback.onWaitingChange = { [weak self] isWaiting in
             self?.isWaitingForData = isWaiting
             self?.updateTimeControlStatus()
         }
+
         playback.onEnd = { [weak self] in
-            guard let self, actionAtItemEnd == .pause else { return }
+            guard let self, actionAtItemEnd == .pause else {
+                return
+            }
+
             pause()
         }
+
         playback.onFailure = { [weak self] in self?.status = .failed }
+
         playback.onFrame = { [weak self] in
-            guard let self else { return }
-            if status == .unknown { status = .readyToPlay }
+            guard let self else {
+                return
+            }
+
+            if status == .unknown {
+                status = .readyToPlay
+            }
+
             frameObserver?()
         }
     }
@@ -60,16 +84,20 @@ public final class AVPlayer {
     /// Set by the `AVPlayerLayer` showing this player's video.
     var frameObserver: (() -> Void)?
 
-    /// 0 when paused; otherwise the speed it plays at.
+    /// The speed the player plays at, or 0 when it is paused.
     public var rate: Float = 0 {
         didSet {
-            guard rate != oldValue else { return }
+            if rate == oldValue {
+                return
+            }
+
             if rate > 0 {
                 playback?.speed = Double(rate)
                 playback?.play()
             } else {
                 playback?.pause()
             }
+
             notifyObservers(of: \AVPlayer.rate)
             updateTimeControlStatus()
         }
@@ -104,26 +132,38 @@ public final class AVPlayer {
     }
 
     private func updateTimeControlStatus() {
-        timeControlStatus = rate == 0 ? .paused : isWaitingForData ? .waitingToPlayAtSpecifiedRate : .playing
+        timeControlStatus = if rate == 0 {
+            .paused
+        } else if isWaitingForData {
+            .waitingToPlayAtSpecifiedRate
+        } else {
+            .playing
+        }
     }
 
     // MARK: Key-value observing
 
-    /// Calls `changeHandler` whenever the property at `keyPath` (`status`, `timeControlStatus` or `rate`) changes.
+    /// Calls `changeHandler` whenever the property at `keyPath` changes.
+    ///
+    /// Only `status`, `timeControlStatus` and `rate` are observable.
     public func observe<Value>(
         _ keyPath: KeyPath<AVPlayer, Value>,
         changeHandler: @escaping (AVPlayer, NSKeyValueObservedChange<Value>) -> Void
     ) -> NSKeyValueObservation {
         lastObserverIdentifier += 1
         let identifier = lastObserverIdentifier
-        observers[identifier] = (keyPath, { [unowned self] in changeHandler(self, NSKeyValueObservedChange()) })
+        let notify: () -> Void = { [unowned self] in changeHandler(self, NSKeyValueObservedChange()) }
+        observers[identifier] = (keyPath, notify)
+
         return NSKeyValueObservation { [weak self] in
             MainActor.assumeIsolated { _ = self?.observers.removeValue(forKey: identifier) }
         }
     }
 
     private func notifyObservers(of keyPath: AnyKeyPath) {
-        for observer in observers.values where observer.keyPath == keyPath { observer.notify() }
+        for observer in observers.values where observer.keyPath == keyPath {
+            observer.notify()
+        }
     }
 }
 #endif
