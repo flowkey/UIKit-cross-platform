@@ -27,8 +27,9 @@ public class UIImage {
     public convenience init?(named name: String) {
         let (pathWithoutExtension, fileExtension) = name.pathAndExtension()
 
-        if fileExtension.isEmpty || fileExtension == ".svg", let data = Data._fromPathCrossPlatform(pathWithoutExtension + ".svg") {
-            self.init(svgData: data)
+        if fileExtension.isEmpty || fileExtension == ".svg",
+           let image = UIImage.rasterisedSVG(atPath: pathWithoutExtension + ".svg", scale: UIScreen.main.scale) {
+            self.init(cgImage: image, scale: UIScreen.main.scale)
             return
         }
 

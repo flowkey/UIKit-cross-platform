@@ -3,7 +3,21 @@ internal import ThorVGCpp
 private let thorVGInitialization: Void = tvgInit()
 
 extension UIImage {
-    convenience init?(svgData data: Data) {
+    // The textures go with the GL context, so a new context starts an empty cache.
+    private static var rasterisedSVGs: (contextGeneration: UInt64, images: [String: CGImage]) = (0, [:])
+
+    static func rasterisedSVG(atPath path: String, scale: CGFloat) -> CGImage? {
+        if rasterisedSVGs.contextGeneration != UIScreen.contextGeneration {
+            rasterisedSVGs = (UIScreen.contextGeneration, [:])
+        }
+        let key = "\(path)@\(scale)"
+        if let image = rasterisedSVGs.images[key] { return image }
+        guard let data = Data._fromPathCrossPlatform(path), let image = rasterise(svgData: data, scale: scale) else { return nil }
+        rasterisedSVGs.images[key] = image
+        return image
+    }
+
+    private static func rasterise(svgData data: Data, scale: CGFloat) -> CGImage? {
         _ = thorVGInitialization
         guard let picture = tvg.Picture.gen() else { return nil }
         refPicture(picture)
@@ -17,7 +31,6 @@ extension UIImage {
         var width: Float = 0
         var height: Float = 0
         _ = picture.getSize(&width, &height)
-        let scale = UIScreen.main.scale
         let pixelWidth = max(1, Int((CGFloat(width) * scale).rounded()))
         let pixelHeight = max(1, Int((CGFloat(height) * scale).rounded()))
         _ = picture.setSize(Float(pixelWidth), Float(pixelHeight))
@@ -26,7 +39,7 @@ extension UIImage {
         defer { tvgCanvasDestroy(canvas) }
 
         var pixels = [UInt32](repeating: 0, count: pixelWidth * pixelHeight)
-        let image: CGImage? = pixels.withUnsafeMutableBufferPointer { buffer in
+        return pixels.withUnsafeMutableBufferPointer { buffer in
             _ = canvas.target(buffer.baseAddress!, UInt32(pixelWidth), UInt32(pixelWidth), UInt32(pixelHeight), .ABGR8888)
             _ = canvas.add(toPaint(picture), Optional<tvg.Paint>.none)
             _ = canvas.draw(true)
@@ -35,7 +48,5 @@ extension UIImage {
                 CGImage.premultipliedRGBA(bytes.baseAddress!, width: pixelWidth, height: pixelHeight)
             }
         }
-        guard let image else { return nil }
-        self.init(cgImage: image, scale: scale)
     }
 }
