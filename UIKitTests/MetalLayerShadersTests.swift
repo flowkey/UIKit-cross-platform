@@ -1,14 +1,14 @@
 #if os(macOS)
 import Metal
-import XCTest
+import Testing
 @testable import UIKit
 
-final class MetalLayerShadersTests: XCTestCase {
-    func testLayerShadersCompile() throws {
-        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice())
+struct MetalLayerShadersTests {
+    @Test func layerShadersCompile() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
         let library = try device.makeLibrary(source: MetalLayerShaders.source, options: nil)
-        XCTAssertNotNil(library.makeFunction(name: "layerVertex"))
-        XCTAssertNotNil(library.makeFunction(name: "layerFragment"))
+        #expect(library.makeFunction(name: "layerVertex") != nil)
+        #expect(library.makeFunction(name: "layerFragment") != nil)
     }
 }
 #endif

@@ -104,11 +104,9 @@ open class CAMetalLayer: CALayer {
                 return
             }
 
-            nonisolated(unsafe) let returning = (layer: self, texture: replaced)
-            device.retirement.retire {
-                MainActor.assumeIsolated {
-                    returning.layer.reuse(returning.texture)
-                }
+            // Retired closures aren't isolated to the main actor, so the texture comes back through a task.
+            device.retirement.retire { [weak self] in
+                Task { @MainActor in self?.reuse(replaced) }
             }
         }
     }
@@ -127,8 +125,10 @@ open class CAMetalLayer: CALayer {
 
         let boundsInPixels = CGSize(width: bounds.width * contentsScale, height: bounds.height * contentsScale)
         let size = drawableSize == .zero ? boundsInPixels : drawableSize
-        let width = Int(size.width.rounded())
-        let height = Int(size.height.rounded())
+        guard let width = Int(exactly: size.width.rounded()), let height = Int(exactly: size.height.rounded()) else {
+            return nil
+        }
+
         let format: GPUTextureFormat = pixelFormat == .bgra8Unorm ? .bgra8 : .rgba8
 
         let reusableIndex = reusableTextures.firstIndex {
