@@ -89,6 +89,8 @@ final class MediaPlayback: @unchecked Sendable {
         var bytes: [UInt8]
         var microseconds: Int64
         var isEnd: Bool
+        /// Whether decoding can start at this sample, a video keyframe.
+        var isSync: Bool
     }
 
     struct Shared {

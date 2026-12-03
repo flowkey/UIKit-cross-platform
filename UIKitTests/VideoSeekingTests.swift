@@ -36,20 +36,27 @@ struct VideoSeekingTests {
         #expect(use == .showAndEndSeek)
     }
 
-    /// A scrub moves the target a little at a time, so each step stays within a second of the seek in flight.
-    @Test func aStepFromASeekInFlightDecodesOn() {
-        #expect(decodesOn(to: 1_600_000, from: 100_000, seekInFlight: 1_500_000))
-        #expect(decodesOn(to: 1_400_000, from: 100_000, seekInFlight: 1_500_000))
+    /// A restart would decode from the same sync sample, so a target with none on the way decodes on.
+    @Test func aTargetWithNoSyncSampleOnTheWayDecodesOn() {
+        #expect(decodesOn(to: 2_900_000, from: 100_000, syncSample: nil, knownUpTo: 5_000_000))
+    }
+
+    /// Decoding through seconds of video is work a restart at the sync sample before the target skips.
+    @Test func aSyncSampleFarOnTheWayRestarts() {
+        #expect(!decodesOn(to: 1_400_000, from: 400_000, syncSample: 1_000_000, knownUpTo: 3_000_000))
+    }
+
+    /// A restart costs more than decoding the few frames up to a sync sample just ahead.
+    @Test func aSyncSampleJustAheadDecodesOn() {
+        #expect(decodesOn(to: 1_400_000, from: 800_000, syncSample: 1_000_000, knownUpTo: 3_000_000))
+    }
+
+    @Test func aTargetPastWhatIsReadRestarts() {
+        #expect(!decodesOn(to: 2_000_000, from: 1_000_000, syncSample: nil, knownUpTo: 1_500_000))
     }
 
     @Test func aTargetTheDecoderHasPassedRestarts() {
-        #expect(!decodesOn(to: 900_000, from: 1_000_000, seekInFlight: 1_500_000))
-    }
-
-    @Test func aTargetMoreThanASecondAheadRestarts() {
-        #expect(!decodesOn(to: 2_600_000, from: 100_000, seekInFlight: 1_500_000))
-        #expect(!decodesOn(to: 1_200_000, from: 100_000, seekInFlight: nil))
-        #expect(decodesOn(to: 1_000_000, from: 100_000, seekInFlight: nil))
+        #expect(!decodesOn(to: 900_000, from: 1_000_000, syncSample: nil, knownUpTo: 5_000_000))
     }
 
     /// A seek in flight that has shown no frame yet is finished first, so a steady scrub keeps showing frames.

@@ -24,11 +24,19 @@ func seekFrameUse(frame: Int64, shownFrame: Int64?, target: Int64, tolerance: In
 
 /// Whether a video decoder at `decodedUpTo` decodes on to `target` rather than restart at the sync sample before it.
 ///
-/// Decoding on is quicker up to a second ahead. The decoder is already on its way to the target of a seek in flight,
-/// so up to a second past that counts as near too.
-func decodesOn(to target: Int64, from decodedUpTo: Int64, seekInFlight: Int64?) -> Bool {
-    let plannedEnd = max(decodedUpTo, seekInFlight ?? decodedUpTo)
-    return target >= decodedUpTo && target.saturatingSubtracting(plannedEnd) < 1_000_000
+/// `syncSample` is the last sync sample the decoder would pass on the way, and `knownUpTo` the last sample read so
+/// far. Past that a sync sample may come, so a target there restarts. A restart costs a flush and reading again, about
+/// as long as decoding half a second, so decoding on through less than that is quicker.
+func decodesOn(to target: Int64, from decodedUpTo: Int64, syncSample: Int64?, knownUpTo: Int64) -> Bool {
+    if target < decodedUpTo || target > knownUpTo {
+        return false
+    }
+
+    guard let syncSample else {
+        return true
+    }
+
+    return syncSample.saturatingSubtracting(decodedUpTo) < 500_000
 }
 
 /// Whether a seek that restarts decoding waits for the seek in flight.

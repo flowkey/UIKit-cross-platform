@@ -105,7 +105,7 @@ extension MediaPlayback {
 
     /// The sample at the extractor's position, which it then advances past. A negative `trackIndex` is the end.
     private func readPacket(from extractor: MediaExtractor, trackIndex: Int) -> Packet {
-        var packet = Packet(bytes: [], microseconds: 0, isEnd: trackIndex < 0)
+        var packet = Packet(bytes: [], microseconds: 0, isEnd: trackIndex < 0, isSync: false)
         if trackIndex < 0 {
             return packet
         }
@@ -116,6 +116,8 @@ extension MediaPlayback {
         })
 
         packet.microseconds = AMediaExtractor_getSampleTime(extractor.extractor)
+        let flags = AMediaExtractor_getSampleFlags(extractor.extractor)
+        packet.isSync = flags & UInt32(AMEDIAEXTRACTOR_SAMPLE_FLAG_SYNC) != 0
         _ = AMediaExtractor_advance(extractor.extractor)
         return packet
     }

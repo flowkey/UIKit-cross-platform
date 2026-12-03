@@ -69,6 +69,24 @@ struct SeekTests {
         await player.stop()
     }
 
+    /// A scrub forward that outruns the decoder restarts at a sync sample instead of decoding every frame up to it.
+    @Test func aScrubAheadOfTheDecoderRestartsAtASyncSample() async throws {
+        let player = try SeekingPlayer()
+        #expect(await player.waitForFrame(at: 0))
+
+        // Decoding to a target takes tens of reads, which each take 300 µs here.
+        player.probe.readDelayMicroseconds.store(300, ordering: .relaxed)
+        let generation = player.playback.shared.withLock { $0.generation }
+        for target in stride(from: Int64(100_000), through: 2_900_000, by: 100_000) {
+            player.playback.seek(to: target, tolerance: 0)
+            try await Task.sleep(nanoseconds: 5_000_000)
+        }
+
+        #expect(await player.waitForFrame(at: 2_900_000))
+        #expect(player.playback.shared.withLock { $0.generation } > generation)
+        await player.stop()
+    }
+
     /// Seeks that each restart decoding, coming faster than one decodes to its target, still show frames.
     @Test func aStreamOfSeeksKeepsShowingFrames() async throws {
         let player = try SeekingPlayer()

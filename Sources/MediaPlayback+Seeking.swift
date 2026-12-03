@@ -42,9 +42,20 @@ extension MediaPlayback {
 
     /// Whether a seek to `target` can't be reached by the decoders decoding forward.
     private func restartsDemuxing(for target: Int64, decoding: DecodingState) -> Bool {
-        let seekInFlight = decoding.videoSeekTarget?.microseconds
-        let videoDecodesOn = decoding.video.map {
-            !$0.outputEnded && decodesOn(to: target, from: $0.decodedUpTo, seekInFlight: seekInFlight)
+        let videoDecodesOn = decoding.video.map { video in
+            let syncSample = decoding.videoPackets.last(where: {
+                $0.isSync && $0.microseconds > video.decodedUpTo && $0.microseconds <= target
+            })
+
+            let lastPacket = decoding.videoPackets.last
+            let isEndKnown = video.inputEnded || lastPacket?.isEnd == true
+            let knownUpTo = isEndKnown ? Int64.max : lastPacket?.microseconds ?? video.decodedUpTo
+            return !video.outputEnded && decodesOn(
+                to: target,
+                from: video.decodedUpTo,
+                syncSample: syncSample?.microseconds,
+                knownUpTo: knownUpTo
+            )
         } ?? false
 
         let audioDecodesOn = decoding.audio.map { !$0.outputEnded && target >= $0.decodedUpTo } ?? true

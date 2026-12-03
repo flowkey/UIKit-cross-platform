@@ -50,6 +50,13 @@ extension MediaPlayback {
     /// One turn of the decoding loop, which waits when nothing happened. Returns whether to go on.
     private func decodeTurn(_ decoding: inout DecodingState) -> Bool {
         let commands = shared.withLock { state in
+            // Packets are taken under the lock and fed outside it. A seek decides by the sync samples among them.
+            // A codec call can block, around a flush for example, and the main thread takes the same lock every frame.
+            decoding.videoPackets.append(contentsOf: state.videoPackets)
+            decoding.audioPackets.append(contentsOf: state.audioPackets)
+            state.videoPackets.removeAll(keepingCapacity: true)
+            state.audioPackets.removeAll(keepingCapacity: true)
+
             let seek = state.pendingSeek.flatMap { seekStartsNow(to: $0.target, decoding: decoding) ? $0 : nil }
             defer {
                 if seek != nil {
@@ -97,15 +104,6 @@ extension MediaPlayback {
     ///
     /// `waitMicroseconds` shrinks to the time until a kept video frame is due.
     private func advance(_ decoding: inout DecodingState, waitMicroseconds: inout Int64) throws(Failure) -> Bool {
-        // Packets are taken under the lock and fed outside it.
-        // A codec call can block, around a flush for example, and the main thread takes the same lock every frame.
-        shared.withLock { state in
-            decoding.videoPackets.append(contentsOf: state.videoPackets)
-            decoding.audioPackets.append(contentsOf: state.audioPackets)
-            state.videoPackets.removeAll(keepingCapacity: true)
-            state.audioPackets.removeAll(keepingCapacity: true)
-        }
-
         var fedBytes = 0
         while let bytes = try decoding.video?.feed(from: &decoding.videoPackets) {
             fedBytes += bytes
