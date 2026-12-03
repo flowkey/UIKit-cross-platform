@@ -39,7 +39,8 @@ extension AudioOutput {
     /// Drops everything written. What is written next starts at `microseconds`, played at `speed`.
     func discard(startingAt microseconds: Int64, speed: Double) {
         let start = writeIndex.load(ordering: .relaxed)
-        segments.withLock { $0 = [Segment(ringStart: start, microseconds: microseconds, speed: speed)] }
+        let segment = Segment(ringStart: start, microseconds: microseconds, speed: speed)
+        segments.withLock { $0 = Segments(first: segment, later: []) }
         discardBefore.store(start, ordering: .releasing)
     }
 
@@ -48,8 +49,13 @@ extension AudioOutput {
         let start = writeIndex.load(ordering: .relaxed)
         segments.withLock { segments in
             let microseconds = Self.microseconds(at: start, in: segments, sampleRate: sampleRate)
-            segments.removeAll { $0.ringStart >= start }
-            segments.append(Segment(ringStart: start, microseconds: microseconds, speed: speed))
+            let segment = Segment(ringStart: start, microseconds: microseconds, speed: speed)
+            if segments.first.ringStart >= start {
+                segments = Segments(first: segment, later: [])
+            } else {
+                segments.later.removeAll { $0.ringStart >= start }
+                segments.later.append(segment)
+            }
         }
     }
 
@@ -59,10 +65,11 @@ extension AudioOutput {
         return segments.withLock { Self.microseconds(at: index, in: $0, sampleRate: sampleRate) }
     }
 
-    static func microseconds(at ringIndex: Int, in segments: [Segment], sampleRate: Int) -> Int64 {
-        let segment = segments.last { $0.ringStart <= ringIndex } ?? segments[0]
+    static func microseconds(at ringIndex: Int, in segments: Segments, sampleRate: Int) -> Int64 {
+        let segment = segments.segment(containing: ringIndex)
         let frames = max(ringIndex - segment.ringStart, 0)
-        return segment.microseconds + Int64(Double(frames) * 1_000_000 * segment.speed / Double(sampleRate))
+        let elapsedMicroseconds = Double(frames) * 1_000_000 * segment.speed / Double(sampleRate)
+        return segment.microseconds.saturatingAdding(Int64(saturating: elapsedMicroseconds))
     }
 }
 #endif

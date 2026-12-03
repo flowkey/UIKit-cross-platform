@@ -21,7 +21,12 @@ struct TimeStretch {
     /// Input frames copied through unchanged before the next period is repeated or skipped.
     private var framesToCopy = 0
 
-    init(channelCount: Int, sampleRate: Int) {
+    /// Nil without a channel, or below 400 Hz, where the shortest pitch period is under one frame.
+    init?(channelCount: Int, sampleRate: Int) {
+        guard channelCount > 0, sampleRate >= 400 else {
+            return nil
+        }
+
         self.channelCount = channelCount
         self.sampleRate = sampleRate
         minimumPeriod = sampleRate / 400
@@ -68,21 +73,22 @@ struct TimeStretch {
             if speed > 1 {
                 let newFrames: Int
                 if speed >= 2 {
-                    newFrames = Int(Double(period) / (speed - 1))
+                    newFrames = Int(saturating: Double(period) / (speed - 1))
                 } else {
                     newFrames = period
-                    framesToCopy = Int(Double(period) * (2 - speed) / (speed - 1))
+                    framesToCopy = Int(saturating: Double(period) * (2 - speed) / (speed - 1))
                 }
 
                 crossFade(frames: newFrames, from: position, to: position + period, into: &output)
                 position += period + newFrames
             } else {
                 let newFrames: Int
+                // At least one new frame, so a speed near or below 0 still moves through the input.
                 if speed < 0.5 {
-                    newFrames = Int(Double(period) * speed / (1 - speed))
+                    newFrames = max(Int(saturating: Double(period) * speed / (1 - speed)), 1)
                 } else {
                     newFrames = period
-                    framesToCopy = Int(Double(period) * (2 * speed - 1) / (1 - speed))
+                    framesToCopy = max(Int(saturating: Double(period) * (2 * speed - 1) / (1 - speed)), 0)
                 }
 
                 output.append(contentsOf: input[position * channelCount ..< (position + period) * channelCount])

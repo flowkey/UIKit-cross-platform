@@ -15,7 +15,7 @@ extension MediaPlayback {
             clock.anchorNanoseconds = Self.nanoseconds()
         }
 
-        audioOutput.withLock { $0?.start() }
+        audioOutput.start()
         playbackWake.signal()
     }
 
@@ -26,7 +26,7 @@ extension MediaPlayback {
             clock.anchorMicroseconds = now
         }
 
-        audioOutput.withLock { $0?.pause() }
+        audioOutput.pause()
         playbackWake.signal()
     }
 
@@ -82,8 +82,8 @@ extension MediaPlayback {
         }
 
         let now = Self.nanoseconds()
-        if let output = audioOutput.withLock({ $0 }) {
-            return output.presentedMicroseconds(at: now) ?? state.anchorMicroseconds
+        if let presented = audioOutput.presentedMicroseconds(at: now) {
+            return presented ?? state.anchorMicroseconds
         }
 
         let hasAudio = shared.withLock { $0.audioFormat != nil }
@@ -92,7 +92,7 @@ extension MediaPlayback {
         }
 
         let elapsedMicroseconds = Double(now - state.anchorNanoseconds) / 1000
-        return state.anchorMicroseconds + Int64(elapsedMicroseconds * state.speed)
+        return state.anchorMicroseconds.saturatingAdding(Int64(saturating: elapsedMicroseconds * state.speed))
     }
 
     var isRunning: Bool { clock.withLock { $0.isRunning } }
@@ -100,13 +100,11 @@ extension MediaPlayback {
     static func nanoseconds() -> Int64 {
         var time = timespec()
         clock_gettime(CLOCK_MONOTONIC, &time)
-        return Int64(time.tv_sec) * 1_000_000_000 + Int64(time.tv_nsec)
+        return Int64(time.tv_sec).saturatingMultiplied(by: 1_000_000_000).saturatingAdding(Int64(time.tv_nsec))
     }
 
     func onMain(_ body: @escaping @MainActor (MediaPlayback) -> Void) {
-        DispatchQueue.main.async { [self] in
-            MainActor.assumeIsolated { body(self) }
-        }
+        Task { @MainActor [self] in body(self) }
     }
 }
 #endif

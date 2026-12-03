@@ -4,15 +4,17 @@ import Synchronization
 
 /// Stereo float audio played through AAudio from a ring buffer the decoder fills.
 ///
-/// It also tells the media time being heard. Segments map ring frames to media times: each has a start in the ring, its
-/// media time and its speed. The frame being presented comes from the stream's timestamp.
+/// It also tells the media time being heard. Segments map ring frames to media times.
+/// Each segment has a start in the ring, its media time and its speed.
+/// The frame being presented comes from the stream's timestamp.
 final class AudioOutput: @unchecked Sendable {
     static let channelCount = 2
     let sampleRate: Int
     let capacity: Int
-
-    var stream: OpaquePointer?
     let ring: UnsafeMutablePointer<Float>
+
+    let streamCalls: AudioStreamCalls
+    var stream: OpaquePointer?
 
     /// The absolute ring frame written up to.
     let writeIndex = Atomic<Int>(0)
@@ -28,9 +30,9 @@ final class AudioOutput: @unchecked Sendable {
     let volumeBits = Atomic<UInt32>(Float(1).bitPattern)
     private let isDisconnectedFlag = Atomic<Bool>(false)
 
-    /// Frames handed to the stream. Only the callback uses it.
+    /// Frames handed to the stream. The callback uses it, and `reopen` resets it while no stream is open.
     var outputFrames = 0
-    /// Whether the last callback ran out of ring. Only the callback uses it.
+    /// Whether the last callback ran out of ring. The callback uses it, and `reopen` resets it while no stream is open.
     var needsAnchor = true
 
     struct Segment {
@@ -39,10 +41,25 @@ final class AudioOutput: @unchecked Sendable {
         var speed: Double
     }
 
-    let segments = Mutex<[Segment]>([Segment(ringStart: 0, microseconds: 0, speed: 1)])
+    /// The segments in ring order. The first also covers the frames before its start.
+    struct Segments {
+        var first: Segment
+        var later: [Segment]
 
-    init?(sampleRate: Int) {
+        func segment(containing ringIndex: Int) -> Segment { later.last(where: { $0.ringStart <= ringIndex }) ?? first }
+    }
+
+    let segments = Mutex(Segments(first: Segment(ringStart: 0, microseconds: 0, speed: 1), later: []))
+
+    /// The app always plays through AAudio, so `streamCalls` has a default. Only tests pass other calls.
+    init?(sampleRate: Int, streamCalls: AudioStreamCalls = .aaudio) {
+        // The ring holds half a second, and AAudio takes the rate as an `Int32`.
+        guard sampleRate >= 2, sampleRate <= Int(Int32.max) else {
+            return nil
+        }
+
         self.sampleRate = sampleRate
+        self.streamCalls = streamCalls
         capacity = sampleRate / 2
         ring = .allocate(capacity: capacity * Self.channelCount)
 
@@ -58,55 +75,8 @@ final class AudioOutput: @unchecked Sendable {
     }
 
     private func openStream() -> Bool {
-        var builder: OpaquePointer?
-        guard AAudio_createStreamBuilder(&builder) == AAUDIO_OK, let builder else {
-            return false
-        }
-
-        defer { AAudioStreamBuilder_delete(builder) }
-
-        AAudioStreamBuilder_setFormat(builder, aaudio_format_t(AAUDIO_FORMAT_PCM_FLOAT))
-        AAudioStreamBuilder_setChannelCount(builder, Int32(Self.channelCount))
-        AAudioStreamBuilder_setSampleRate(builder, Int32(sampleRate))
-        AAudioStreamBuilder_setSharingMode(builder, aaudio_sharing_mode_t(AAUDIO_SHARING_MODE_SHARED))
-        AAudioStreamBuilder_setUsage(builder, aaudio_usage_t(AAUDIO_USAGE_MEDIA))
-        AAudioStreamBuilder_setContentType(builder, aaudio_content_type_t(AAUDIO_CONTENT_TYPE_MOVIE))
-
-        let context = Unmanaged.passUnretained(self).toOpaque()
-        AAudioStreamBuilder_setDataCallback(
-            builder,
-            { _, context, audioData, frameCount in
-                guard let context else {
-                    return aaudio_data_callback_result_t(AAUDIO_CALLBACK_RESULT_CONTINUE)
-                }
-
-                let output = Unmanaged<AudioOutput>.fromOpaque(context).takeUnretainedValue()
-                output.render(into: audioData.assumingMemoryBound(to: Float.self), frameCount: Int(frameCount))
-                return aaudio_data_callback_result_t(AAUDIO_CALLBACK_RESULT_CONTINUE)
-            },
-            context
-        )
-
-        AAudioStreamBuilder_setErrorCallback(
-            builder,
-            { _, context, _ in
-                guard let context else {
-                    return
-                }
-
-                let output = Unmanaged<AudioOutput>.fromOpaque(context).takeUnretainedValue()
-                output.isDisconnectedFlag.store(true, ordering: .relaxed)
-            },
-            context
-        )
-
-        var stream: OpaquePointer?
-        guard AAudioStreamBuilder_openStream(builder, &stream) == AAUDIO_OK, let stream else {
-            return false
-        }
-
-        self.stream = stream
-        return true
+        stream = streamCalls.open(self)
+        return stream != nil
     }
 
     private func closeStream() {
@@ -114,8 +84,13 @@ final class AudioOutput: @unchecked Sendable {
             return
         }
 
-        AAudioStream_close(stream)
+        streamCalls.close(stream)
         self.stream = nil
+    }
+
+    /// Marks the stream's device as gone. AAudio's error callback calls it.
+    func streamDidDisconnect() {
+        isDisconnectedFlag.store(true, ordering: .relaxed)
     }
 
     /// Whether the device went away, as when headphones are unplugged. `reopen` makes the stream again.
@@ -142,7 +117,7 @@ final class AudioOutput: @unchecked Sendable {
             return
         }
 
-        _ = AAudioStream_requestStart(stream)
+        streamCalls.requestStart(stream)
     }
 
     func pause() {
@@ -150,7 +125,7 @@ final class AudioOutput: @unchecked Sendable {
             return
         }
 
-        _ = AAudioStream_requestPause(stream)
+        streamCalls.requestPause(stream)
     }
 
     var volume: Float {

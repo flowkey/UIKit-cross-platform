@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */; };
 		E59247E9CB52C37F2FC58672 /* ClampingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0A6787CF9FCBB088CC8B57 /* ClampingTests.swift */; };
+		079B5681B2DD073D4CDEB12D /* SaturatingArithmeticTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */; };
 		F63A06AC61D4D7DA61997A30 /* TimeStretchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */; };
 		9027CF5824BFAE891859B895 /* GPURendererTests+OffscreenGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1057ED1E45EE0D113446FD4A /* GPURendererTests+OffscreenGroups.swift */; };
 		132ADFBA59AB75BE6F06D704 /* GPURendererTests+Drawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 942E80B4C510EBE05513E975 /* GPURendererTests+Drawing.swift */; };
@@ -28,6 +29,7 @@
 		B52897909C1FC1C265147AE3 /* PixelBounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76CB99BBEF6398B56706E2B3 /* PixelBounds.swift */; };
 		3537AB74D26FA9EF201E8ED5 /* FixedWidthInteger+clamping.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE033C1AB42E201BC0D687B2 /* FixedWidthInteger+clamping.swift */; };
 		62979EFC7C5A0A49EA43C2F1 /* GPUFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB50748E72519F22FE83795E /* GPUFrame.swift */; };
+		ACC6D6773E724DA8189FD947 /* FixedWidthInteger+Saturating.swift in Sources */ = {isa = PBXBuildFile; fileRef = 522976783C5584A7C111ADED /* FixedWidthInteger+Saturating.swift */; };
 		60FD1970EC29873DF8121B55 /* TimeStretch.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCA93B6D8DF3E374F2496816 /* TimeStretch.swift */; };
 		8D3F8DC0FBE4DD35518A3E04 /* GPUScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9C03CDDCA7867504873D7E4 /* GPUScreen.swift */; };
 		FE7E2DEA9CACEE52C04522ED /* GPULayerShaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C914A5259A5C576E85078A5 /* GPULayerShaders.swift */; };
@@ -251,6 +253,7 @@
 /* Begin PBXFileReference section */
 		E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURendererTests.swift; sourceTree = "<group>"; };
 		2D0A6787CF9FCBB088CC8B57 /* ClampingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClampingTests.swift; sourceTree = "<group>"; };
+		C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaturatingArithmeticTests.swift; sourceTree = "<group>"; };
 		88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeStretchTests.swift; sourceTree = "<group>"; };
 		1057ED1E45EE0D113446FD4A /* GPURendererTests+OffscreenGroups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURendererTests+OffscreenGroups.swift"; sourceTree = "<group>"; };
 		942E80B4C510EBE05513E975 /* GPURendererTests+Drawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURendererTests+Drawing.swift"; sourceTree = "<group>"; };
@@ -270,6 +273,7 @@
 		76CB99BBEF6398B56706E2B3 /* PixelBounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixelBounds.swift; sourceTree = "<group>"; };
 		DE033C1AB42E201BC0D687B2 /* FixedWidthInteger+clamping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FixedWidthInteger+clamping.swift"; sourceTree = "<group>"; };
 		DB50748E72519F22FE83795E /* GPUFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUFrame.swift; sourceTree = "<group>"; };
+		522976783C5584A7C111ADED /* FixedWidthInteger+Saturating.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "FixedWidthInteger+Saturating.swift"; sourceTree = "<group>"; };
 		FCA93B6D8DF3E374F2496816 /* TimeStretch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeStretch.swift; sourceTree = "<group>"; };
 		D9C03CDDCA7867504873D7E4 /* GPUScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPUScreen.swift; sourceTree = "<group>"; };
 		0C914A5259A5C576E85078A5 /* GPULayerShaders.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPULayerShaders.swift; sourceTree = "<group>"; };
@@ -636,6 +640,7 @@
 				76CB99BBEF6398B56706E2B3 /* PixelBounds.swift */,
 				DE033C1AB42E201BC0D687B2 /* FixedWidthInteger+clamping.swift */,
 				DB50748E72519F22FE83795E /* GPUFrame.swift */,
+				522976783C5584A7C111ADED /* FixedWidthInteger+Saturating.swift */,
 				FCA93B6D8DF3E374F2496816 /* TimeStretch.swift */,
 				D9C03CDDCA7867504873D7E4 /* GPUScreen.swift */,
 				0C914A5259A5C576E85078A5 /* GPULayerShaders.swift */,
@@ -686,6 +691,7 @@
 				5CB6E1BF2031ECCE001FEAC9 /* TransformTests.swift */,
 				E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */,
 				2D0A6787CF9FCBB088CC8B57 /* ClampingTests.swift */,
+				C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */,
 				88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */,
 				1057ED1E45EE0D113446FD4A /* GPURendererTests+OffscreenGroups.swift */,
 				942E80B4C510EBE05513E975 /* GPURendererTests+Drawing.swift */,
@@ -1057,6 +1063,7 @@
 				B52897909C1FC1C265147AE3 /* PixelBounds.swift in Sources */,
 				3537AB74D26FA9EF201E8ED5 /* FixedWidthInteger+clamping.swift in Sources */,
 				62979EFC7C5A0A49EA43C2F1 /* GPUFrame.swift in Sources */,
+				ACC6D6773E724DA8189FD947 /* FixedWidthInteger+Saturating.swift in Sources */,
 				60FD1970EC29873DF8121B55 /* TimeStretch.swift in Sources */,
 				8D3F8DC0FBE4DD35518A3E04 /* GPUScreen.swift in Sources */,
 				FE7E2DEA9CACEE52C04522ED /* GPULayerShaders.swift in Sources */,
@@ -1179,6 +1186,7 @@
 				5CB6E1C02031ECCE001FEAC9 /* TransformTests.swift in Sources */,
 				0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */,
 				E59247E9CB52C37F2FC58672 /* ClampingTests.swift in Sources */,
+				079B5681B2DD073D4CDEB12D /* SaturatingArithmeticTests.swift in Sources */,
 				F63A06AC61D4D7DA61997A30 /* TimeStretchTests.swift in Sources */,
 				9027CF5824BFAE891859B895 /* GPURendererTests+OffscreenGroups.swift in Sources */,
 				132ADFBA59AB75BE6F06D704 /* GPURendererTests+Drawing.swift in Sources */,

@@ -1,4 +1,5 @@
 #if os(Android)
+internal import SDL
 import CAndroidMedia
 import JNI
 
@@ -22,32 +23,78 @@ final class MediaReader: JNIObject, @unchecked Sendable {
     }
 
     /// The file's size in bytes, or -1 while it is unknown.
-    var size: Int64 { (try? call("getSize") as JavaLong) ?? -1 }
+    var size: Int64 {
+        attachThreadUntilItExits()
+        return (try? call("getSize") as JavaLong) ?? -1
+    }
 
-    /// Copies up to `byteCount` bytes at `position` into `destination`.
+    /// Copies `byteCount` bytes at `position` into `destination`, and fewer only at the end of the file.
     ///
     /// Returns the number of bytes copied, 0 at the end of the file, or a negative number on an error.
+    /// The Kotlin reader copies at most its buffer's size at a time, so a longer read takes several.
     func read(at position: Int64, into destination: UnsafeMutableRawPointer, byteCount: Int) -> Int {
         guard let buffer else {
             return -2
         }
 
-        let requestedByteCount = JavaInt(clamping: byteCount)
-        let result = try? call("readAt", arguments: [JavaLong(position), requestedByteCount]) as JavaInt
-        let bytesRead = Int(result ?? -2)
-        if bytesRead > 0 {
-            destination.copyMemory(from: buffer, byteCount: bytesRead)
-        }
+        attachThreadUntilItExits()
+        return readInChunks(byteCount: byteCount, readChunk: { copiedByteCount, remainingByteCount in
+            let chunkPosition = position.saturatingAdding(Int64(copiedByteCount))
+            let requestedByteCount = JavaInt(clamping: remainingByteCount)
+            let result = try? call("readAt", arguments: [JavaLong(chunkPosition), requestedByteCount]) as JavaInt
+            let bytesRead = min(Int(result ?? -2), remainingByteCount)
+            if bytesRead > 0 {
+                (destination + copiedByteCount).copyMemory(from: buffer, byteCount: bytesRead)
+            }
 
-        return bytesRead
+            return bytesRead
+        })
+    }
+
+    /// The reader as the demuxer reads it.
+    var source: MediaSource {
+        MediaSource(size: { self.size }, read: { self.read(at: $0, into: $1, byteCount: $2) })
     }
 
     deinit {
+        attachThreadUntilItExits()
         try? call("close")
+    }
+
+    /// Attaches the calling thread to the JVM through SDL, which detaches it as the thread exits.
+    ///
+    /// The demuxer reads on libdispatch workers, which exit after a while idle, and an attached thread must not exit.
+    private func attachThreadUntilItExits() {
+        _ = SDL_AndroidGetJNIEnv()
     }
 }
 
-/// The NDK's demuxer over a `MediaReader`.
+/// A media file's bytes, as the demuxer reads them.
+///
+/// `MediaReader` gives the bytes of a URL. Tests read a local file.
+final class MediaSource: Sendable {
+    /// The file's size in bytes, or -1 while it is unknown.
+    let size: @Sendable () -> Int64
+
+    /// Copies `byteCount` bytes at `position` into `destination`, and fewer only at the end of the file.
+    ///
+    /// Returns the number of bytes copied, 0 at the end of the file, or a negative number on an error.
+    let read: @Sendable (
+        _ position: Int64,
+        _ destination: UnsafeMutableRawPointer,
+        _ byteCount: Int
+    ) -> Int
+
+    init(
+        size: @escaping @Sendable () -> Int64,
+        read: @escaping @Sendable (_ position: Int64, _ destination: UnsafeMutableRawPointer, _ byteCount: Int) -> Int
+    ) {
+        self.size = size
+        self.read = read
+    }
+}
+
+/// The NDK's demuxer over a `MediaSource`.
 ///
 /// It reads the file's tracks and their samples in file order.
 final class MediaExtractor: @unchecked Sendable {
@@ -64,9 +111,9 @@ final class MediaExtractor: @unchecked Sendable {
     let extractor: OpaquePointer
     let tracks: [Track]
     private let dataSource: OpaquePointer
-    private let reader: MediaReader
+    private let source: MediaSource
 
-    init?(reader: MediaReader) {
+    init?(source: MediaSource) {
         guard let extractor = AMediaExtractor_new() else {
             return nil
         }
@@ -76,14 +123,14 @@ final class MediaExtractor: @unchecked Sendable {
             return nil
         }
 
-        AMediaDataSource_setUserdata(dataSource, Unmanaged.passUnretained(reader).toOpaque())
+        AMediaDataSource_setUserdata(dataSource, Unmanaged.passUnretained(source).toOpaque())
         AMediaDataSource_setReadAt(dataSource) { userdata, offset, buffer, size in
             guard let userdata, let buffer else {
                 return -1
             }
 
-            let reader = Unmanaged<MediaReader>.fromOpaque(userdata).takeUnretainedValue()
-            return reader.read(at: Int64(offset), into: buffer, byteCount: Int(size))
+            let source = Unmanaged<MediaSource>.fromOpaque(userdata).takeUnretainedValue()
+            return source.read(Int64(offset), buffer, Int(size))
         }
 
         AMediaDataSource_setGetSize(dataSource) { userdata in
@@ -91,7 +138,7 @@ final class MediaExtractor: @unchecked Sendable {
                 return -1
             }
 
-            return Int(Unmanaged<MediaReader>.fromOpaque(userdata).takeUnretainedValue().size)
+            return Int(clamping: Unmanaged<MediaSource>.fromOpaque(userdata).takeUnretainedValue().size())
         }
 
         AMediaDataSource_setClose(dataSource) { _ in }
@@ -104,7 +151,7 @@ final class MediaExtractor: @unchecked Sendable {
 
         self.extractor = extractor
         self.dataSource = dataSource
-        self.reader = reader
+        self.source = source
 
         let trackCount = Int(AMediaExtractor_getTrackCount(extractor))
         tracks = (0 ..< trackCount).compactMap { index in

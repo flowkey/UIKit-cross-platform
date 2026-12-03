@@ -12,14 +12,21 @@ public struct CMTime: Equatable, Sendable {
 
     public init(seconds: Double, preferredTimescale: Int32) {
         let value = (seconds * Double(preferredTimescale)).rounded()
-        self.init(value: Int64(value), timescale: preferredTimescale)
+        self.init(value: Int64(saturating: value), timescale: preferredTimescale)
     }
 
     public static let zero = CMTime(value: 0, timescale: 1)
 
     public var seconds: Double { timescale == 0 ? .nan : Double(value) / Double(timescale) }
 
-    var microseconds: Int64 { timescale == 0 ? 0 : value * 1_000_000 / Int64(timescale) }
+    var microseconds: Int64 {
+        if timescale == 0 {
+            return 0
+        }
+
+        let (scaledValue, overflowed) = value.multipliedReportingOverflow(by: 1_000_000)
+        return overflowed ? Int64(saturating: seconds * 1_000_000) : scaledValue / Int64(timescale)
+    }
 
     init(microseconds: Int64) {
         self.init(value: microseconds, timescale: 1_000_000)
@@ -35,7 +42,7 @@ public struct CMTimeRange: Equatable, Sendable {
         self.duration = duration
     }
 
-    public var end: CMTime { CMTime(microseconds: start.microseconds + duration.microseconds) }
+    public var end: CMTime { CMTime(microseconds: start.microseconds.saturatingAdding(duration.microseconds)) }
 }
 
 public enum AVMediaType: Sendable {
@@ -95,7 +102,7 @@ public final class AVURLAsset: AVAsset, @unchecked Sendable {
         }
 
         return try await Task.detached {
-            guard let extractor = MediaExtractor(reader: reader) else {
+            guard let extractor = MediaExtractor(source: reader.source) else {
                 throw AVAssetError.unreadable(url: reader.url)
             }
 
@@ -141,6 +148,8 @@ public final class NSKeyValueObservation {
     init(onInvalidate: @escaping () -> Void) {
         self.onInvalidate = onInvalidate
     }
+
+    var isValid: Bool { onInvalidate != nil }
 
     public func invalidate() {
         onInvalidate?()

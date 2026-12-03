@@ -87,7 +87,7 @@ extension VulkanGPUDevice {
         let isFullRange = color.range == fullRange
         properties.format.range = isFullRange ? VK_SAMPLER_YCBCR_RANGE_ITU_FULL : VK_SAMPLER_YCBCR_RANGE_ITU_NARROW
 
-        let isHD = Int(crop.w * Float(height)) >= 720
+        let isHD = crop.w * Float(height) >= 720
         let bt709 = VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_709
         let bt601 = VK_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_601
         properties.format.model = switch color.standard.flatMap(Self.matrixCoefficients(ofStandard:)) {
@@ -103,12 +103,16 @@ extension VulkanGPUDevice {
             return false
         }
 
-        if target.framebuffer == nil {
+        if
+            target.framebuffer == nil,
+            let targetWidth = UInt32(exactly: target.width),
+            let targetHeight = UInt32(exactly: target.height)
+        {
             target.framebuffer = makeFramebuffer(
                 view: target.view,
                 renderPass: renderPass,
-                width: UInt32(target.width),
-                height: UInt32(target.height)
+                width: targetWidth,
+                height: targetHeight
             )
         }
 

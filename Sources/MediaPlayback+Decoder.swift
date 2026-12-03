@@ -49,8 +49,9 @@ extension MediaPlayback {
 
         /// Queues the first of `packets` when the codec has room.
         ///
-        /// Returns the bytes it took, or nil when it took none.
-        func feed(from packets: inout [Packet]) -> Int? {
+        /// Returns the bytes it took, or nil when it took none. A packet larger than the codec's input buffer fails,
+        /// since a cut sample decodes as a corrupt frame.
+        func feed(from packets: inout [Packet]) throws(Failure) -> Int? {
             if inputEnded {
                 return nil
             }
@@ -69,10 +70,12 @@ extension MediaPlayback {
                 return nil
             }
 
-            let byteCount = min(packet.bytes.count, capacity)
-            packet.bytes.withUnsafeBytes {
-                buffer.update(from: $0.bindMemory(to: UInt8.self).baseAddress!, count: byteCount)
+            if packet.bytes.count > capacity {
+                throw .decoderInputTooLarge
             }
+
+            let byteCount = packet.bytes.count
+            UnsafeMutableRawBufferPointer(start: buffer, count: byteCount).copyBytes(from: packet.bytes)
 
             let flags = packet.isEnd ? UInt32(AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) : 0
             let presentationTime = UInt64(max(packet.microseconds, 0))
@@ -87,10 +90,12 @@ extension MediaPlayback {
     struct AudioState {
         var channelCount = 2
         var sampleRate = 44100
-        var isFloat = false
+        var encoding = PCMEncoding.int16
+
         var stretch: TimeStretch?
         /// Stretched stereo samples the ring had no room for yet.
         var pending: [Float] = []
+
         /// Decoded audio before this time is dropped, after a seek.
         var trimBefore: Int64?
         /// Where the next audio written starts, for an output made later.

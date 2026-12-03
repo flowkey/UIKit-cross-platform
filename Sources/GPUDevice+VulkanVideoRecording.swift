@@ -16,6 +16,10 @@ extension VulkanVideoConverter {
         framebuffer: VkFramebuffer,
         commandBuffer: VkCommandBuffer
     ) -> (@Sendable () -> Void)? {
+        guard let targetWidth = UInt32(exactly: target.width), let targetHeight = UInt32(exactly: target.height) else {
+            return nil
+        }
+
         let functions = context.functions
         let device = context.device
         let setLayouts: [VulkanNullable<VkDescriptorSetLayout>] = [setLayout]
@@ -52,7 +56,7 @@ extension VulkanVideoConverter {
         var clearValue = VkClearValue()
         clearValue.color = VkClearColorValue(float32: (0, 0, 0, 1))
 
-        let extent = VkExtent2D(width: UInt32(target.width), height: UInt32(target.height))
+        let extent = VkExtent2D(width: targetWidth, height: targetHeight)
         let area = VkRect2D(offset: VkOffset2D(x: 0, y: 0), extent: extent)
         let clearValues = [clearValue]
         VulkanCoreCmdBeginRenderPass(

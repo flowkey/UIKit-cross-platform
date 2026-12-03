@@ -19,7 +19,9 @@ final class VideoImageReader: @unchecked Sendable {
 
         var reader: OpaquePointer?
         guard
-            AImageReader_newWithUsage(Int32(width), Int32(height), format, usage, maxImages, &reader) == AMEDIA_OK,
+            let width = Int32(exactly: width),
+            let height = Int32(exactly: height),
+            AImageReader_newWithUsage(width, height, format, usage, maxImages, &reader) == AMEDIA_OK,
             let reader
         else {
             return nil
@@ -54,6 +56,12 @@ final class MediaPlayback: @unchecked Sendable {
     /// Called on the main thread when the end is reached.
     var onEnd: (@MainActor () -> Void)?
     var onFailure: (@MainActor () -> Void)?
+
+    /// Why decoding stopped, which fails the player.
+    enum Failure: Error {
+        case unsupportedAudioFormat
+        case decoderOutputOutOfBounds
+    }
 
     struct Packet {
         var bytes: [UInt8]

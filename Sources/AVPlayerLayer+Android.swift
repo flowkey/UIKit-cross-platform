@@ -111,7 +111,10 @@ public final class AVPlayerLayer: CALayer {
         }
 
         var crop = AImageCropRect()
-        if AImage_getCropRect(image, &crop) != AMEDIA_OK || crop.right <= crop.left || crop.bottom <= crop.top {
+        let hasCrop = AImage_getCropRect(image, &crop) == AMEDIA_OK
+        let cropFitsWidth = 0 <= crop.left && crop.left < crop.right && crop.right <= width
+        let cropFitsHeight = 0 <= crop.top && crop.top < crop.bottom && crop.bottom <= height
+        if !(hasCrop && cropFitsWidth && cropFitsHeight) {
             crop = AImageCropRect(left: 0, top: 0, right: width, bottom: height)
         }
 
@@ -163,7 +166,7 @@ public final class AVPlayerLayer: CALayer {
             return
         }
 
-        nextFrame += 1
+        nextFrame = (nextFrame + 1) % frames.count
         shownFrame = target
     }
 }

@@ -45,7 +45,7 @@ extension MediaPlayback {
 
         if let pending = video.pendingOutput {
             if let target = videoSeekTarget {
-                let isBeforeTarget = pending.microseconds < target.microseconds - target.tolerance
+                let isBeforeTarget = pending.microseconds < target.microseconds.saturatingSubtracting(target.tolerance)
                 _ = AMediaCodec_releaseOutputBuffer(video.codec, pending.index, !isBeforeTarget)
                 video.pendingOutput = nil
 
@@ -58,9 +58,9 @@ extension MediaPlayback {
                 progressed = true
             } else if isRunning {
                 let now = currentMicroseconds()
-                if pending.microseconds <= now + 4_000 {
+                if pending.microseconds <= now.saturatingAdding(4_000) {
                     // A frame more than a few frames late is dropped instead of shown.
-                    let isLate = pending.microseconds < now - 70_000
+                    let isLate = pending.microseconds < now.saturatingSubtracting(70_000)
                     _ = AMediaCodec_releaseOutputBuffer(video.codec, pending.index, !isLate)
                     video.pendingOutput = nil
                     if !isLate {
@@ -69,7 +69,7 @@ extension MediaPlayback {
 
                     progressed = true
                 } else {
-                    waitMicroseconds = min(waitMicroseconds, pending.microseconds - now)
+                    waitMicroseconds = min(waitMicroseconds, pending.microseconds.saturatingSubtracting(now))
                 }
             }
         } else if video.outputEnded, videoSeekTarget != nil {

@@ -102,7 +102,7 @@ extension MediaPlayback {
 
         let size = max(Int(AMediaExtractor_getSampleSize(extractor.extractor)), 0)
         packet.bytes = [UInt8](unsafeUninitializedCapacity: size) { buffer, count in
-            count = max(0, AMediaExtractor_readSampleData(extractor.extractor, buffer.baseAddress, size))
+            count = min(max(0, AMediaExtractor_readSampleData(extractor.extractor, buffer.baseAddress, size)), size)
         }
 
         packet.microseconds = AMediaExtractor_getSampleTime(extractor.extractor)

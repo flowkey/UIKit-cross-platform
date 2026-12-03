@@ -70,7 +70,8 @@ class MediaReader(sdlView: SDLActivity, url: String) {
     }
 
     /**
-     * Copies `byteCount` bytes at `position` into `buffer`, and fewer only at the end of the file.
+     * Copies up to `byteCount` bytes at `position` into `buffer`, at most `MAXIMUM_READ`, and fewer at the end of the
+     * file.
      *
      * Returns the number of bytes copied, 0 at the end of the file, or -2 on an error.
      * The demuxer takes a short read for an error.

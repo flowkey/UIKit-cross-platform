@@ -36,7 +36,7 @@ public final class AVPlayer {
     let playback: MediaPlayback?
     private var isWaitingForData = false
 
-    private var observers: [Int: (keyPath: AnyKeyPath, notify: () -> Void)] = [:]
+    private var observers: [Int: (keyPath: AnyKeyPath, notify: (AVPlayer) -> Void)] = [:]
     private var lastObserverIdentifier = 0
 
     public init(playerItem: AVPlayerItem?) {
@@ -150,19 +150,31 @@ public final class AVPlayer {
         _ keyPath: KeyPath<AVPlayer, Value>,
         changeHandler: @escaping (AVPlayer, NSKeyValueObservedChange<Value>) -> Void
     ) -> NSKeyValueObservation {
-        lastObserverIdentifier += 1
+        lastObserverIdentifier &+= 1
         let identifier = lastObserverIdentifier
-        let notify: () -> Void = { [unowned self] in changeHandler(self, NSKeyValueObservedChange()) }
-        observers[identifier] = (keyPath, notify)
 
-        return NSKeyValueObservation { [weak self] in
-            MainActor.assumeIsolated { _ = self?.observers.removeValue(forKey: identifier) }
+        // An observation may be released off the main thread, so its entry goes on the next main turn.
+        let observation = NSKeyValueObservation { [weak self] in
+            guard let self else {
+                return
+            }
+
+            Task { @MainActor in _ = self.observers.removeValue(forKey: identifier) }
         }
+
+        let notify: (AVPlayer) -> Void = { [weak observation] player in
+            if observation?.isValid == true {
+                changeHandler(player, NSKeyValueObservedChange())
+            }
+        }
+
+        observers[identifier] = (keyPath, notify)
+        return observation
     }
 
     private func notifyObservers(of keyPath: AnyKeyPath) {
         for observer in observers.values where observer.keyPath == keyPath {
-            observer.notify()
+            observer.notify(self)
         }
     }
 }
