@@ -20,6 +20,7 @@ extension MediaPlayback {
             var bufferInfo = AMediaCodecBufferInfo()
             let index = AMediaCodec_dequeueOutputBuffer(video.codec, &bufferInfo, 0)
             if index >= 0 {
+                video.hasOutput = true
                 if bufferInfo.flags & UInt32(AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) != 0 {
                     video.outputEnded = true
                     _ = AMediaCodec_releaseOutputBuffer(video.codec, Int(index), false)
@@ -41,6 +42,7 @@ extension MediaPlayback {
                 )
 
                 AMediaFormat_delete(format)
+                video.hasOutput = true
                 shared.withLock { $0.videoColor = color }
                 progressed = true
             }

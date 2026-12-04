@@ -24,8 +24,10 @@ struct SeekTests {
 
     /// A decoder that takes no input after a flush, as a Nokia X20's sometimes did, is replaced by a new one.
     @Test func aDecoderThatTakesNoInputAfterAFlushIsReplaced() async throws {
-        let player = try SeekingPlayer(firstVideoCodecIsStopped: true)
+        let player = try SeekingPlayer()
+        #expect(await player.waitForFrame(at: 0))
 
+        player.probe.stopFirstVideoCodec()
         player.playback.seek(to: 2_500_000, tolerance: 0)
         #expect(await player.waitForFrame(at: 2_500_000))
         #expect(player.probe.videoDecoderCount.load(ordering: .relaxed) == 2)
@@ -92,8 +94,8 @@ struct SeekTests {
         let player = try SeekingPlayer()
         #expect(await player.waitForFrame(at: 0))
 
-        // Each read takes 2 ms, so the decoder is still on its way when the second seek comes.
-        player.probe.readDelayMicroseconds.store(2_000, ordering: .relaxed)
+        // Each read takes 10 ms, so the decoder is still on its way when the second seek comes.
+        player.probe.readDelayMicroseconds.store(10_000, ordering: .relaxed)
         player.playback.seek(to: 2_900_000, tolerance: 0)
         #expect(await wait(seconds: 10, until: { player.shownFrames.contains(where: { $0 >= 2_000_000 }) }))
 
@@ -101,6 +103,17 @@ struct SeekTests {
         player.playback.seek(to: 2_400_000, tolerance: 0)
         #expect(await player.waitForFrame(at: 2_400_000))
         #expect(player.playback.shared.withLock { $0.generation } == generation)
+        await player.stop()
+    }
+
+    /// A decoder flushed before its first output could lose its codec-specific data, so a seek then makes a new one.
+    @Test func aSeekBeforeTheFirstFrameMakesANewDecoder() async throws {
+        let player = try SeekingPlayer(readsAreHeld: true)
+        player.playback.seek(to: 2_500_000, tolerance: 0)
+        player.probe.readsAreHeld.store(false, ordering: .releasing)
+
+        #expect(await player.waitForFrame(at: 2_500_000))
+        #expect(player.probe.videoDecoderCount.load(ordering: .relaxed) == 2)
         await player.stop()
     }
 
@@ -119,88 +132,6 @@ struct SeekTests {
 
         #expect(player.shownFrames.count - shownCount >= 3)
         await player.stop()
-    }
-}
-
-/// A paused player of `video.mp4`, which records the time of each frame it shows.
-@MainActor
-final class SeekingPlayer {
-    let playback: MediaPlayback
-    let probe: DecoderProbe
-    private(set) var shownFrames: [Int64] = []
-
-    /// A stopped codec takes no input, as the X20's took none after a flush.
-    init(firstVideoCodecIsStopped: Bool = false) throws {
-        let probe = DecoderProbe(firstVideoCodecIsStopped: firstVideoCodecIsStopped)
-        self.probe = probe
-        let onRelease: @Sendable () -> Void = { probe.sourceIsReleased.store(true, ordering: .releasing) }
-        let file = try testMediaSource(named: "video.mp4", onRelease: onRelease)
-        let source = MediaSource(size: file.size, read: { position, destination, byteCount in
-            while probe.readsAreHeld.load(ordering: .acquiring) {
-                usleep(1_000)
-            }
-
-            usleep(UInt32(probe.readDelayMicroseconds.load(ordering: .relaxed)))
-
-            return file.read(position, destination, byteCount)
-        })
-
-        playback = MediaPlayback(source: source, makeDecoder: { probe.makeDecoder(format: $0, window: $1) })
-        playback.onFrame = { [weak self] in self?.takeImages() }
-    }
-
-    /// Stops the player and waits until it has let go of its decoders and the file.
-    ///
-    /// A test process that exits while a codec is being deleted crashes in the codec's own threads.
-    func stop() async {
-        playback.stop()
-        _ = await wait(seconds: 10, until: { probe.sourceIsReleased.load(ordering: .acquiring) })
-    }
-
-    /// Waits until the frame at `microseconds` is shown. Returns whether it was.
-    func waitForFrame(at microseconds: Int64) async -> Bool {
-        let frameDuration: Int64 = 33_333
-        let frames = microseconds ..< microseconds + frameDuration
-        return await wait(seconds: 10, until: { shownFrames.contains(where: { frames.contains($0) }) })
-    }
-
-    /// Takes every image in the reader, in the order the decoder rendered them.
-    private func takeImages() {
-        guard let reader = playback.imageReader else {
-            return
-        }
-
-        var image: OpaquePointer?
-        while AImageReader_acquireNextImage(reader.reader, &image) == AMEDIA_OK, let acquiredImage = image {
-            var nanoseconds: Int64 = 0
-            _ = AImage_getTimestamp(acquiredImage, &nanoseconds)
-            shownFrames.append(nanoseconds / 1000)
-            AImage_delete(acquiredImage)
-            image = nil
-        }
-    }
-}
-
-final class DecoderProbe: Sendable {
-    let videoDecoderCount = Atomic(0)
-    /// Holds the demuxer in its next read until it is false again.
-    let readsAreHeld = Atomic(false)
-    let readDelayMicroseconds = Atomic(0)
-    let sourceIsReleased = Atomic(false)
-    private let firstVideoCodecIsStopped: Bool
-
-    init(firstVideoCodecIsStopped: Bool) {
-        self.firstVideoCodecIsStopped = firstVideoCodecIsStopped
-    }
-
-    func makeDecoder(format: OpaquePointer, window: OpaquePointer?) -> MediaPlayback.Decoder? {
-        let decoder = MediaPlayback.Decoder(format: format, window: window)
-        let isFirstVideoDecoder = window != nil && videoDecoderCount.add(1, ordering: .relaxed).newValue == 1
-        if isFirstVideoDecoder, firstVideoCodecIsStopped, let decoder {
-            _ = AMediaCodec_stop(decoder.codec)
-        }
-
-        return decoder
     }
 }
 #endif

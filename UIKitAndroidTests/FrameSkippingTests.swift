@@ -44,7 +44,8 @@ struct FrameSkippingTests {
 
         #expect(decoding.skipDisposableVideoPackets() == 20)
         #expect(decoding.videoPackets.map { $0.microseconds } == [300_000, 400_000])
-        #expect(decoder.decodedUpTo == 200_000)
+        #expect(decoder.decodedUpTo > 200_000)
+        #expect(!decodesOn(to: 200_000, from: decoder.decodedUpTo, syncSample: nil))
     }
 
     /// The target itself is decoded, even when nothing refers to it.

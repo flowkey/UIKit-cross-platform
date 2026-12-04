@@ -110,12 +110,11 @@ extension MediaPlayback {
         }
 
         if decoding.video?.takesNoInputAfterFlush == true {
-            remakeVideoDecoder(&decoding)
+            // A Nokia X20's `c2.qti.avc.decoder` (Snapdragon 480) sometimes took no input again after a flush.
+            remakeVideoDecoder(&decoding, because: "it took no input after a flush")
         }
 
-        // Audio before a seek's target is dropped, so it waits for the video to get there. A seek back to where the
-        // video decoder is yet to go then decodes on, which it couldn't once the audio had passed it.
-        while decoding.videoSeekTarget == nil, let bytes = try decoding.audio?.feed(from: &decoding.audioPackets) {
+        while !decoding.audioIsHeld, let bytes = try decoding.audio?.feed(from: &decoding.audioPackets) {
             fedBytes += bytes
         }
 
@@ -168,7 +167,7 @@ extension MediaPlayback {
         }
 
         let starved = if decoding.audio != nil {
-            !audioEnded && bufferedFrames == 0
+            !audioEnded && bufferedFrames == 0 && !decoding.audioIsHeld
         } else {
             !videoEnded && decoding.video?.pendingOutput == nil && shared.withLock { $0.videoPackets.isEmpty }
         }

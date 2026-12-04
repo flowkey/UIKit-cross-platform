@@ -87,6 +87,11 @@ extension MediaPlayback {
         decoding.audioPackets.removeAll()
         demuxWake.signal()
 
+        // Android leaves a codec flushed before its first output without its codec-specific data, unless it keeps it.
+        if decoding.video?.hasOutput == false {
+            remakeVideoDecoder(&decoding, because: "it gave no output before a seek")
+        }
+
         // Until they take a packet, the decoders are taken to be at `target`, which they pass on the way.
         for decoder in [decoding.video, decoding.audio].compactMap({ $0 }) {
             decoder.flush()
@@ -94,16 +99,17 @@ extension MediaPlayback {
         }
     }
 
-    /// Replaces the video decoder with a new one, which takes the packets the old one didn't.
+    /// Replaces the video decoder with a new one, which takes the packets the old one didn't, from a sync sample.
     ///
-    /// A Nokia X20's `c2.qti.avc.decoder` (Snapdragon 480) sometimes took no input again after a flush, so its seek
-    /// never showed a frame. The old decoder goes first, as the reader's window takes one producer at a time.
-    func remakeVideoDecoder(_ decoding: inout DecodingState) {
-        print("The video decoder took no input after a flush, so a new one is made")
+    /// The old decoder goes first, as the reader's window takes one producer at a time.
+    func remakeVideoDecoder(_ decoding: inout DecodingState, because reason: String) {
+        print("A new video decoder is made, as \(reason)")
         let decodedUpTo = decoding.video?.decodedUpTo ?? 0
         decoding.video = nil
         decoding.video = decoding.videoFormat.flatMap { makeDecoder($0, decoding.imageReader?.window) }
         decoding.video?.decodedUpTo = decodedUpTo
+        // As a flushed one, it takes its output to start at its first packet.
+        decoding.video?.flush()
         if decoding.video == nil {
             onMain { $0.onFailure?() }
         }

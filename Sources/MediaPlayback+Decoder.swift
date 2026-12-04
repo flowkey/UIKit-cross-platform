@@ -11,12 +11,16 @@ extension MediaPlayback {
         var outputEnded = false
         /// A dequeued output buffer waiting for its presentation time.
         var pendingOutput: (index: Int, microseconds: Int64)?
-        /// Microseconds after the last output, for deciding whether a seek can decode forward.
+        /// Microseconds past which the decoder's output goes on, for deciding whether a seek can decode forward.
+        ///
+        /// It is the last frame's time, a skipped frame's time plus one, or a restart's target until the first packet.
         var decodedUpTo: Int64 = 0
-        /// The time of the last packet the codec took since it started or was flushed.
+        /// The latest time of the packets the codec took since it started or was flushed.
         var fedUpTo: Int64 = .min
         /// Whether the codec has taken no input since it was flushed.
         private(set) var isAwaitingInputAfterFlush = false
+        /// Whether the codec has given a frame or its output format.
+        var hasOutput = false
         /// When the flushed codec, with a packet to take, first had no input buffer for it.
         private var inputWaitStart: Int64?
 
@@ -43,7 +47,11 @@ extension MediaPlayback {
 
         func flush() {
             pendingOutput = nil
-            _ = AMediaCodec_flush(codec)
+            // A codec flushed before it took anything would only lose the codec-specific data it is yet to take.
+            if fedUpTo != .min || hasOutput {
+                _ = AMediaCodec_flush(codec)
+            }
+
             inputEnded = false
             outputEnded = false
             isAwaitingInputAfterFlush = true
@@ -89,15 +97,6 @@ extension MediaPlayback {
                 return nil
             }
 
-            if isAwaitingInputAfterFlush {
-                // Its output starts at this packet, the sync sample the demuxer went back to.
-                decodedUpTo = min(decodedUpTo, packet.microseconds)
-            }
-
-            isAwaitingInputAfterFlush = false
-            inputWaitStart = nil
-            fedUpTo = max(fedUpTo, packet.microseconds)
-
             var capacity = 0
             guard let buffer = AMediaCodec_getInputBuffer(codec, Int(index), &capacity) else {
                 return nil
@@ -113,6 +112,15 @@ extension MediaPlayback {
             let flags = packet.isEnd ? UInt32(AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) : 0
             let presentationTime = UInt64(max(packet.microseconds, 0))
             _ = AMediaCodec_queueInputBuffer(codec, Int(index), 0, byteCount, presentationTime, flags)
+
+            if isAwaitingInputAfterFlush {
+                // Its output starts at this packet, the sync sample the demuxer went back to.
+                decodedUpTo = min(decodedUpTo, packet.microseconds)
+            }
+
+            isAwaitingInputAfterFlush = false
+            inputWaitStart = nil
+            fedUpTo = max(fedUpTo, packet.microseconds)
 
             inputEnded = packet.isEnd
             packets.removeFirst()
@@ -130,6 +138,19 @@ extension MediaPlayback {
         var audioState = AudioState()
         /// The seek whose frame isn't shown yet.
         var videoSeekTarget: (microseconds: Int64, tolerance: Int64)?
+        /// Whether audio waits for the video seek's frame, which it does for at most a second.
+        ///
+        /// Audio before a seek's target is dropped, so it waits for the video to get there. A seek back to where the
+        /// video decoder is yet to go then decodes on, which it couldn't once the audio had passed it. The second keeps
+        /// a video track that ends before the audio, or a decoder that shows nothing, from silencing it for good.
+        var audioIsHeld: Bool {
+            guard videoSeekTarget != nil, let videoSeekStart else {
+                return false
+            }
+
+            return MediaPlayback.nanoseconds().saturatingSubtracting(videoSeekStart.nanoseconds) < 1_000_000_000
+        }
+
         /// When that seek started, and the frame on screen then.
         var videoSeekStart: (nanoseconds: Int64, shownFrame: Int64?)?
         /// The time of the video frame last rendered into the reader.
@@ -158,7 +179,7 @@ extension MediaPlayback {
             var skippedBytes = 0
             while let packet = videoPackets.first, packet.isDisposable, packet.microseconds < firstShown {
                 // A seek back to a skipped frame restarts, so the decoder counts as past it.
-                video.decodedUpTo = max(video.decodedUpTo, packet.microseconds)
+                video.decodedUpTo = max(video.decodedUpTo, packet.microseconds.saturatingAdding(1))
                 skippedBytes += packet.bytes.count
                 videoPackets.removeFirst()
             }
