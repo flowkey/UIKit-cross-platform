@@ -22,7 +22,7 @@ public final class AVPlayerLayer: CALayer {
 
             targets.removeAll()
             undrawnImage = nil
-            wrappedBuffers.removeAll()
+            frameTextures = VideoFrameTextures()
             shownTarget = nil
             CALayer.layerTreeIsDirty = true
         }
@@ -41,8 +41,7 @@ public final class AVPlayerLayer: CALayer {
     /// The decoder's newest image, until a frame's pass draws it.
     var undrawnImage: AcquiredImage?
 
-    /// The decoder's buffers, each made a texture the first time it is shown.
-    var wrappedBuffers: [OpaquePointer: VideoFrameTexture] = [:]
+    var frameTextures = VideoFrameTextures()
     var converter: VideoFrameConverter?
 
     override func renderContent(at origin: CGPoint, opacity: Float, renderer: GPURenderer) {
