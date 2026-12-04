@@ -17,6 +17,40 @@ struct PlaybackTests {
         #expect(await wait(seconds: 10, until: { player.status == .readyToPlay }))
     }
 
+    /// A player that played to the end reports the file's duration, as AVFoundation does.
+    ///
+    /// Apps compare that time with the duration to see that the end was reached. The last audio heard ends earlier.
+    @Test(arguments: ["audio-only.m4a", "video.mp4"])
+    func theTimeAtTheEndIsTheDuration(file: String) async throws {
+        let extractor = try #require(MediaExtractor(source: try testMediaSource(named: file, onRelease: {})))
+        let durationMicroseconds = try #require(extractor.tracks.lazy.map { $0.durationMicroseconds }.max())
+
+        let playback = MediaPlayback(source: try testMediaSource(named: file, onRelease: {}))
+        let player = AVPlayer(playerItem: nil, playback: playback)
+        player.actionAtItemEnd = .pause
+        #expect(await wait(seconds: 10, until: { player.status == .readyToPlay }))
+
+        player.play()
+        #expect(await wait(seconds: 10, until: { player.rate == 0 }))
+        #expect(player.currentTime() == CMTime(microseconds: durationMicroseconds))
+    }
+
+    /// A seek back from the end plays on from the seek's target.
+    @Test func aSeekFromTheEndPlaysOnFromItsTarget() async throws {
+        let playback = MediaPlayback(source: try testMediaSource(named: "video.mp4", onRelease: {}))
+        let player = AVPlayer(playerItem: nil, playback: playback)
+        player.actionAtItemEnd = .pause
+        #expect(await wait(seconds: 10, until: { player.status == .readyToPlay }))
+
+        player.play()
+        #expect(await wait(seconds: 10, until: { player.rate == 0 }))
+
+        player.seek(to: CMTime(seconds: 1, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
+        player.play()
+        #expect(await wait(seconds: 10, until: { player.currentTime().microseconds > 1_000_000 }))
+        #expect(player.currentTime().microseconds < 2_000_000)
+    }
+
     /// A paused seek shows its frame, so the image is in the reader when the layer is told to draw it.
     @Test func eachShownFrameIsInTheReader() async throws {
         let playback = MediaPlayback(source: try testMediaSource(named: "video.mp4", onRelease: {}))

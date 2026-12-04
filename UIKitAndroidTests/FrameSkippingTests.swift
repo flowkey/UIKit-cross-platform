@@ -33,7 +33,14 @@ struct FrameSkippingTests {
     /// A seek drops the frames before its target that nothing refers to instead of decoding them.
     @Test func aSeekSkipsTheFramesBeforeItsTargetNothingRefersTo() throws {
         let decoder = try anyDecoder()
-        var decoding = MediaPlayback.DecodingState(videoFormat: nil, imageReader: nil, video: decoder, audio: nil)
+        var decoding = MediaPlayback.DecodingState(
+            durationMicroseconds: 0,
+            videoFormat: nil,
+            imageReader: nil,
+            video: decoder,
+            audio: nil
+        )
+
         decoding.videoSeekTarget = (900_000, 0)
         decoding.videoPackets = [
             packet(at: 100_000, isDisposable: true),
@@ -51,7 +58,14 @@ struct FrameSkippingTests {
     /// The target itself is decoded, even when nothing refers to it.
     @Test func aSeekDecodesItsTarget() throws {
         let decoder = try anyDecoder()
-        var decoding = MediaPlayback.DecodingState(videoFormat: nil, imageReader: nil, video: decoder, audio: nil)
+        var decoding = MediaPlayback.DecodingState(
+            durationMicroseconds: 0,
+            videoFormat: nil,
+            imageReader: nil,
+            video: decoder,
+            audio: nil
+        )
+
         decoding.videoSeekTarget = (900_000, 0)
         decoding.videoPackets = [packet(at: 900_000, isDisposable: true)]
 

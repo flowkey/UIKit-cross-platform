@@ -16,7 +16,14 @@ struct SyncSampleIntervalTests {
     }
 
     private func interval(afterSyncSamplesAt times: [Int64]) -> Int64? {
-        var decoding = MediaPlayback.DecodingState(videoFormat: nil, imageReader: nil, video: nil, audio: nil)
+        var decoding = MediaPlayback.DecodingState(
+            durationMicroseconds: 0,
+            videoFormat: nil,
+            imageReader: nil,
+            video: nil,
+            audio: nil
+        )
+
         let packets = times.map { MediaPlayback.Packet(bytes: [], microseconds: $0, isEnd: false, isSync: true) }
         decoding.take(videoPackets: packets)
         return decoding.syncSampleInterval

@@ -20,6 +20,7 @@ extension MediaPlayback {
         let speed = shared.withLock { $0.speed }
         audioOutput.withLock { $0?.discard(startingAt: target, speed: speed) }
         decoding.reportedEnd = false
+        clock.withLock { $0.endMicroseconds = nil }
         if decoding.video == nil {
             endClockSeek(to: target)
         }
