@@ -71,6 +71,18 @@ extension MediaPlayback {
         playbackWake.signal()
     }
 
+    /// Lets the clock run on from now, after the seek to `target`, unless a newer seek has replaced it.
+    func endClockSeek(to target: Int64) {
+        clock.withLock { clock in
+            guard clock.seekTarget == target else {
+                return
+            }
+
+            clock.seekTarget = nil
+            clock.anchorNanoseconds = Self.nanoseconds()
+        }
+    }
+
     func currentMicroseconds() -> Int64 {
         let state = clock.withLock { $0 }
         if let seekTarget = state.seekTarget {

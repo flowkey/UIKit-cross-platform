@@ -16,7 +16,7 @@ extension MediaPlayback {
         waitMicroseconds: inout Int64
     ) -> Bool {
         var progressed = false
-        if video.pendingOutput == nil, !video.outputEnded {
+        if video.pendingOutput == nil, !video.outputEnded, !video.isStalled() {
             var bufferInfo = AMediaCodecBufferInfo()
             let index = AMediaCodec_dequeueOutputBuffer(video.codec, &bufferInfo, 0)
             if index >= 0 {
@@ -65,7 +65,7 @@ extension MediaPlayback {
 
                 if use == .showAndEndSeek {
                     videoSeekTarget = nil
-                    clock.withLock { $0.seekTarget = nil }
+                    endClockSeek(to: target.microseconds)
                 }
 
                 progressed = true
@@ -85,9 +85,9 @@ extension MediaPlayback {
                     waitMicroseconds = min(waitMicroseconds, pending.microseconds.saturatingSubtracting(now))
                 }
             }
-        } else if video.outputEnded, videoSeekTarget != nil {
+        } else if video.outputEnded, let target = videoSeekTarget {
             videoSeekTarget = nil
-            clock.withLock { $0.seekTarget = nil }
+            endClockSeek(to: target.microseconds)
         }
 
         return progressed

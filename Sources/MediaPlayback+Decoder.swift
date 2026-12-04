@@ -23,8 +23,11 @@ extension MediaPlayback {
         var hasOutput = false
         /// When the flushed codec, with a packet to take, first had no input buffer for it.
         private var inputWaitStart: Int64?
+        /// Whether the codec is treated as stalled, taking no input and giving no output, as tests have it.
+        let isStalled: @Sendable () -> Bool
 
-        init?(format: OpaquePointer, window: OpaquePointer?) {
+        init?(format: OpaquePointer, window: OpaquePointer?, isStalled: @escaping @Sendable () -> Bool = { false }) {
+            self.isStalled = isStalled
             var mime: UnsafePointer<CChar>?
             guard
                 AMediaFormat_getString(format, AMEDIAFORMAT_KEY_MIME, &mime),
@@ -88,7 +91,7 @@ extension MediaPlayback {
                 return nil
             }
 
-            let index = AMediaCodec_dequeueInputBuffer(codec, 0)
+            let index = isStalled() ? -1 : AMediaCodec_dequeueInputBuffer(codec, 0)
             guard index >= 0 else {
                 if isAwaitingInputAfterFlush, inputWaitStart == nil {
                     inputWaitStart = MediaPlayback.nanoseconds()

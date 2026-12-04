@@ -27,7 +27,7 @@ struct SeekTests {
         let player = try SeekingPlayer()
         #expect(await player.waitForFrame(at: 0))
 
-        player.probe.stopFirstVideoCodec()
+        player.probe.firstVideoDecoderIsStalled.store(true, ordering: .relaxed)
         player.playback.seek(to: 2_500_000, tolerance: 0)
         #expect(await player.waitForFrame(at: 2_500_000))
         #expect(player.probe.videoDecoderCount.load(ordering: .relaxed) == 2)
@@ -114,6 +114,35 @@ struct SeekTests {
 
         #expect(await player.waitForFrame(at: 2_500_000))
         #expect(player.probe.videoDecoderCount.load(ordering: .relaxed) == 2)
+        await player.stop()
+    }
+
+    /// A seek that shows its frame while a newer one waits leaves the time at the newer one's target.
+    @Test func aSeekThatEndsUnderANewerOneKeepsTheNewerTarget() async throws {
+        let player = try SeekingPlayer()
+        player.playback.seek(to: 2_900_000, tolerance: 0)
+        #expect(await player.waitForFrame(at: 2_900_000))
+
+        // A seek back shows no frames on the way, so the newer seek waits for the older one's own frame.
+        var seekTargetAtOlderFrame: Int64?
+        player.onShownFrame = { frame in
+            if frame == 1_500_000 {
+                seekTargetAtOlderFrame = player.playback.clock.withLock { $0.seekTarget }
+            }
+        }
+
+        // Each read takes 1 ms, so the newer seek, 27 frames past its sync sample, is still decoding when the older
+        // seek's frame is taken here, even while other tests keep the main thread busy.
+        player.probe.readDelayMicroseconds.store(1_000, ordering: .relaxed)
+        player.probe.readsAreHeld.store(true, ordering: .releasing)
+        player.playback.seek(to: 1_500_000, tolerance: 0)
+        _ = await wait(seconds: 2, until: { player.playback.shared.withLock { $0.pendingSeek == nil } })
+        player.playback.seek(to: 900_000, tolerance: 0)
+        player.probe.readsAreHeld.store(false, ordering: .releasing)
+
+        #expect(await player.waitForFrame(at: 900_000))
+        #expect(seekTargetAtOlderFrame == 900_000)
+        #expect(player.playback.clock.withLock { $0.seekTarget } == nil)
         await player.stop()
     }
 

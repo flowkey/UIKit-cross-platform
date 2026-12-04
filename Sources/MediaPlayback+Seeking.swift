@@ -21,7 +21,7 @@ extension MediaPlayback {
         audioOutput.withLock { $0?.discard(startingAt: target, speed: speed) }
         decoding.reportedEnd = false
         if decoding.video == nil {
-            clock.withLock { $0.seekTarget = nil }
+            endClockSeek(to: target)
         }
     }
 
