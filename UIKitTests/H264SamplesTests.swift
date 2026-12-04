@@ -21,11 +21,10 @@ struct H264SamplesTests {
         #expect(!isDisposableH264Sample([0, 0, 0, 1, 0x65, 0x88, 0x84]))
     }
 
-    /// Samples straight from an MP4 track carry each unit's length instead of a start code.
-    @Test func lengthPrefixedUnitsAreRead() {
-        let delimiter: [UInt8] = [0, 0, 0, 2] + accessUnitDelimiter
-        #expect(isDisposableH264Sample(delimiter + [0, 0, 0, 2, 0x01, 0x9E]))
-        #expect(!isDisposableH264Sample(delimiter + [0, 0, 0, 2, 0x41, 0x9E]))
+    /// A 4-byte unit length of 256 to 511 starts like a start code, so a sample without a 4-byte start code is kept.
+    @Test func aLengthPrefixedReferenceSliceIsKept() {
+        let referencedSlice: [UInt8] = [0x41] + [UInt8](repeating: 0x9E, count: 256)
+        #expect(!isDisposableH264Sample([0, 0, 1, 1] + referencedSlice))
     }
 
     @Test func aSampleWithoutASliceIsKept() {
