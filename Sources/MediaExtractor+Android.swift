@@ -12,6 +12,8 @@ final class MediaReader: JNIObject, @unchecked Sendable {
 
     private(set) var url = ""
     private var buffer: UnsafeMutableRawPointer?
+    /// 16 MB of the file, read 64 KB at a time. The Kotlin reader keeps none.
+    private var blocks = ReadBlocks(blockSize: 64 * 1024, maximumBlockCount: 256)
 
     @MainActor
     convenience init(url: String) throws {
@@ -31,8 +33,12 @@ final class MediaReader: JNIObject, @unchecked Sendable {
     /// Copies `byteCount` bytes at `position` into `destination`, and fewer only at the end of the file.
     ///
     /// Returns the number of bytes copied, 0 at the end of the file, or a negative number on an error.
-    /// The Kotlin reader copies at most its buffer's size at a time, so a longer read takes several.
     func read(at position: Int64, into destination: UnsafeMutableRawPointer, byteCount: Int) -> Int {
+        blocks.read(at: position, into: destination, byteCount: byteCount, readBlock: readFromKotlin)
+    }
+
+    /// Reads as `read` does, from the Kotlin reader, which copies at most its buffer's size at a time.
+    private func readFromKotlin(at position: Int64, into destination: UnsafeMutableRawPointer, byteCount: Int) -> Int {
         guard let buffer else {
             return -2
         }

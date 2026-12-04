@@ -61,7 +61,11 @@ extension MediaPlayback {
             }
 
             let trackIndex = Int(AMediaExtractor_getSampleTrackIndex(extractor.extractor))
-            let packet = readPacket(from: extractor, trackIndex: trackIndex)
+            var packet = readPacket(from: extractor, trackIndex: trackIndex)
+            if trackIndex == videoTrack?.index, videoTrack?.mime == "video/avc" {
+                packet.isDisposable = isDisposableH264Sample(packet.bytes)
+            }
+
             reachedEnd = packet.isEnd
 
             shared.withLock { state in
@@ -105,7 +109,7 @@ extension MediaPlayback {
 
     /// The sample at the extractor's position, which it then advances past. A negative `trackIndex` is the end.
     private func readPacket(from extractor: MediaExtractor, trackIndex: Int) -> Packet {
-        var packet = Packet(bytes: [], microseconds: 0, isEnd: trackIndex < 0)
+        var packet = Packet(bytes: [], microseconds: 0, isEnd: trackIndex < 0, isSync: false)
         if trackIndex < 0 {
             return packet
         }
@@ -116,6 +120,8 @@ extension MediaPlayback {
         })
 
         packet.microseconds = AMediaExtractor_getSampleTime(extractor.extractor)
+        let flags = AMediaExtractor_getSampleFlags(extractor.extractor)
+        packet.isSync = flags & UInt32(AMEDIAEXTRACTOR_SAMPLE_FLAG_SYNC) != 0
         _ = AMediaExtractor_advance(extractor.extractor)
         return packet
     }

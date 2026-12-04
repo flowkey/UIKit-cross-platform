@@ -5,24 +5,6 @@ import Dispatch
 import Synchronization
 
 extension MediaPlayback {
-    /// What the decoding thread keeps from one turn of its loop to the next.
-    struct DecodingState {
-        let videoFormat: OpaquePointer?
-        let imageReader: VideoImageReader?
-        var video: Decoder?
-        var audio: Decoder?
-
-        var audioState = AudioState()
-        /// The seek whose frame isn't shown yet.
-        var videoSeekTarget: (microseconds: Int64, tolerance: Int64)?
-        var isWaiting = false
-        var reportedEnd = false
-
-        /// Demuxed packets taken from `shared`, waiting for room in their codec.
-        var videoPackets: [Packet] = []
-        var audioPackets: [Packet] = []
-    }
-
     func decodeLoop() {
         var setup = (isStopped: false, isKnown: false)
         while !setup.isKnown {
@@ -68,9 +50,14 @@ extension MediaPlayback {
     /// One turn of the decoding loop, which waits when nothing happened. Returns whether to go on.
     private func decodeTurn(_ decoding: inout DecodingState) -> Bool {
         let commands = shared.withLock { state in
-            // A seek waits until the one in flight shows its frame, then the newest is taken.
-            // Restarting the decoder for every scrub step would never finish one.
-            let seek = decoding.videoSeekTarget == nil ? state.pendingSeek : nil
+            // Packets are taken under the lock and fed outside it. A seek decides by the sync samples among them.
+            // A codec call can block, around a flush for example, and the main thread takes the same lock every frame.
+            decoding.take(videoPackets: state.videoPackets)
+            decoding.audioPackets.append(contentsOf: state.audioPackets)
+            state.videoPackets.removeAll(keepingCapacity: true)
+            state.audioPackets.removeAll(keepingCapacity: true)
+
+            let seek = state.pendingSeek.flatMap { seekStartsNow(to: $0.target, decoding: decoding) ? $0 : nil }
             defer {
                 if seek != nil {
                     state.pendingSeek = nil
@@ -117,21 +104,17 @@ extension MediaPlayback {
     ///
     /// `waitMicroseconds` shrinks to the time until a kept video frame is due.
     private func advance(_ decoding: inout DecodingState, waitMicroseconds: inout Int64) throws(Failure) -> Bool {
-        // Packets are taken under the lock and fed outside it.
-        // A codec call can block, around a flush for example, and the main thread takes the same lock every frame.
-        shared.withLock { state in
-            decoding.videoPackets.append(contentsOf: state.videoPackets)
-            decoding.audioPackets.append(contentsOf: state.audioPackets)
-            state.videoPackets.removeAll(keepingCapacity: true)
-            state.audioPackets.removeAll(keepingCapacity: true)
-        }
-
-        var fedBytes = 0
+        var fedBytes = decoding.skipDisposableVideoPackets()
         while let bytes = try decoding.video?.feed(from: &decoding.videoPackets) {
-            fedBytes += bytes
+            fedBytes += bytes + decoding.skipDisposableVideoPackets()
         }
 
-        while let bytes = try decoding.audio?.feed(from: &decoding.audioPackets) {
+        if decoding.video?.takesNoInputAfterFlush == true {
+            // A Nokia X20's `c2.qti.avc.decoder` (Snapdragon 480) sometimes took no input again after a flush.
+            remakeVideoDecoder(&decoding, because: "it took no input after a flush")
+        }
+
+        while !decoding.audioIsHeld, let bytes = try decoding.audio?.feed(from: &decoding.audioPackets) {
             fedBytes += bytes
         }
 
@@ -144,7 +127,12 @@ extension MediaPlayback {
 
         if
             let video = decoding.video,
-            advanceVideo(video, seekTarget: &decoding.videoSeekTarget, waitMicroseconds: &waitMicroseconds)
+            advanceVideo(
+                video,
+                seekTarget: &decoding.videoSeekTarget,
+                shownFrame: &decoding.shownVideoFrame,
+                waitMicroseconds: &waitMicroseconds
+            )
         {
             progressed = true
         }
@@ -179,7 +167,7 @@ extension MediaPlayback {
         }
 
         let starved = if decoding.audio != nil {
-            !audioEnded && bufferedFrames == 0
+            !audioEnded && bufferedFrames == 0 && !decoding.audioIsHeld
         } else {
             !videoEnded && decoding.video?.pendingOutput == nil && shared.withLock { $0.videoPackets.isEmpty }
         }
