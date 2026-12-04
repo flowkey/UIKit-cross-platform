@@ -21,6 +21,7 @@ extension MediaPlayback {
         }
 
         var decoding = DecodingState(
+            durationMicroseconds: extractor?.tracks.lazy.map { $0.durationMicroseconds }.max() ?? 0,
             videoFormat: videoFormat,
             imageReader: imageReader,
             video: videoFormat.flatMap { makeDecoder($0, imageReader?.window) },
@@ -163,6 +164,9 @@ extension MediaPlayback {
 
         if videoEnded, audioEnded, !decoding.reportedEnd {
             decoding.reportedEnd = true
+            // The last audio heard ends before the file does, by up to a frame or an audio packet.
+            let endMicroseconds = max(decoding.durationMicroseconds, currentMicroseconds())
+            clock.withLock { $0.endMicroseconds = endMicroseconds }
             onMain { $0.onEnd?() }
         }
 

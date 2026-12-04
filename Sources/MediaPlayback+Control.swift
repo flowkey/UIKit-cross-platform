@@ -89,6 +89,10 @@ extension MediaPlayback {
             return seekTarget
         }
 
+        if let endMicroseconds = state.endMicroseconds {
+            return endMicroseconds
+        }
+
         guard state.isRunning else {
             return state.anchorMicroseconds
         }

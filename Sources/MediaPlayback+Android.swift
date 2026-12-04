@@ -124,8 +124,13 @@ final class MediaPlayback: @unchecked Sendable {
         var speed: Double = 1
         var anchorMicroseconds: Int64 = 0
         var anchorNanoseconds: Int64 = 0
+
         /// The target of a seek whose frame is not shown yet. It is the time reported meanwhile.
         var seekTarget: Int64?
+        /// The time reported once playback reached the end, until the next seek.
+        ///
+        /// It is the file's duration, as AVFoundation reports, unless the clock already passed it.
+        var endMicroseconds: Int64?
     }
 
     /// Makes the decoders. The app always makes MediaCodec's, so `init` has a default. Only tests pass another.

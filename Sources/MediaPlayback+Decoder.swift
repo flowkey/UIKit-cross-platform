@@ -133,6 +133,8 @@ extension MediaPlayback {
 
     /// What the decoding thread keeps from one turn of its loop to the next.
     struct DecodingState {
+        /// The longest track's duration, as the file states it.
+        let durationMicroseconds: Int64
         let videoFormat: OpaquePointer?
         let imageReader: VideoImageReader?
         var video: Decoder?
