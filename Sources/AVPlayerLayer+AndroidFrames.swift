@@ -14,8 +14,13 @@ extension AVPlayerLayer {
         }
 
         var newestImage: OpaquePointer?
-        if AImageReader_acquireLatestImage(imageReader.reader, &newestImage) == AMEDIA_OK, let newestImage {
+        if
+            !frameTextures.importIsPending,
+            AImageReader_acquireLatestImage(imageReader.reader, &newestImage) == AMEDIA_OK,
+            let newestImage
+        {
             undrawnImage = AcquiredImage(image: newestImage, reader: imageReader)
+            frameTextures.imageWasTaken()
         }
 
         guard let ownedImage = undrawnImage else {
@@ -49,8 +54,9 @@ extension AVPlayerLayer {
             return nil
         }
 
-        let frame = frameTexture(
-            of: buffer,
+        let textures = frameTextures.texture(
+            of: ownedImage,
+            buffer: buffer,
             width: Int(width),
             height: Int(height),
             converter: converter,
@@ -58,7 +64,7 @@ extension AVPlayerLayer {
         )
 
         let target = nextTarget(width: pictureWidth, height: pictureHeight, device: converter.device)
-        guard let frame, let target else {
+        guard let (frame, keptTextureToCheck) = textures, let target else {
             return nil
         }
 
@@ -78,6 +84,15 @@ extension AVPlayerLayer {
             guard let self else {
                 return
             }
+
+            frameTextures.didDraw(
+                frame,
+                of: ownedImage,
+                keptTextureToCheck: keptTextureToCheck,
+                crop: textureCrop,
+                converter: converter,
+                pipeline: pipeline
+            )
 
             if undrawnImage === ownedImage {
                 undrawnImage = nil
@@ -109,39 +124,6 @@ extension AVPlayerLayer {
         let hasCrop = AImage_getCropRect(image, &crop) == AMEDIA_OK
         let decoderCrop = CropRect(left: crop.left, top: crop.top, right: crop.right, bottom: crop.bottom)
         return CropRect.picture(croppedTo: hasCrop ? decoderCrop : nil, width: width, height: height)
-    }
-
-    /// `buffer` as a texture sampled through `pipeline`, kept for the next time the decoder hands the buffer out.
-    private func frameTexture(
-        of buffer: OpaquePointer,
-        width: Int,
-        height: Int,
-        converter: VideoFrameConverter,
-        pipeline: VideoFrameConverter.Pipeline
-    ) -> VideoFrameTexture? {
-        if let wrapped = wrappedBuffers[buffer], wrapped.format == pipeline.format {
-            return wrapped
-        }
-
-        let texture = converter.device.makeTexture(
-            hardwareBuffer: buffer,
-            width: width,
-            height: height,
-            sampler: pipeline.sampler
-        )
-
-        guard let texture else {
-            return nil
-        }
-
-        // A decoder cycles a few dozen buffers. More than this means it has made others, and the old ones go.
-        if wrappedBuffers.count >= 64 {
-            wrappedBuffers.removeAll()
-        }
-
-        let frame = VideoFrameTexture(texture: texture, buffer: buffer, format: pipeline.format)
-        wrappedBuffers[buffer] = frame
-        return frame
     }
 
     /// The texture the next frame is drawn into, all made again when the picture's size changes.
