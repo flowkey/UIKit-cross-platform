@@ -1637,7 +1637,7 @@
 			repositoryURL = "https://github.com/flowkey/GPUCore.git";
 			requirement = {
 				kind = revision;
-				revision = 41b8d9a1d92eca44f140852c1d1bd7fc4ba5ac37;
+				revision = 9355c797eb47f4c4fed9b0d7045bc0a42fb97402;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
