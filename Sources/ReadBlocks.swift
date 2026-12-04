@@ -5,9 +5,9 @@
 struct ReadBlocks {
     let blockSize: Int
     let maximumBlockCount: Int
-    private var blocks: [Int64: [UInt8]] = [:]
-    /// The indices of the blocks kept, least recently used first.
-    private var useOrder: [Int64] = []
+    /// The blocks kept by index, each with the turn it was last used, so a read finds its block without a search.
+    private var blocks: [Int64: (bytes: [UInt8], lastUse: Int)] = [:]
+    private var useCount = 0
 
     init(blockSize: Int, maximumBlockCount: Int) {
         self.blockSize = blockSize
@@ -54,9 +54,9 @@ struct ReadBlocks {
         at index: Int64,
         readBlock: (_ position: Int64, _ destination: UnsafeMutableRawPointer, _ byteCount: Int) -> Int
     ) -> BlockRead {
-        if let bytes = blocks[index] {
-            useOrder.removeAll(where: { $0 == index })
-            useOrder.append(index)
+        useCount += 1
+        if let bytes = blocks[index]?.bytes {
+            blocks[index]?.lastUse = useCount
             return .success(bytes)
         }
 
@@ -73,13 +73,15 @@ struct ReadBlocks {
             return .failure(bytesRead)
         }
 
-        if useOrder.count >= maximumBlockCount, let leastRecentlyUsed = useOrder.first {
-            useOrder.removeFirst()
-            blocks[leastRecentlyUsed] = nil
+        // Searching for the least recently used block costs little beside the read that replaces it.
+        if
+            blocks.count >= maximumBlockCount,
+            let leastRecentlyUsed = blocks.min(by: { $0.value.lastUse < $1.value.lastUse })
+        {
+            blocks[leastRecentlyUsed.key] = nil
         }
 
-        blocks[index] = bytes
-        useOrder.append(index)
+        blocks[index] = (bytes, useCount)
         return .success(bytes)
     }
 

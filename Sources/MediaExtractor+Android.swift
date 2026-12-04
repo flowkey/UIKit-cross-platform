@@ -12,8 +12,8 @@ final class MediaReader: JNIObject, @unchecked Sendable {
 
     private(set) var url = ""
     private var buffer: UnsafeMutableRawPointer?
-    /// 2 MB of the file, read 64 KB at a time.
-    private var blocks = ReadBlocks(blockSize: 64 * 1024, maximumBlockCount: 32)
+    /// 16 MB of the file, read 64 KB at a time. The Kotlin reader keeps none.
+    private var blocks = ReadBlocks(blockSize: 64 * 1024, maximumBlockCount: 256)
 
     @MainActor
     convenience init(url: String) throws {
