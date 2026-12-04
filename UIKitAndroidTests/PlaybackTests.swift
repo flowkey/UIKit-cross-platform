@@ -47,7 +47,7 @@ private final class ShownFrames {
         var image: OpaquePointer?
         guard
             let reader = playback.imageReader,
-            AImageReader_acquireLatestImage(reader.reader, &image) == AMEDIA_OK
+            AImageReader_acquireNextImage(reader.reader, &image) == AMEDIA_OK
         else {
             missingImageCount += 1
             return

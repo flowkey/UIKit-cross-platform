@@ -28,8 +28,8 @@ import java.nio.ByteBuffer
  * The bytes of a media file for the native demuxer, from the network through a disk cache.
  *
  * The file is at an http or https URL or a local path.
- * Reads go through aligned blocks kept in memory. The demuxer alternates between the file's index and its samples,
- * and each of those jumps would otherwise reopen the connection.
+ * The native side keeps the blocks it reads, so a read that starts where the last one ended goes on with the open
+ * connection, and only a jump reopens it.
  */
 @Suppress("unused")
 class MediaReader(sdlView: SDLActivity, url: String) {
@@ -41,15 +41,6 @@ class MediaReader(sdlView: SDLActivity, url: String) {
     }
 
     val buffer: ByteBuffer = ByteBuffer.allocateDirect(MAXIMUM_READ)
-
-    /**
-     * Recently read blocks by index, least recently used first.
-     *
-     * The last block of the file may be shorter than the others.
-     */
-    private val blocks = object : LinkedHashMap<Long, ByteArray>(MAXIMUM_BLOCKS, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, ByteArray>) = size > MAXIMUM_BLOCKS
-    }
 
     /** Where the open data source reads next, or -1 when none is open. */
     private var openPosition = -1L
@@ -84,44 +75,26 @@ class MediaReader(sdlView: SDLActivity, url: String) {
             return 0
         }
 
+        val bytes = readRetrying(position, minOf(byteCount, MAXIMUM_READ)) ?: return -2
         buffer.clear()
-
-        var copied = 0
-        val wanted = minOf(byteCount, MAXIMUM_READ)
-        while (copied < wanted) {
-            val index = (position + copied) / BLOCK_SIZE
-            val block = blocks[index] ?: readBlockRetrying(index)?.also { blocks[index] = it } ?: return -2
-            val offset = (position + copied - index * BLOCK_SIZE).toInt()
-            if (offset >= block.size) {
-                break
-            }
-
-            val count = minOf(wanted - copied, block.size - offset)
-            buffer.put(block, offset, count)
-            copied += count
-
-            if (block.size < BLOCK_SIZE) {
-                break
-            }
-        }
-
-        return copied
+        buffer.put(bytes)
+        return bytes.size
     }
 
     @Synchronized
     fun close() = closeSource()
 
     /**
-     * The block at `index`, or null if no attempt to read it succeeds.
+     * Up to `byteCount` bytes at `position`, or null if no attempt to read them succeeds.
      *
      * A failed read, such as one on a dropped connection, is tried again a few times.
      */
-    private fun readBlockRetrying(index: Long): ByteArray? {
+    private fun readRetrying(position: Long, byteCount: Int): ByteArray? {
         for (attempt in 1..READ_ATTEMPTS) {
             try {
-                return readBlock(index)
+                return read(position, byteCount)
             } catch (error: IOException) {
-                Log.e(TAG, "reading $uri at ${index * BLOCK_SIZE} failed (attempt $attempt)", error)
+                Log.e(TAG, "reading $uri at $position failed (attempt $attempt)", error)
                 closeSource()
                 if (attempt < READ_ATTEMPTS) {
                     Thread.sleep(1000L * attempt)
@@ -132,17 +105,16 @@ class MediaReader(sdlView: SDLActivity, url: String) {
         return null
     }
 
-    /** The block at `index`, read on from the open position when it starts there. */
-    private fun readBlock(index: Long): ByteArray {
-        val start = index * BLOCK_SIZE
-        if (start != openPosition) {
-            open(start)
+    /** Up to `byteCount` bytes at `position`, fewer only at the end, read on from the open position when it's there. */
+    private fun read(position: Long, byteCount: Int): ByteArray {
+        if (position != openPosition) {
+            open(position)
         }
 
-        val bytes = ByteArray(BLOCK_SIZE)
+        val bytes = ByteArray(byteCount)
         var filled = 0
-        while (filled < BLOCK_SIZE) {
-            val bytesRead = dataSource.read(bytes, filled, BLOCK_SIZE - filled)
+        while (filled < byteCount) {
+            val bytesRead = dataSource.read(bytes, filled, byteCount - filled)
             if (bytesRead == C.RESULT_END_OF_INPUT) {
                 break
             }
@@ -150,8 +122,8 @@ class MediaReader(sdlView: SDLActivity, url: String) {
             filled += bytesRead
         }
 
-        openPosition = start + filled
-        return if (filled == BLOCK_SIZE) bytes else bytes.copyOf(filled)
+        openPosition = position + filled
+        return if (filled == byteCount) bytes else bytes.copyOf(filled)
     }
 
     private fun open(position: Long) {
@@ -177,9 +149,7 @@ class MediaReader(sdlView: SDLActivity, url: String) {
 
     private companion object {
         const val TAG = "MediaReader"
-        const val BLOCK_SIZE = 64 * 1024
         const val MAXIMUM_READ = 1024 * 1024
-        const val MAXIMUM_BLOCKS = 64
         const val READ_ATTEMPTS = 4
     }
 }

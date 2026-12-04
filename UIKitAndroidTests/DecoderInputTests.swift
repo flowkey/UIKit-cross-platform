@@ -15,7 +15,8 @@ struct DecoderInputTests {
         AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, 2)
 
         let decoder = try #require(MediaPlayback.Decoder(format: format, window: nil))
-        let packet = MediaPlayback.Packet(bytes: [UInt8](repeating: 0, count: 8 << 20), microseconds: 0, isEnd: false)
+        let bytes = [UInt8](repeating: 0, count: 8 << 20)
+        let packet = MediaPlayback.Packet(bytes: bytes, microseconds: 0, isEnd: false, isSync: true)
         var packets = [packet]
 
         // The codec may have no input buffer free right after it starts.

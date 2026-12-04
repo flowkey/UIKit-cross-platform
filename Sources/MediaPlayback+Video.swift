@@ -7,24 +7,26 @@ import Synchronization
 extension MediaPlayback {
     /// Takes the video decoder's next output and shows, drops or keeps it by the clock.
     ///
-    /// Frames before a seek's target are dropped. `waitMicroseconds` shrinks to the time until a kept frame is due.
-    /// Returns whether anything happened.
+    /// Frames before a seek's target are shown only on the way from `shownFrame` toward it, as `seekFrameUse` decides.
+    /// `waitMicroseconds` shrinks to the time until a kept frame is due. Returns whether anything happened.
     func advanceVideo(
         _ video: Decoder,
         seekTarget videoSeekTarget: inout (microseconds: Int64, tolerance: Int64)?,
+        shownFrame: inout Int64?,
         waitMicroseconds: inout Int64
     ) -> Bool {
         var progressed = false
-        if video.pendingOutput == nil, !video.outputEnded {
+        if video.pendingOutput == nil, !video.outputEnded, !video.isStalled() {
             var bufferInfo = AMediaCodecBufferInfo()
             let index = AMediaCodec_dequeueOutputBuffer(video.codec, &bufferInfo, 0)
             if index >= 0 {
+                video.hasOutput = true
                 if bufferInfo.flags & UInt32(AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) != 0 {
                     video.outputEnded = true
                     _ = AMediaCodec_releaseOutputBuffer(video.codec, Int(index), false)
                 } else {
                     video.pendingOutput = (Int(index), bufferInfo.presentationTimeUs)
-                    video.decodedUpTo = bufferInfo.presentationTimeUs
+                    video.decodedUpTo = max(video.decodedUpTo, bufferInfo.presentationTimeUs)
                 }
 
                 progressed = true
@@ -40,6 +42,7 @@ extension MediaPlayback {
                 )
 
                 AMediaFormat_delete(format)
+                video.hasOutput = true
                 shared.withLock { $0.videoColor = color }
                 progressed = true
             }
@@ -47,13 +50,22 @@ extension MediaPlayback {
 
         if let pending = video.pendingOutput {
             if let target = videoSeekTarget {
-                let isBeforeTarget = pending.microseconds < target.microseconds.saturatingSubtracting(target.tolerance)
-                _ = AMediaCodec_releaseOutputBuffer(video.codec, pending.index, !isBeforeTarget)
-                video.pendingOutput = nil
+                let use = seekFrameUse(
+                    frame: pending.microseconds,
+                    shownFrame: shownFrame,
+                    target: target.microseconds,
+                    tolerance: target.tolerance
+                )
 
-                if !isBeforeTarget {
+                _ = AMediaCodec_releaseOutputBuffer(video.codec, pending.index, use != .drop)
+                video.pendingOutput = nil
+                if use != .drop {
+                    shownFrame = pending.microseconds
+                }
+
+                if use == .showAndEndSeek {
                     videoSeekTarget = nil
-                    clock.withLock { $0.seekTarget = nil }
+                    endClockSeek(to: target.microseconds)
                 }
 
                 progressed = true
@@ -64,14 +76,18 @@ extension MediaPlayback {
                     let isLate = pending.microseconds < now.saturatingSubtracting(70_000)
                     _ = AMediaCodec_releaseOutputBuffer(video.codec, pending.index, !isLate)
                     video.pendingOutput = nil
+                    if !isLate {
+                        shownFrame = pending.microseconds
+                    }
+
                     progressed = true
                 } else {
                     waitMicroseconds = min(waitMicroseconds, pending.microseconds.saturatingSubtracting(now))
                 }
             }
-        } else if video.outputEnded, videoSeekTarget != nil {
+        } else if video.outputEnded, let target = videoSeekTarget {
             videoSeekTarget = nil
-            clock.withLock { $0.seekTarget = nil }
+            endClockSeek(to: target.microseconds)
         }
 
         return progressed
