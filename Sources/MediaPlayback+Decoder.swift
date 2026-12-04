@@ -167,8 +167,19 @@ extension MediaPlayback {
 
         /// The last video sync sample demuxed since demuxing last started.
         var lastSyncSample: Int64?
-        /// The time between the last two video sync samples demuxed.
-        var syncSampleInterval: Int64?
+        /// The times between the last three video sync samples demuxed, the latest last.
+        var syncSampleGaps: [Int64] = []
+
+        /// The time between video sync samples, while the last two gaps agree to a tenth.
+        ///
+        /// An encoder that adds sync samples at scene cuts spaces them unevenly, and then none is expected anywhere.
+        var syncSampleInterval: Int64? {
+            guard syncSampleGaps.count == 2, let last = syncSampleGaps.last, let previous = syncSampleGaps.first else {
+                return nil
+            }
+
+            return abs(last.saturatingSubtracting(previous)) <= last / 10 ? last : nil
+        }
 
         /// Drops the next video packets while they are frames no other frame refers to, before the seek's target.
         ///
@@ -194,7 +205,8 @@ extension MediaPlayback {
         mutating func take(videoPackets packets: [Packet]) {
             for packet in packets where packet.isSync {
                 if let lastSyncSample, packet.microseconds > lastSyncSample {
-                    syncSampleInterval = packet.microseconds - lastSyncSample
+                    let gap = packet.microseconds.saturatingSubtracting(lastSyncSample)
+                    syncSampleGaps = syncSampleGaps.suffix(1) + [gap]
                 }
 
                 lastSyncSample = packet.microseconds

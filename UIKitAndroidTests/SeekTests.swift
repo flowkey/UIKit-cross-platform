@@ -142,7 +142,8 @@ struct SeekTests {
 
         #expect(await player.waitForFrame(at: 900_000))
         #expect(seekTargetAtOlderFrame == 900_000)
-        #expect(player.playback.clock.withLock { $0.seekTarget } == nil)
+        // The frame can reach the main thread just before the decoding thread lets the clock go.
+        #expect(await wait(seconds: 1, until: { player.playback.clock.withLock { $0.seekTarget } == nil }))
         await player.stop()
     }
 
