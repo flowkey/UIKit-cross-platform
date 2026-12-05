@@ -1,55 +1,67 @@
 #if os(Android)
-//
-//  JNIVideo.swift
-//  UIKit
-//
-//  Created by Chris on 13.09.17.
-//  Copyright © 2017 flowkey. All rights reserved.
-//
+internal import GPUCoreVulkan
 
-import JNI
-
-public enum AVLayerVideoGravity: JavaInt {
-    case resizeAspect = 0 // RESIZE_MODE_FIT
-    case resize = 3 // RESIZE_MODE_FILL
-    case resizeAspectFill = 4 // RESIZE_MODE_ZOOM
+public enum AVLayerVideoGravity: Sendable {
+    case resizeAspect, resizeAspectFill, resize
 }
 
-@MainActor
-public class AVPlayerLayer: JNIObject {
-    override public static var className: String { "org.uikit.AVPlayerLayer" }
+/// Shows an `AVPlayer`'s video.
+///
+/// Each decoded frame is a hardware buffer from the decoder. The GPU draws it into one of a few textures the layer
+/// cycles through, as a `CAMetalLayer` cycles drawables, with no copy through the CPU.
+public final class AVPlayerLayer: CALayer {
+    public convenience init(player: AVPlayer?) {
+        self.init()
+        self.player = player
+    }
 
-    public convenience init(player: AVPlayer) {
-        let parentView = JavaSDLView(getSDLView())
-        try! self.init(arguments: parentView, player)
+    public var player: AVPlayer? {
+        didSet {
+            oldValue?.frameObserver = nil
+            player?.frameObserver = { CALayer.layerTreeIsDirty = true }
+
+            targets.removeAll()
+            undrawnImage = nil
+            frameTextures = VideoFrameTextures()
+            shownTarget = nil
+            CALayer.layerTreeIsDirty = true
+        }
     }
 
     public var videoGravity: AVLayerVideoGravity = .resizeAspect {
-        didSet {
-            try! call("setResizeMode", arguments: [videoGravity.rawValue])
-        }
+        didSet { CALayer.layerTreeIsDirty = true }
     }
 
-    public var frame: CGRect {
-        get { return .zero } // FIXME: This would require returning a JavaObject with the various params
-        set {
-            guard let scale = UIScreen.main?.scale else { return }
-            let scaledFrame = (newValue * scale)
-            try! call("setFrame", arguments: [
-                JavaInt(scaledFrame.origin.x.rounded()),
-                JavaInt(scaledFrame.origin.y.rounded()),
-                JavaInt(scaledFrame.size.width.rounded()),
-                JavaInt(scaledFrame.size.height.rounded())
-            ])
-        }
-    }
+    /// The textures frames are drawn into.
+    ///
+    /// One is shown while frames in flight may still read the others.
+    var targets: [VulkanTexture] = []
+    var nextTargetIndex = 0
+    var shownTarget: VulkanTexture?
+    /// The decoder's newest image, until a frame's pass draws it.
+    var undrawnImage: AcquiredImage?
 
-    deinit {
-        do {
-            try call("removeFromParent")
-        } catch {
-            assertionFailure("Couldn't remove AVPlayerLayer from parent")
+    var frameTextures = VideoFrameTextures()
+    var converter: VideoFrameConverter?
+
+    override func renderContent(at origin: CGPoint, opacity: Float, renderer: GPURenderer) {
+        guard let picture = takeLatestFrame(into: renderer) ?? shownTarget, bounds.width > 0, bounds.height > 0 else {
+            return
         }
+
+        let videoAspect = CGFloat(picture.width) / CGFloat(picture.height)
+        let layerRect = CGRect(origin: origin + bounds.origin, size: bounds.size)
+        let (destination, textureRect) = videoGravity.placement(ofVideoAspect: videoAspect, in: layerRect)
+
+        renderer.blit(
+            picture,
+            isPremultiplied: true,
+            filter: .linear,
+            in: destination,
+            textureRect: textureRect,
+            opacity: opacity,
+            snapsToPixels: true
+        )
     }
 }
 #endif

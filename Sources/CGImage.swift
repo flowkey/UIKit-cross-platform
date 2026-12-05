@@ -1,152 +1,195 @@
 internal import SDL
-internal import SDL_gpu
+internal import GPUCore
+internal import Cstb_image
 
 public class CGImage {
-    /// Be careful using this pointer e.g. for another CGImage instance.
-    /// You will have to manually adjust its pointee's reference count.
-    var rawPointer: UnsafeMutablePointer<GPU_Image> {
+    /// Nil without a GPU device, as in unit tests.
+    private(set) var texture: GPUPlatformDevice.Texture? {
         didSet { Task { @MainActor in CALayer.layerTreeIsDirty = true } }
     }
 
-    /// Stores the compressed image `Data` this `CGImage` was inited with (if any).
-    /// This allows us to recreate the image if our OpenGL Context gets killed (esp. relevant for Android)
-    private let sourceData: Data?
+    /// The compressed image data this image was decoded from, if any, for `dataProvider`.
+    let sourceData: Data?
 
     public let width: Int
     public let height: Int
+    public let bitsPerPixel: Int
+    public private(set) var alphaInfo: CGImageAlphaInfo
+    let format: GPUTextureFormat
 
-    /**
-     Initialize a `CGImage` by passing a reference to a `GPU_Image`, which is usually the result of SDL_gpu's `GPU_*Image*` creation functions. May be null.
-     The second parameter provides the compressed image source data (in PNG, JPG etc. format). The source data will be used to recreate the `GPU_Image` if the GLContext has been invalidated (which happens quite commonly on Android). Not providing source data means you will have to recreate the `CGImage` yourself if it fails to render, usually by overriding your `CALayer`'s display() method.
-     */
-    internal init?(_ pointer: UnsafeMutablePointer<GPU_Image>?, sourceData: Data?) {
-        guard let pointer = pointer else {
-            // We check for GPU errors on render, so clear any error that may have caused GPU_Image to be nil.
-            // It's possible there are unrelated errors on the stack at this point, but we immediately catch and
-            // handle any errors that interest us *when they occur*, so it's fine to clear unrelated ones here.
-            Task { @MainActor in UIScreen.main?.clearErrors() }
+    /// Whether the texture holds premultiplied colors, drawn as such.
+    var isPremultiplied: Bool { alphaInfo == .premultipliedLast }
+    private(set) var samplerFilter: GPUSamplerFilter = .linear
+
+    @MainActor
+    init?(
+        width: Int,
+        height: Int,
+        format: GPUTextureFormat,
+        pixels: UnsafeRawBufferPointer?,
+        bytesPerRow: Int,
+        isRenderTarget: Bool,
+        alphaInfo: CGImageAlphaInfo,
+        sourceData: Data?
+    ) {
+        guard width > 0, height > 0 else {
             return nil
         }
 
-        self.sourceData = sourceData
-        rawPointer = pointer
+        if let device = GPU.device {
+            let descriptor = GPUTextureDescriptor(
+                width: width,
+                height: height,
+                format: format,
+                isMipmapped: false,
+                sampleCount: 1,
+                usage: isRenderTarget ? [.sampled, .renderTarget] : .sampled
+            )
 
-        GPU_SetSnapMode(rawPointer, GPU_SNAP_POSITION_AND_DIMENSIONS)
-        GPU_SetBlendMode(rawPointer, GPU_BLEND_NORMAL_FACTOR_ALPHA)
-        GPU_SetImageFilter(rawPointer, GPU_FILTER_LINEAR)
-
-        width = Int(rawPointer.pointee.w)
-        height = Int(rawPointer.pointee.h)
-    }
-
-    internal convenience init?(_ sourceData: Data) {
-        var data = sourceData
-
-        guard let gpuImagePtr = data.withUnsafeMutableBytes({ buffer -> UnsafeMutablePointer<GPU_Image>? in
-            var width: Int32 = 0
-            var height: Int32 = 0
-            var channels: Int32 = 4
-
-            #if os(Android)
-            // Android natively supports 2-channel textures. Use them to save 50% (GPU) RAM.
-            let data = stbi_load_from_memory(buffer.baseAddress, Int32(buffer.count), &width, &height, &channels, 0)
-
-            let format: GPU_FormatEnum = switch channels {
-            case 1: GPU_FORMAT_ALPHA
-            case 2: GPU_FORMAT_LUMINANCE_ALPHA
-            case 3: GPU_FORMAT_RGB
-            case 4: GPU_FORMAT_RGBA
-            default: fatalError()
+            guard let texture = device.makeTexture(descriptor) else {
+                return nil
             }
-            #elseif os(macOS)
-            // OpenGL on macOS does not natively support 2-channel textures (`unit 0 GLD_TEXTURE_INDEX_2D is unloadable`).
-            // Instead, force `stb_image` to load all images as if they had 4 channels.
-            // This is more compatible, but requires more memory.
-            let data = stbi_load_from_memory(buffer.baseAddress, Int32(buffer.count), &width, &height, nil, channels)
-            let format = GPU_FORMAT_RGBA
-            #endif
 
-            let img = GPU_CreateImage(UInt16(width), UInt16(height), format)
-            GPU_UpdateImageBytes(img, nil, data, width * channels)
-            data?.deallocate()
+            if let pixels {
+                device.replacePixels(of: texture, with: pixels, bytesPerRow: bytesPerRow)
+            }
 
-            return img
-        }) else { return nil }
+            self.texture = texture
+        }
 
-        self.init(gpuImagePtr, sourceData: data)
+        self.width = width
+        self.height = height
+        self.format = format
+        self.bitsPerPixel = format.bytesPerPixel * 8
+        self.alphaInfo = alphaInfo
+        self.sourceData = sourceData
     }
 
+    /// Decodes PNG, JPEG and the other formats stb_image reads.
+    ///
+    /// One- and two-channel images keep as few bytes per pixel.
+    @MainActor
+    internal convenience init?(_ sourceData: Data) {
+        var width: Int32 = 0
+        var height: Int32 = 0
+        var channels: Int32 = 0
+
+        guard
+            let byteCount = Int32(exactly: sourceData.count),
+            stbi_info_from_memory(sourceData, byteCount, &width, &height, &channels) != 0
+        else {
+            return nil
+        }
+
+        // GPUs sample no three-byte format, so RGB is decoded as RGBA.
+        if channels == 3 {
+            channels = 4
+        }
+
+        guard let decoded = stbi_load_from_memory(sourceData, byteCount, &width, &height, nil, channels) else {
+            return nil
+        }
+
+        defer { stbi_image_free(decoded) }
+
+        let format: GPUTextureFormat = switch channels {
+        case 1: .alpha8Unorm
+        case 2: .luminanceAlpha8Unorm
+        default: .rgba8Unorm
+        }
+
+        let bytesPerRow = Int(width) * format.bytesPerPixel
+        self.init(
+            width: Int(width),
+            height: Int(height),
+            format: format,
+            pixels: UnsafeRawBufferPointer(start: decoded, count: bytesPerRow * Int(height)),
+            bytesPerRow: bytesPerRow,
+            isRenderTarget: false,
+            alphaInfo: format == .alpha8Unorm ? .alphaOnly : .last,
+            sourceData: sourceData
+        )
+    }
+
+    /// The surface's pixels with straight alpha, as SDL_ttf renders them.
+    @MainActor
     convenience init?(surface: UnsafeMutablePointer<SDLSurface>) {
-        guard let pointer = GPU_CopyImageFromSurface(surface) else { return nil }
-        self.init(pointer, sourceData: nil)
+        // ABGR8888 is R, G, B, A in memory.
+        let pixelFormat = UInt32(SDL_PIXELFORMAT_ABGR8888)
+        let converted = SDL_CreateRGBSurfaceWithFormat(0, surface.pointee.w, surface.pointee.h, 32, pixelFormat)
+        guard let converted else {
+            return nil
+        }
+
+        defer { SDL_FreeSurface(converted) }
+
+        SDL_SetSurfaceBlendMode(surface, SDL_BLENDMODE_NONE)
+        SDL_UpperBlit(surface, nil, converted, nil)
+
+        let pitch = Int(converted.pointee.pitch)
+        self.init(
+            width: Int(converted.pointee.w),
+            height: Int(converted.pointee.h),
+            format: .rgba8Unorm,
+            pixels: UnsafeRawBufferPointer(start: converted.pointee.pixels, count: pitch * Int(converted.pointee.h)),
+            bytesPerRow: pitch,
+            isRenderTarget: false,
+            alphaInfo: .last,
+            sourceData: nil
+        )
     }
 
+    /// An image that can be drawn into with `GPURenderer.drawIntoTexture`, holding premultiplied colors.
+    @MainActor
     public convenience init?(width: Int, height: Int) {
-        guard width > 0, height > 0 else { return nil }
-        guard let pointer = GPU_CreateImage(UInt16(width), UInt16(height), GPU_FORMAT_RGBA) else { return nil }
-        self.init(pointer, sourceData: nil)
+        self.init(
+            width: width,
+            height: height,
+            format: .rgba8Unorm,
+            pixels: nil,
+            bytesPerRow: 0,
+            isRenderTarget: true,
+            alphaInfo: .premultipliedLast,
+            sourceData: nil
+        )
     }
 
-    public func replacePixels(with bytes: UnsafePointer<UInt8>, bytesPerPixel: Int) {
-        var rect = GPU_Rect(x: 0, y: 0, w: Float(rawPointer.pointee.w), h: Float(rawPointer.pointee.h))
-        GPU_UpdateImageBytes(rawPointer, &rect, bytes, Int32(rawPointer.pointee.w) * Int32(bytesPerPixel))
+    public var bitsPerComponent: Int { 8 }
+    public var bytesPerRow: Int { width * bitsPerPixel / 8 }
+    public var byteOrderInfo: CGImageByteOrderInfo { .orderDefault }
+
+    /// Builds an image from premultiplied RGBA bytes, R, G, B, A in memory.
+    ///
+    /// It mirrors the iOS CoreGraphics factory of the same name, so callers have one path.
+    @MainActor
+    public static func premultipliedRGBA(_ bytes: UnsafePointer<UInt8>, width: Int, height: Int) -> CGImage? {
+        guard let byteCount = byteCount(width: width, height: height, bytesPerPixel: 4) else {
+            return nil
+        }
+
+        return CGImage(
+            width: width,
+            height: height,
+            format: .rgba8Unorm,
+            pixels: UnsafeRawBufferPointer(start: bytes, count: byteCount),
+            bytesPerRow: width * 4,
+            isRenderTarget: false,
+            alphaInfo: .premultipliedLast,
+            sourceData: nil
+        )
     }
 
-    /// Recreate the underlying `GPU_Image` (`self.rawPointer`) from this `CGImage`'s source data if possible.
-    /// - Returns: `true`, if it was possible to recreate the image. Or `false`, if there was no underlying source data, or when SDL_gpu could not decode that data.
-    internal func reloadFromSourceData() -> Bool {
-        guard let sourceData = sourceData, let newImage = CGImage(sourceData) else {
-            return false
+    @MainActor
+    internal func setMinificationFilter(_ filter: CALayerContentsFilter) {
+        switch filter {
+        case .linear: samplerFilter = .linear
+
+        case .trilinear:
+            if let texture, texture.mipLevelCount == 1, let mipmapped = mipmappedCopy(of: texture) {
+                self.texture = mipmapped
+            }
+
+            samplerFilter = .trilinear
         }
-
-        // Free the old GPU_Image before replacing it (this may be our last chance)
-        GPU_FreeImage(rawPointer)
-
-        // If we don't increase the new image's refcount it will be deinited along
-        // with the CGImageRef that goes out of scope at the end of this function.
-        newImage.rawPointer.pointee.refcount += 1
-
-        self.rawPointer = newImage.rawPointer
-
-        return true
-    }
-
-    deinit {
-        // `GPU_FreeImage` makes GL calls that are only valid on the main (GL) thread, and only
-        // while a context exists. `CGImage` isn't `@MainActor`, so it can be released off-main or
-        // after teardown — hop to the main actor and skip the free if the screen is already gone.
-        let pointer = rawPointer
-        Task { @MainActor in
-            guard UIScreen.main != nil else { return }
-            GPU_FreeImage(pointer)
-        }
-    }
-
-    public func pngData() -> Data? {
-        guard let surface = GPU_CopySurfaceFromImage(rawPointer) else { return nil }
-        defer { SDL_FreeSurface(surface) }
-
-        struct ArrayInitInfo {
-            var buffer: UnsafeMutableBufferPointer<UInt8>
-            var initializedCount: Int
-        }
-
-        let pngWritingFunc: @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, Int32) -> Void = { (outData, pngData, dataSize) in
-            guard let pngData = pngData, dataSize > 0 else { return }
-
-            let buffer = UnsafeMutableBufferPointer(start: pngData.assumingMemoryBound(to: UInt8.self), count: Int(dataSize))
-
-            outData?.bindMemory(to: ArrayInitInfo.self, capacity: 1).pointee.initializedCount = Int(dataSize)
-            _ = outData?.bindMemory(to: ArrayInitInfo.self, capacity: 1).pointee.buffer.initialize(from: buffer)
-        }
-
-        let uncompressedSize = Int(surface.pointee.w * surface.pointee.h) * Int(surface.pointee.format.pointee.BytesPerPixel)
-        let data = [UInt8](unsafeUninitializedCapacity: uncompressedSize) { buffer, initializedCount in
-            var info = ArrayInitInfo(buffer: buffer, initializedCount: initializedCount)
-            stbi_write_png_to_func(pngWritingFunc, &info, surface.pointee.w, surface.pointee.h, Int32(surface.pointee.format.pointee.BytesPerPixel), surface.pointee.pixels, surface.pointee.pitch)
-            initializedCount = info.initializedCount
-        }
-
-        return data.count > 0 ? data : nil
     }
 }

@@ -1,10 +1,3 @@
-//
-//  SDL+handleEventsIfNeeded.swift
-//  UIKit
-//
-//  Created by Geordie Jay on 20.03.18.
-//  Copyright © 2018 flowkey. All rights reserved.
-//
 #if os(Android)
 import JNI
 #endif
@@ -21,7 +14,10 @@ extension UIApplication {
             #if os(Android)
             if let uievent = UIEvent.from(e) {
                 sendEvent(uievent)
-                break
+                // Drain the rest of the queue this frame too — otherwise a fast two-finger pinch produces
+                // events faster than one-per-frame and they back up, so the gesture keeps "playing" for
+                // seconds after the fingers lift.
+                continue
             }
             #endif
 
@@ -74,13 +70,6 @@ extension UIApplication {
                         print(e.key.keysym.sym)
                     }
                 }
-
-                if keyModifier.contains(KMOD_LGUI) || keyModifier.contains(KMOD_RGUI) {
-                    if e.key.keysym.sym == 114 { // CMD-R
-                        UIScreen.main = nil
-                        UIScreen.main = UIScreen()
-                    }
-                }
                 #endif
 
                 let scancode = e.key.keysym.scancode
@@ -128,12 +117,6 @@ extension UIApplication {
 extension UIApplication {
     @MainActor
     class func onWillEnterForeground() {
-        #if os(Android)
-        if UIScreen.main == nil { // sometimes we "enter foreground" after just a loss of focus
-            UIScreen.main = UIScreen()
-        }
-        #endif
-
         UIApplication.shared?.delegate?.applicationWillEnterForeground(UIApplication.shared)
         UIApplication.post(willEnterForegroundNotification)
     }
@@ -154,10 +137,7 @@ extension UIApplication {
     class func onDidEnterBackground() {
         UIApplication.shared?.delegate?.applicationDidEnterBackground(UIApplication.shared)
         UIApplication.post(didEnterBackgroundNotification)
-
-        #if os(Android)
-        UIScreen.main = nil
-        #endif
+        UIScreen.main.renderer?.freeOffscreenTextures()
     }
 }
 
@@ -191,47 +171,40 @@ extension UIEvent {
     static func from(_ event: SDL_Event) -> UIEvent? {
         switch SDL_EventType(event.type) {
         case SDL_FINGERDOWN:
-            // XXX: minimal implementation for single touch
-            guard UIEvent.activeEvents.isEmpty else {
-                return nil
-            }
-
-            let newTouch = UITouch(
-                touchId: 0,
-                at: CGPoint(
-                    x: CGFloat(event.tfinger.x),
-                    y: CGFloat(event.tfinger.y)
-                ),
+            let touch = UITouch(
+                touchId: Int(event.tfinger.fingerId),
+                at: CGPoint.from(event.tfinger),
                 timestamp: event.timestampInSeconds
             )
-
-            return UIEvent(touch: newTouch)
+            if let activeEvent = UIEvent.activeEvents.first {
+                activeEvent.allTouches?.insert(touch)
+                activeEvent.changedTouch = touch
+                return activeEvent
+            }
+            return UIEvent(touch: touch)
 
         case SDL_FINGERMOTION:
-            if
-                let firstExistingEvent = UIEvent.activeEvents.first,
-                let matchingTouch = firstExistingEvent.allTouches?.first(where: { $0.touchId == event.tfinger.fingerId })
-            {
+            guard
+                let activeEvent = UIEvent.activeEvents.first,
+                let touch = activeEvent.allTouches?.first(where: { $0.touchId == Int(event.tfinger.fingerId) })
+            else { return nil }
 
-                matchingTouch.timestamp = event.timestampInSeconds
-                matchingTouch.phase = .moved
-                matchingTouch.updateAbsoluteLocation(.from(event.tfinger))
-                return firstExistingEvent
-            } else {
-                return nil
-            }
+            touch.updateAbsoluteLocation(.from(event.tfinger))
+            touch.timestamp = event.timestampInSeconds
+            touch.phase = .moved
+            activeEvent.changedTouch = touch
+            return activeEvent
 
         case SDL_FINGERUP:
-            if
-                let firstExistingEvent = UIEvent.activeEvents.first,
-                let matchingTouch = firstExistingEvent.allTouches?.first(where: { $0.touchId == event.tfinger.fingerId })
-            {
-                matchingTouch.timestamp = event.timestampInSeconds
-                matchingTouch.phase = .ended
-                return firstExistingEvent
-            } else {
-                return nil
-            }
+            guard
+                let activeEvent = UIEvent.activeEvents.first,
+                let touch = activeEvent.allTouches?.first(where: { $0.touchId == Int(event.tfinger.fingerId) })
+            else { return nil }
+
+            touch.timestamp = event.timestampInSeconds
+            touch.phase = .ended
+            activeEvent.changedTouch = touch
+            return activeEvent
 
         default:
             return nil
@@ -277,7 +250,7 @@ public func onNativeTouch(
     else { return }
 
     Task { @MainActor in
-        guard let screenScale = UIScreen.main?.scale else { return }
+        let screenScale = UIScreen.main.scale
 
         var event = SDL_Event(tfinger:
             SDL_TouchFingerEvent(

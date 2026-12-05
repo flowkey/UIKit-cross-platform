@@ -29,8 +29,8 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
     }
 
     open var center: CGPoint {
-        get { return CGPoint(x: frame.midX, y: frame.midY) }
-        set { frame.midX = newValue.x; frame.midY = newValue.y }
+        get { return layer.position }
+        set { layer.position = newValue }
     }
 
     open var transform: CGAffineTransform {
@@ -112,15 +112,22 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
     }
 
     public internal(set) weak var superview: UIView? {
-        // willSet {
-        // XXX: We should call willMoveToSuperview(newValue) here, but we haven't implemented it yet
-        // }
+        willSet { willMove(toSuperview: newValue) }
         didSet {
             didMoveToSuperview()
             if !(self.next is UIViewController) {
                 self.next = superview
             }
         }
+    }
+
+    public var window: UIWindow? {
+        var view: UIView? = self
+        while let current = view {
+            if let window = current as? UIWindow { return window }
+            view = current.superview
+        }
+        return nil
     }
 
     internal(set) public var subviews: [UIView] = [] {
@@ -135,7 +142,7 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
 
     public init(frame: CGRect) {
         self.layer = type(of: self).layerClass.init()
-        self.layer.contentsScale = UIScreen.lastKnownScreenScale ?? 2
+        self.layer.contentsScale = UIScreen.main.scale
         super.init()
 
         self.layer.delegate = self
@@ -223,7 +230,12 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
         superview.setNeedsLayout()
     }
 
+    public func isDescendant(of view: UIView) -> Bool {
+        self === view || superview?.isDescendant(of: view) == true
+    }
+
     /// Called when the view was added to a non-nil subview
+    open func willMove(toSuperview newSuperview: UIView?) {}
     open func didMoveToSuperview() {}
 
     internal var parentViewController: UIViewController? {
@@ -240,11 +252,10 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
     // `public` not `open` because I'm not sure it makes sense to override these:
 
     /// Converts the given point from `self`'s bounds to the bounds of another UIView.
-    /// If the other view is `nil` or is not in the same view hierarchy as `self`,
-    /// the original point will be return unchanged.
+    /// A `nil` view converts to the window's coordinates, as on iOS.
     public func convert(_ point: CGPoint, to otherView: UIView?) -> CGPoint {
-        // Fastest path is doing no work :)
-        guard let otherView, otherView != self else { return point }
+        guard let otherView else { return pointInRootCoordinates(point) }
+        if otherView == self { return point }
 
         // Fast paths:
         if self == otherView.superview {
@@ -253,14 +264,39 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
             return convertToSuperview(point)
         }
 
-        // Slow path:
-        let selfAbsoluteOrigin = self.absoluteOrigin()
-        let otherAbsoluteOrigin = otherView.absoluteOrigin()
+        // General path: lift `point` up to the root (window) coordinate space applying every ancestor's
+        // transform, then push it back down into `otherView` undoing every ancestor's transform. Undoing the
+        // whole chain (not just one level) is what makes points convert correctly through a scaled ancestor,
+        // e.g. the zoomed sheet container.
+        let pointInRoot = pointInRootCoordinates(point)
+        return otherView.rootCoordinatesToLocal(pointInRoot)
+    }
 
-        let originDifference = (otherAbsoluteOrigin - selfAbsoluteOrigin)
+    /// Lifts a point from `self`'s coordinate space up into the root ancestor's (window) coordinate space.
+    private func pointInRootCoordinates(_ point: CGPoint) -> CGPoint {
+        var result = point
+        var view = self
+        while let superview = view.superview {
+            result = view.convertToSuperview(result)
+            view = superview
+        }
+        return result
+    }
 
-        // TODO: This is a hack. We don't properly incorporate all transforms up the tree.
-        return (point - originDifference).applying(otherView.superview?.transform.inverted() ?? .identity)
+    /// Pushes a point from the root ancestor's (window) coordinate space down into `self`'s coordinate space.
+    private func rootCoordinatesToLocal(_ point: CGPoint) -> CGPoint {
+        var chainToRoot: [UIView] = []
+        var view: UIView? = self
+        while let current = view {
+            chainToRoot.append(current)
+            view = current.superview
+        }
+        // chainToRoot is [self, parent, …, root]; descend root → self, one level per step.
+        var result = point
+        for index in stride(from: chainToRoot.count - 1, to: 0, by: -1) {
+            result = chainToRoot[index].convertToSubview(result, subview: chainToRoot[index - 1])
+        }
+        return result
     }
 
     private func convertToSuperview(_ point: CGPoint) -> CGPoint {
@@ -278,41 +314,46 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
         return (point - subview.frame.origin).applying(invertedSubviewTransform) + subview.bounds.origin
     }
 
-    /// Returns `self.frame.origin` in `window.bounds` coordinates
-    internal func absoluteOrigin() -> CGPoint {
-        var result: CGPoint = .zero
-        var view = self
-        while let superview = view.superview {
-            let translatedFrameOrigin = view.convert(.zero, to: superview)
-
-            // This is the important step:
-            // We start deep in the hierarchy and at every level multiply the total result by the parent transform
-            // Without this, we would be ignoring the fact that a transform in (e.g.) the UIWindow affects ALL
-            // its subviews and their subviews, rather than just one level at a time.
-            result = (result + translatedFrameOrigin).applying(superview.transform)
-            view = superview
-        }
-
-        return result
+    public func convert(_ point: CGPoint, from view: UIView?) -> CGPoint {
+        guard let view else { return rootCoordinatesToLocal(point) }
+        return view.convert(point, to: self)
     }
 
-    public func convert(_ point: CGPoint, from view: UIView?) -> CGPoint {
-        return view?.convert(point, to: self) ?? point
+    public func convert(_ rect: CGRect, to otherView: UIView?) -> CGRect {
+        boundingBox(of: rect) { convert($0, to: otherView) }
+    }
+
+    public func convert(_ rect: CGRect, from view: UIView?) -> CGRect {
+        boundingBox(of: rect) { convert($0, from: view) }
+    }
+
+    private func boundingBox(of rect: CGRect, converting convertPoint: (CGPoint) -> CGPoint) -> CGRect {
+        CGRect(boundingPoints: [
+            convertPoint(CGPoint(x: rect.minX, y: rect.minY)),
+            convertPoint(CGPoint(x: rect.maxX, y: rect.minY)),
+            convertPoint(CGPoint(x: rect.minX, y: rect.maxY)),
+            convertPoint(CGPoint(x: rect.maxX, y: rect.maxY)),
+        ])
     }
 
 
     // MARK: Event handling
     // Reference: http://smnh.me/hit-testing-in-ios/
 
-    internal var gestureRecognizers: Set<UIGestureRecognizer> = []
+    internal var gestureRecognizers: [UIGestureRecognizer] = []
     open func addGestureRecognizer(_ recognizer: UIGestureRecognizer) {
+        recognizer.view?.removeGestureRecognizer(recognizer)
         recognizer.view = self
-        gestureRecognizers.insert(recognizer)
+        gestureRecognizers.append(recognizer)
+    }
+
+    open func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        true
     }
 
     open func removeGestureRecognizer(_ recognizer: UIGestureRecognizer) {
         recognizer.view = nil
-        gestureRecognizers.remove(recognizer)
+        gestureRecognizers.removeAll { $0 === recognizer }
     }
 
     open func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
@@ -339,6 +380,12 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
         return bounds.size
     }
 
+    public static let noIntrinsicMetric: CGFloat = -1
+
+    open var intrinsicContentSize: CGSize {
+        CGSize(width: UIView.noIntrinsicMetric, height: UIView.noIntrinsicMetric)
+    }
+
     open func sizeToFit() {
         let originalOrigin = self.frame.origin
         self.bounds.size = sizeThatFits(bounds.size)
@@ -362,6 +409,7 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
 
     // MARK: Accessibility
     open var accessibilityIdentifier: String?
+    open var accessibilityLabel: String?
 }
 
 extension UIView: CustomStringConvertible {

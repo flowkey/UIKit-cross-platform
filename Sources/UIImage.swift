@@ -1,5 +1,4 @@
 internal import SDL
-internal import SDL_gpu
 
 #if os(macOS)
 import Foundation
@@ -65,6 +64,55 @@ public class UIImage {
     
     public func resizableImage(withCapInsets capInsets: UIEdgeInsets) -> UIImage {
         return self
+    }
+
+    public enum RenderingMode {
+        case automatic, alwaysOriginal, alwaysTemplate
+    }
+
+    public func withTintColor(_ color: UIColor) -> UIImage {
+        withTintColor(color, renderingMode: .automatic)
+    }
+
+    /// The image's alpha, filled with `color`.
+    @MainActor
+    public func withTintColor(_ color: UIColor, renderingMode: RenderingMode) -> UIImage {
+        let width = cgImage.width
+        let height = cgImage.height
+        guard
+            let pixels = cgImage.rgbaPixels(),
+            let byteCount = CGImage.byteCount(width: width, height: height, bytesPerPixel: 4),
+            pixels.count == byteCount
+        else {
+            return self
+        }
+
+        var tinted = [UInt8](repeating: 0, count: byteCount)
+        for pixel in 0 ..< width * height {
+            tinted[pixel * 4] = color.redValue
+            tinted[pixel * 4 + 1] = color.greenValue
+            tinted[pixel * 4 + 2] = color.blueValue
+            tinted[pixel * 4 + 3] = UInt8((UInt16(pixels[pixel * 4 + 3]) * UInt16(color.alphaValue) + 127) / 255)
+        }
+
+        let image = tinted.withUnsafeBytes {
+            CGImage(
+                width: width,
+                height: height,
+                format: .rgba8Unorm,
+                pixels: $0,
+                bytesPerRow: width * 4,
+                isRenderTarget: false,
+                alphaInfo: .last,
+                sourceData: nil
+            )
+        }
+
+        guard let image else {
+            return self
+        }
+
+        return UIImage(cgImage: image, scale: scale)
     }
 }
 

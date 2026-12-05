@@ -1,7 +1,10 @@
-import UIKit
-
-// XCUIApplication/XCUIElement façade over the live UIView tree, API-shaped like XCUITest so the same
-// test reads identically. Runs on the test thread; every UIKit access hops to the main actor.
+@_spi(UITest) import UIKit
+import Dispatch
+#if os(Android)
+import Android
+#else
+import Darwin.C
+#endif
 
 public struct XCUIApplication {
     public init() {}
@@ -10,6 +13,7 @@ public struct XCUIApplication {
     public var navigationBars: XCUIElementQuery { XCUIElementQuery() }
 }
 
+/// Matches by identifier or label only, the element type of the query is ignored.
 public struct XCUIElementQuery {
     public subscript(_ identifier: String) -> XCUIElement { XCUIElement(identifier: identifier) }
 }
@@ -17,91 +21,157 @@ public struct XCUIElementQuery {
 public struct XCUIElement {
     let identifier: String
 
-    /// Resolve the live view by `accessibilityIdentifier`, falling back to a label/title match.
-    @MainActor private func resolvedView() -> UIView? {
-        guard let window = UIApplication.shared.keyWindow else { return nil }
-        return window.firstDescendant(matchingIdentifier: identifier)
-            ?? window.firstDescendant(matchingLabel: identifier)
-    }
-
     public var exists: Bool { onMain { resolvedView() != nil } }
 
-    /// The element's frame in window coordinates (main-actor; call within `onMain`).
-    @MainActor func windowFrame() -> CGRect? {
-        guard let view = resolvedView(), let window = UIApplication.shared.keyWindow else { return nil }
-        let origin = view.convert(CGPoint.zero, to: window)
-        return CGRect(x: origin.x, y: origin.y, width: view.bounds.width, height: view.bounds.height)
-    }
-
-    public var frame: CGRect { onMain { windowFrame() ?? .zero } }
-
-    /// A coordinate within this element, for drags (XCUITest-style).
-    public func coordinate(withNormalizedOffset offset: CGVector) -> XCUICoordinate {
-        XCUICoordinate(element: self, normalizedOffset: offset)
-    }
-
-    /// Poll (on the test thread) until the element exists or the timeout elapses.
-    @discardableResult
-    public func waitForExistence(timeout: Double = 10) -> Bool {
-        var elapsed = 0.0
-        while elapsed < timeout {
-            if exists { return true }
-            testSleep(0.016)
-            elapsed += 0.016
+    public var frame: CGRect {
+        guard let frame = onMain({ windowFrame() }) else {
+            XCTFail("No matches found for \"\(identifier)\"")
+            return .zero
         }
-        return exists
+        return frame
     }
 
-    /// Tap a *hittable* point of the element (one that hit-tests to it), then let the app render a few
-    /// frames so a following assertion sees the settled state.
     @discardableResult
-    public func tap() -> XCUIElement {
-        onMain {
-            guard let view = resolvedView(),
-                  let window = UIApplication.shared.keyWindow,
-                  let point = window.hittablePoint(for: view)
-            else { return }
-            UIApplication.shared.simulateTap(at: point)
-        }
-        testSleep(0.6) // let the UI react + any present/dismiss animation settle
-        return self
+    public func waitForExistence(timeout: Double) -> Bool {
+        wait(timeout: timeout) { exists }
     }
-}
 
-/// XCUITest-style CGVector (the polyfill has no CGVector; on iOS this name resolves to CoreGraphics').
-public struct CGVector {
-    public var dx: CGFloat
-    public var dy: CGFloat
-    public init(dx: CGFloat, dy: CGFloat) { self.dx = dx; self.dy = dy }
-    public static let zero = CGVector(dx: 0, dy: 0)
+    public func tap() {
+        waitForAnimationsToFinish()
+        let point = onMain { () -> CGPoint? in
+            guard let view = resolvedView(), let window = view.window else { return nil }
+            return window.hittablePoint(for: view)
+        }
+        guard let point else {
+            XCTFail("Failed to tap \"\(identifier)\": no hittable match found")
+            return
+        }
+        touch(along: [point])
+    }
+
+    public func coordinate(withNormalizedOffset normalizedOffset: CGVector) -> XCUICoordinate {
+        XCUICoordinate(element: self, normalizedOffset: normalizedOffset)
+    }
+
+    @MainActor private func resolvedView() -> UIView? {
+        guard let window = UIApplication.shared?.keyWindow else { return nil }
+        return window.firstVisibleDescendant { $0.accessibilityIdentifier == identifier || $0.accessibilityLabel == identifier }
+            ?? window.firstVisibleDescendant { ($0 as? UILabel)?.text == identifier }
+    }
+
+    @MainActor fileprivate func windowFrame() -> CGRect? {
+        resolvedView().map { $0.convert($0.bounds, to: nil) }
+    }
 }
 
 public struct XCUICoordinate {
     let element: XCUIElement
     let normalizedOffset: CGVector
 
-    /// Press at this coordinate and drag to `other`, paced one move per frame so the app renders the
-    /// finger travelling pixel-by-pixel (not a single jump), like a real drag.
-    public func press(forDuration duration: Double, thenDragTo other: XCUICoordinate) {
-        guard let endpoints = onMain({ () -> (from: CGPoint, to: CGPoint)? in
-            guard let a = element.windowFrame(), let b = other.element.windowFrame() else { return nil }
-            return (from: CGPoint(x: a.minX + a.width * normalizedOffset.dx,
-                                  y: a.minY + a.height * normalizedOffset.dy),
-                    to: CGPoint(x: b.minX + b.width * other.normalizedOffset.dx,
-                                y: b.minY + b.height * other.normalizedOffset.dy))
-        }) else { return }
-
-        let from = endpoints.from, to = endpoints.to
-        let steps = 30
-        let event = onMain { UIApplication.shared.beginTouch(at: from) }
-        for step in 1 ... steps {
-            let progress = CGFloat(step) / CGFloat(steps)
-            let point = CGPoint(x: from.x + (to.x - from.x) * progress,
-                                y: from.y + (to.y - from.y) * progress)
-            onMain { UIApplication.shared.moveTouch(event, to: point) }
-            testSleep(0.016) // one frame per move → smooth, rendered drag
+    @MainActor private func windowPoint() -> CGPoint? {
+        element.windowFrame().map {
+            CGPoint(x: $0.minX + $0.width * normalizedOffset.dx, y: $0.minY + $0.height * normalizedOffset.dy)
         }
-        onMain { UIApplication.shared.endTouch(event) }
-        testSleep(0.3)
+    }
+
+    public func press(forDuration duration: Double, thenDragTo otherCoordinate: XCUICoordinate) {
+        waitForAnimationsToFinish()
+        let (start, end) = onMain { (windowPoint(), otherCoordinate.windowPoint()) }
+        guard let start, let end else {
+            XCTFail("Failed to drag from \"\(element.identifier)\" to \"\(otherCoordinate.element.identifier)\": no match found")
+            return
+        }
+        let stepCount = 30
+        let path = (0...stepCount).map { step in
+            let progress = CGFloat(step) / CGFloat(stepCount)
+            return CGPoint(x: start.x + (end.x - start.x) * progress, y: start.y + (end.y - start.y) * progress)
+        }
+        touch(along: path, holdingFor: duration)
+    }
+}
+
+private let frameDuration = 1.0 / 60
+
+/// UIKit runs on the main thread, the tests on their own one, so the app keeps drawing while a test waits.
+private func onMain<T>(_ body: @MainActor () -> T) -> T {
+    DispatchQueue.main.sync { MainActor.assumeIsolated(body) }
+}
+
+private func sleep(seconds: Double) {
+    usleep(UInt32(seconds * 1_000_000))
+}
+
+private let clockStart = ContinuousClock.now
+
+private var secondsSinceClockStart: Double {
+    let elapsed = clockStart.duration(to: .now).components
+    return Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+}
+
+private func touch(along path: [CGPoint], holdingFor holdDuration: Double = 0) {
+    guard let start = path.first, let end = path.last else { return }
+    let event = onMain {
+        let event = UIEvent(touch: UITouch(touchId: syntheticTouchId, at: start, timestamp: secondsSinceClockStart))
+        UIApplication.shared?.sendEvent(event)
+        return event
+    }
+    sleep(seconds: holdDuration)
+    for point in path.dropFirst() {
+        sleep(seconds: frameDuration)
+        onMain { event.send(.moved, at: point) }
+    }
+    onMain { event.send(.ended, at: end) }
+    waitForAnimationsToFinish()
+}
+
+/// The macOS mouse moves any active touch with id 0 (UIApplication+handleSDLEvents.swift), even on hover.
+private let syntheticTouchId = -1
+
+/// `hitTest` skips views that are animating, and XCUITest waits for animations before and after each action too.
+private func waitForAnimationsToFinish() {
+    wait(timeout: 10) { onMain { !UIView.animationsAreRunning } }
+}
+
+@discardableResult
+private func wait(timeout: Double, until condition: () -> Bool) -> Bool {
+    let deadline = ContinuousClock.now + .seconds(timeout)
+    while !condition() {
+        guard ContinuousClock.now < deadline else { return false }
+        sleep(seconds: frameDuration)
+    }
+    return true
+}
+
+@MainActor
+private extension UIEvent {
+    func send(_ phase: UITouchPhase, at point: CGPoint) {
+        guard let touch = allTouches?.first else { return }
+        touch.updateAbsoluteLocation(point)
+        touch.timestamp = secondsSinceClockStart
+        touch.phase = phase
+        UIApplication.shared?.sendEvent(self)
+    }
+}
+
+@MainActor
+private extension UIView {
+    /// Skips hidden and transparent views and their subviews, as `hitTest` does, front to back.
+    func firstVisibleDescendant(where predicate: (UIView) -> Bool) -> UIView? {
+        guard !isHidden, alpha > 0.01 else { return nil }
+        if predicate(self) { return self }
+        for subview in subviews.reversed() {
+            if let match = subview.firstVisibleDescendant(where: predicate) { return match }
+        }
+        return nil
+    }
+
+    /// The centre of `target` in `self`, unless something covers it. A label matched by its text counts as hit
+    /// when its button is.
+    func hittablePoint(for target: UIView) -> CGPoint? {
+        let point = target.convert(CGPoint(x: target.bounds.midX, y: target.bounds.midY), to: self)
+        guard let hitView = hitTest(point, with: nil),
+              hitView.isDescendant(of: target) || target.isDescendant(of: hitView)
+        else { return nil }
+        return point
     }
 }

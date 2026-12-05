@@ -16,47 +16,80 @@ class UIFontTests: XCTestCase {
     let testFont = UIFont.systemFont(ofSize: 16)
 
     let singleLineText = "Text with single line"
-    let multilineText = """
-        Text with three lines
-        which is a bit longer
-        than the first one.
-        """
-
     func testGetSingleLineTextSize() {
         let calculatedSize = singleLineText.size(with: testFont)
         XCTAssert(calculatedSize.width > 0)
         XCTAssertEqual(calculatedSize.height, testFont.lineHeight)
     }
-
-    func testGetWrappedMultilineTextSize() {
-        let wrapLength: CGFloat = 200
-        let calculatedSize = multilineText.size(with: testFont, wrapLength: wrapLength)
-        XCTAssertEqual(calculatedSize.width, CGFloat(wrapLength))
-
-        let numberOfLines = CGFloat(multilineText.numberOfLines())
-
-        // SDL_ttf adds an additional 2px per line on top of the font's line height
-        // We are testing on retina devices, so 2px becomes 1px after reducing down:
-        let extraSDLTTFPadding: CGFloat = 1
-
-        let expectedHeight = testFont.lineHeight * numberOfLines + (numberOfLines - 1) * extraSDLTTFPadding
-        XCTAssertEqual(calculatedSize.height, expectedHeight)
-    }
 }
 
-
-private extension String {
-    func numberOfLines() -> UInt {
-        if self.isEmpty { return 0 }
-
-        // We start at 1 line and increase for every newline char
-        return self.reduce(1, { total, char in total + ((char == "\n") ? 1 : 0) })
-    }
-}
 
 #if !os(iOS)
+@MainActor
+class FontMetricsTests: XCTestCase {
+    func testCapHeightUsesCapitalHGlyphMetrics() throws {
+        try withTestRenderer(glyphEncoding: "H") { renderer in
+            XCTAssertEqual(renderer.getAscent(), 12)
+            XCTAssertEqual(renderer.getDescent(), -4)
+            XCTAssertEqual(renderer.getCapHeight(), 7)
+        }
+    }
+
+    func testCapHeightFallsBackToAscentWhenCapitalHIsMissing() throws {
+        try withTestRenderer(glyphEncoding: "A") { renderer in
+            XCTAssertEqual(renderer.getAscent(), 12)
+            XCTAssertEqual(renderer.getCapHeight(), 12)
+        }
+    }
+
+    private func withTestRenderer(glyphEncoding: Unicode.Scalar, body: (FontRenderer) -> Void) throws {
+        // The fallback glyph is 7 pixels high, distinct from the 12-pixel ascent.
+        // Mapping it to A instead of H reproduces successful .notdef measurement.
+        let font = """
+            STARTFONT 2.1
+            FONT -UIKit-Metrics-Medium-R-Normal--16-160-75-75-C-80-ISO10646-1
+            SIZE 16 75 75
+            FONTBOUNDINGBOX 8 16 0 -4
+            STARTPROPERTIES 5
+            FONT_ASCENT 12
+            FONT_DESCENT 4
+            DEFAULT_CHAR \(glyphEncoding.value)
+            CHARSET_REGISTRY "ISO10646"
+            CHARSET_ENCODING "1"
+            ENDPROPERTIES
+            CHARS 1
+            STARTCHAR test
+            ENCODING \(glyphEncoding.value)
+            SWIDTH 500 0
+            DWIDTH 8 0
+            BBX 8 7 0 0
+            BITMAP
+            FF
+            81
+            81
+            FF
+            81
+            81
+            FF
+            ENDCHAR
+            ENDFONT
+
+            """
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("UIKitFontMetrics-\(UUID().uuidString).bdf")
+        try font.write(to: url, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let provider = try XCTUnwrap(UIKit.CGDataProvider(filepath: url.path))
+        try withExtendedLifetime(provider) {
+            let renderer = try XCTUnwrap(FontRenderer(provider, size: 16))
+            body(renderer)
+        }
+    }
+}
+
 /// Tests for the text-rendering helpers this UIKit polyfill adds on top of SDL_ttf:
-/// single-line ellipsis truncation, greedy word wrapping, and attributed (multi-font) text.
+/// single-line ellipsis truncation, UIKit-style word wrapping, and attributed (multi-font) text.
 /// These only exercise measurement (`TTF_SizeUTF8`), so they need no GPU/render target.
 @MainActor
 class TextRenderingTests: XCTestCase {
@@ -87,24 +120,65 @@ class TextRenderingTests: XCTestCase {
 
     // MARK: Word wrapping
 
-    func testWrapLinesKeepsTextOnOneLineWhenItFits() {
-        let text = "one two three"
-        let wideEnough = Int(renderer.singleLineSize(of: text).width) + 100
-        XCTAssertEqual(renderer.wrapLines(of: text, wrapLength: wideEnough), [text])
+    private func lines(_ text: String, width sample: String, maximumLineCount: Int = 0, truncatesTail: Bool = true) -> [String] {
+        let width = Int(renderer.singleLineSize(of: sample).width)
+        return renderer.wordWrappedLines(of: text, wrapLength: width, maximumLineCount: maximumLineCount, truncatesTail: truncatesTail)
     }
 
-    func testWrapLinesBreaksLongTextAcrossLinesKeepingEveryWord() {
+    func testWrappingKeepsTextThatFitsOnOneLine() {
+        XCTAssertEqual(lines("one two three", width: "one two three four"), ["one two three"])
+    }
+
+    func testWrappingBreaksAfterSpacesWithoutLosingWordsWhenUnlimited() {
         let text = "one two three four five six seven eight nine ten"
-        let narrow = Int(renderer.singleLineSize(of: "one two three").width)
-
-        let lines = renderer.wrapLines(of: text, wrapLength: narrow)
-        XCTAssertGreaterThan(lines.count, 1)
-        // Greedy word wrapping never drops or reorders words.
-        XCTAssertEqual(lines.joined(separator: " "), text)
+        let wrapped = lines(text, width: "one two three")
+        XCTAssertGreaterThan(wrapped.count, 1)
+        XCTAssertEqual(wrapped.joined(separator: " "), text)
     }
 
-    func testWrapLinesHonoursExplicitNewlines() {
-        XCTAssertEqual(renderer.wrapLines(of: "first\nsecond\nthird", wrapLength: 10_000), ["first", "second", "third"])
+    func testWrappingBreaksAfterHyphens() {
+        XCTAssertEqual(lines("well-known", width: "well-kno"), ["well-", "known"])
+    }
+
+    func testWrappingSplitsAWordWiderThanTheLine() {
+        XCTAssertEqual(lines("abcdefgh", width: "abcd").joined(), "abcdefgh")
+    }
+
+    func testWrappingHonoursExplicitNewlines() {
+        XCTAssertEqual(lines("first\nsecond\r\nthird\rfourth", width: "first second third fourth"), ["first", "second", "third", "fourth"])
+    }
+
+    func testALabelMeasuresItsLinesAtTheWidthItIsAskedAboutBeforeItIsLaidOut() {
+        let label = UILabel()
+        label.numberOfLines = 2
+        label.text = "one two three four five six"
+        let width = renderer.singleLineSize(of: "one two").width / UIScreen.main.scale
+
+        let size = label.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
+        XCTAssertGreaterThan(size.height, label.font.lineHeight * 1.5)
+        XCTAssertLessThanOrEqual(size.width, width)
+    }
+
+    func testWhitespaceWithoutInkStillCountsTowardsTheWidth() {
+        XCTAssertGreaterThan(renderer.singleLineSize(of: "aaaa\u{00A0}bbbb").width, renderer.singleLineSize(of: "aaaa").width)
+        XCTAssertGreaterThan(lines("aaaa\u{00A0}bbbb cccc dddd", width: "aaaa bbbb").count, 1)
+    }
+
+    func testTruncationDropsTheSpaceBeforeTheEllipsis() {
+        let text = "Hello world, this does not fit"
+        let width = renderer.singleLineSize(of: "Hello w").width
+        XCTAssertEqual(renderer.truncateTextIfNeeded(text, wrapLength: width), "Hello…")
+    }
+
+    func testWrappingStopsAtTheLineLimitWithAnEllipsis() {
+        let wrapped = lines("one two three four five six", width: "one two", maximumLineCount: 2)
+        XCTAssertEqual(wrapped.count, 2)
+        XCTAssertEqual(wrapped[0], "one two")
+        XCTAssertTrue(wrapped[1].hasSuffix("…"))
+    }
+
+    func testWrappingStopsAtTheLineLimitWithoutAnEllipsisUnlessTruncatingTail() {
+        XCTAssertEqual(lines("one two three four five six", width: "one two", maximumLineCount: 2, truncatesTail: false), ["one two", "three"])
     }
 
     // MARK: Attributed (multi-font) text

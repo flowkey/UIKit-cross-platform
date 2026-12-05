@@ -1,5 +1,6 @@
 extension UIView {
     static var layersWithAnimations = Set<CALayer>()
+    @_spi(UITest) public static var animationsAreRunning: Bool { !layersWithAnimations.isEmpty }
     static var currentAnimationPrototype: CABasicAnimationPrototype?
 
     public static func animate(
@@ -9,6 +10,7 @@ extension UIView {
         animations: () -> Void,
         completion: ((Bool) -> Void)? = nil
     ) {
+        let outerAnimationPrototype = currentAnimationPrototype
         currentAnimationPrototype = CABasicAnimationPrototype(
             duration: CGFloat(duration),
             delay: CGFloat(delay),
@@ -20,7 +22,7 @@ extension UIView {
         if currentAnimationPrototype?.animationGroup.queuedAnimations == 0 {
             completion?(true)
         }
-        currentAnimationPrototype = nil
+        currentAnimationPrototype = outerAnimationPrototype
     }
 
     public static func animate(withDuration duration: Double, _ animations: () -> Void) {
@@ -41,6 +43,7 @@ extension UIView {
         animations: () -> Void,
         completion: ((Bool) -> Void)? = nil
     ) {
+        let outerAnimationPrototype = currentAnimationPrototype
         currentAnimationPrototype = CASpringAnimationPrototype(
             duration: CGFloat(duration),
             delay: CGFloat(delay),
@@ -54,7 +57,14 @@ extension UIView {
         if currentAnimationPrototype?.animationGroup.queuedAnimations == 0 {
             completion?(true)
         }
+        currentAnimationPrototype = outerAnimationPrototype
+    }
+
+    public static func performWithoutAnimation(_ actionsWithoutAnimation: () -> Void) {
+        let outerAnimationPrototype = currentAnimationPrototype
         currentAnimationPrototype = nil
+        actionsWithoutAnimation()
+        currentAnimationPrototype = outerAnimationPrototype
     }
 
     static func animateIfNeeded(at currentTime: Timer) {

@@ -64,15 +64,15 @@ brew install cmake && brew install ninja
     2. Go to Appearance & Behavior -> System Settings -> Android SDK
     3. under SDK Platforms: install SDK for API Level 29
     4. under SDK Tools, install `Android SDK Build Tools`
-    5. under SDK Tools, install NDK 27.1.12297006 (tick `Show Package Details` to see all available versions)
+    5. under SDK Tools, install NDK 30.0.16248370 (tick `Show Package Details` to see all available versions)
     6. Press Apply / OK to install SDKs
-    7. create a symlink in `/usr/local/ndk/27.1.12297006/` pointing to the path of the NDK (`ln -vsi ~/Library/Android/sdk/ndk/27.1.12297006 /usr/local/ndk/27.1.12297006`)
+    7. create a symlink in `/usr/local/ndk/30.0.16248370/` pointing to the path of the NDK (`ln -vsi ~/Library/Android/sdk/ndk/30.0.16248370 /usr/local/ndk/30.0.16248370`)
 
 ## Architecture
 
-UIKit-cross-platform renders with [SDL_gpu](https://github.com/grimfang4/sdl-gpu) which translates down to lower-level [OpenGL](https://www.opengl.org/) instructions.
+UIKit-cross-platform draws the layer tree with its own renderer: `GPURenderer` records each frame, and [GPUCore](https://github.com/flowkey/GPUCore) draws it with [Metal](https://developer.apple.com/metal/) on a Mac and [Vulkan](https://www.vulkan.org/) on Android. The Vulkan shaders in `Shaders/` are compiled with `glslc` by GPUCore's `CompileShaders` build plugin.
 
-On Android, [CMake](https://cmake.org/) compiles Swift Code into native binaries via [Ninja](https://ninja-build.org/), which are called through the [NDK](https://developer.android.com/ndk/).
+On Android, [Swift Package Manager](https://github.com/apple/swift-package-manager) compiles Swift code into native libraries (`swift-android-toolchain/swiftpm.sh`), which are called through the [NDK](https://developer.android.com/ndk/).
 
 [More detailed information about the architecture can be found here](docs/ARCHITECTURE.md)
 

@@ -11,9 +11,10 @@ import android.view.KeyEvent.*
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
+import android.os.Looper
+import android.os.MessageQueue
+import android.os.ParcelFileDescriptor
 import main.java.org.libsdl.app.*
 
 private const val TAG = "SDLActivity"
@@ -30,6 +31,8 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
                                             APKExtensionInputStreamOpener {
 
     companion object {
+        private var applicationIsRunning = false
+
         internal val COMMAND_CHANGE_TITLE = 1
         internal val COMMAND_SET_KEEP_SCREEN_ON = 5
 
@@ -39,6 +42,33 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
         // and it is a major overhaul to change the native C code (there are a lot of dependencies)
         @JvmStatic
         internal var mSeparateMouseAndTouch = false
+
+        private var mainQueueFileDescriptor: ParcelFileDescriptor? = null
+        @JvmStatic private external fun nativeMainQueueFileDescriptor(): Int
+        @JvmStatic private external fun nativeDrainMainQueue()
+
+        /**
+         * Runs the main queue from the UI thread's looper whenever work arrives, as a CFRunLoop does on Apple platforms.
+         *
+         * The listener is registered from Kotlin so the drain runs under the app's class loader.
+         * JNI's FindClass looks classes up in that loader.
+         */
+        private fun runMainQueueOnLooper() {
+            if (mainQueueFileDescriptor != null) {
+                return
+            }
+
+            val fileDescriptor = ParcelFileDescriptor.fromFd(nativeMainQueueFileDescriptor())
+            mainQueueFileDescriptor = fileDescriptor
+
+            Looper.getMainLooper().queue.addOnFileDescriptorEventListener(
+                fileDescriptor.fileDescriptor,
+                MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT
+            ) { _, events ->
+                nativeDrainMainQueue()
+                events
+            }
+        }
     }
 
     private var mSurface: SurfaceView
@@ -48,12 +78,16 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
 
     private external fun nativeProcessEventsAndRender()
     private external fun nativeInit(): Int
-    private external fun nativeDestroyScreen() // from this state we can still reinit without issues
+    private external fun nativeEnterBackground()
     private external fun nativeQuit()
     private external fun nativeResume()
     private external fun onNativeResize(x: Int, y: Int, format: Int, rate: Float)
     private external fun onNativeSurfaceChanged()
     private external fun onNativeSurfaceDestroyed()
+    /** Gives UIKit's Vulkan renderer the surface to present to; called again whenever it changes. */
+    private external fun onNativeSurfaceReady(surface: Surface)
+    /** UIKit's renderer lets go of the surface before this returns, as Android requires. */
+    private external fun onNativeSurfaceLost()
     private external fun onNativeShouldRelayout()
 
     // SDLOnKeyListener conformance
@@ -84,9 +118,9 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
         mSurface = SurfaceView(context)
         mSurface.setZOrderMediaOverlay(true) // so we can cover the video (fixes Android 8 bug)
 
-        // Enables the alpha value for colors on the SDLSurface
-        // which makes the VideoJNI SurfaceView behind it visible
-        mSurface.holder?.setFormat(PixelFormat.RGBA_8888)
+        // Opaque, so the display hardware doesn't blend it with what's behind it.
+        // The app draws everything, video included.
+        mSurface.holder?.setFormat(PixelFormat.RGBX_8888)
         mSurface.isFocusable = true
         mSurface.isFocusableInTouchMode = true
         mSurface.requestFocus()
@@ -182,7 +216,9 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
 
     private fun doNativeInitAndPostFrameCallbackIfNotRunning() {
         Log.v(TAG, "doNativeInitAndPostFrameCallbackIfNotRunning()")
+        runMainQueueOnLooper()
         nativeInit()
+        applicationIsRunning = true
         postFrameCallbackIfNotRunning()
     }
 
@@ -192,18 +228,15 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
         // Remove any frame callback that may exist to ensure we don't try to render after destroy
         removeFrameCallback()
 
+        // Without a running app the quit stays queued and would end the next activity's app instead.
+        if (!applicationIsRunning) return
+        applicationIsRunning = false
+
         // This eventually stops the run loop and nulls the native SDL.window
         this.nativeQuit()
 
-        // renderer should now be destroyed but we need to process events once more to clean up
+        // Handles the quit event, which lets go of the app.
         this.nativeProcessEventsAndRender()
-
-        // TODO: This is a hack that increases the likelihood that async tasks scheduled from 
-        // RootViewController deinit are executed
-        Handler(Looper.getMainLooper()).postDelayed({
-            nativeProcessEventsAndRender()
-            nativeProcessEventsAndRender()
-        }, 100L)
     }
 
     fun removeFrameCallback() {
@@ -327,6 +360,7 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
         // Set mIsSurfaceReady to 'true' *before* making a call to handleResume
         mIsSurfaceReady = true
         onNativeSurfaceChanged()
+        onNativeSurfaceReady(holder.surface)
 
         doNativeInitAndPostFrameCallbackIfNotRunning()
 
@@ -339,14 +373,10 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         Log.v(TAG, "surfaceDestroyed()")
         mIsSurfaceReady = false
+        onNativeSurfaceLost()
         onNativeSurfaceDestroyed()
-        nativeDestroyScreen()
+        nativeEnterBackground()
         removeFrameCallback()
-
-        repeat(10) {
-            // renderer should now be destroyed but we need to process events once more to clean up
-            this.nativeProcessEventsAndRender()
-        }
     }
 
     /** Called by SDL using JNI. */

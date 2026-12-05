@@ -47,6 +47,17 @@ class UIViewAnimationTests: XCTestCase {
         )
     }
 
+    func testPerformWithoutAnimationInsideAnAnimationDoesNotAnimate() {
+        UIView.animate(withDuration: 5, delay: 0, options: [.curveLinear], animations: {
+            UIView.performWithoutAnimation { view.alpha = 0.2 }
+            view.frame = CGRect(x: 20, y: 20, width: 20, height: 20)
+        })
+
+        XCTAssertEqual(view.alpha, 0.2, accuracy: 0.001)
+        XCTAssertNil(view.layer.animations["opacity"])
+        XCTAssertFalse(view.layer.animations.isEmpty)
+    }
+
     func testCanAnimateOpacity() {
         UIView.animate(withDuration: 5, delay: 0, options: [.curveLinear], animations: {
             view.alpha = 0.2
@@ -327,6 +338,18 @@ class UIViewAnimationTests: XCTestCase {
 
         UIView.animateIfNeeded(at: Timer(startingAt: 10000))
         XCTAssertEqual(completionCounter, 1)
+    }
+
+    func testNestedAnimationDoesNotEndTheOuterAnimation() {
+        let otherView = UIView()
+        otherView.layer.hasBeenRenderedInThisPartOfOverallLayerHierarchy = true
+
+        UIView.animate(withDuration: 5, delay: 0, options: [.curveLinear], animations: {
+            UIView.animate(withDuration: 1, animations: { otherView.alpha = 0.5 })
+            view.alpha = 0.2
+        })
+
+        XCTAssertEqual(view.layer.animations.count, 1)
     }
 }
 

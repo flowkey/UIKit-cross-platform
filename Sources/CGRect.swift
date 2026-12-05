@@ -7,7 +7,7 @@
 //
 
 
-public struct CGRect {
+public struct CGRect: Sendable {
     public var origin: CGPoint
     public var size: CGSize
 
@@ -27,6 +27,8 @@ public struct CGRect {
     }
 
     public var isNull: Bool { return self == .null }
+
+    public var isEmpty: Bool { return size.width <= 0 || size.height <= 0 }
 
     public static let null = CGRect(x: .infinity, y: .infinity, width: 0, height: 0)
     public static let zero = CGRect()
@@ -109,6 +111,16 @@ extension CGRect {
             return .null
         }
     }
+
+    public func union(_ other: CGRect) -> CGRect {
+        if isNull { return other }
+        if other.isNull { return self }
+        let minX = Swift.min(self.minX, other.minX)
+        let minY = Swift.min(self.minY, other.minY)
+        let maxX = Swift.max(self.maxX, other.maxX)
+        let maxY = Swift.max(self.maxY, other.maxY)
+        return CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+    }
 }
 
 extension CGRect {
@@ -183,6 +195,23 @@ extension CGRect: CustomStringConvertible {
 extension CGRect: Equatable {
     public static func == (lhs: CGRect, rhs: CGRect) -> Bool {
         return lhs.origin == rhs.origin && lhs.size == rhs.size
+    }
+}
+
+extension CGRect {
+    /// The smallest rect containing all the points, or `.zero` without any.
+    init(boundingPoints points: some Sequence<CGPoint>) {
+        var iterator = points.makeIterator()
+        guard let first = iterator.next() else {
+            self = .zero
+            return
+        }
+        var minPoint = first, maxPoint = first
+        while let point = iterator.next() {
+            minPoint = CGPoint(x: Swift.min(minPoint.x, point.x), y: Swift.min(minPoint.y, point.y))
+            maxPoint = CGPoint(x: Swift.max(maxPoint.x, point.x), y: Swift.max(maxPoint.y, point.y))
+        }
+        self.init(x: minPoint.x, y: minPoint.y, width: maxPoint.x - minPoint.x, height: maxPoint.y - minPoint.y)
     }
 }
 
