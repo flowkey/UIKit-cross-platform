@@ -54,7 +54,7 @@ public struct XCUIElement {
         start.drag(to: coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)), stepCount: 6)
     }
 
-    /// Two fingers on either side of the centre, `velocity` in scale factor per second as in XCUITest.
+    /// `velocity` is in scale factor per second, as in XCUITest.
     public func pinch(withScale scale: CGFloat, velocity: CGFloat) {
         waitForAnimationsToFinish()
         let frame = self.frame
@@ -97,10 +97,10 @@ public struct XCUICoordinate {
     }
 
     public func press(forDuration duration: Double, thenDragTo otherCoordinate: XCUICoordinate) {
-        drag(to: otherCoordinate, holdingFor: duration, stepCount: 30)
+        drag(to: otherCoordinate, holdingFor: duration)
     }
 
-    fileprivate func drag(to otherCoordinate: XCUICoordinate, holdingFor duration: Double = 0, stepCount: Int) {
+    fileprivate func drag(to otherCoordinate: XCUICoordinate, holdingFor duration: Double = 0, stepCount: Int = 30) {
         waitForAnimationsToFinish()
         let (start, end) = onMain { (windowPoint(), otherCoordinate.windowPoint()) }
         guard let start, let end else {
@@ -136,14 +136,15 @@ private var secondsSinceClockStart: Double {
     return Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
 }
 
-/// One path per finger, all of the same length. Fingers join and move like SDL's finger events do.
+/// One path per finger, all of the same length.
 private func touch(along fingerPaths: [[CGPoint]], holdingFor holdDuration: Double = 0) {
     let (event, touches) = onMain {
         let touches = fingerPaths.enumerated().map { index, path in
             UITouch(touchId: syntheticTouchId - index, at: path[0], timestamp: secondsSinceClockStart)
         }
         let event = UIEvent(touch: touches[0])
-        for (touch, path) in zip(touches, fingerPaths) {
+        UIApplication.shared?.sendEvent(event)
+        for (touch, path) in zip(touches, fingerPaths).dropFirst() {
             event.allTouches?.insert(touch)
             event.send(touch, .began, at: path[0])
         }
@@ -193,7 +194,6 @@ private extension UIEvent {
 
 @MainActor
 private extension UIView {
-    /// Skips hidden and transparent views and their subviews, as `hitTest` does, front to back.
     func firstVisibleDescendant(where predicate: (UIView) -> Bool) -> UIView? {
         guard !isHidden, alpha > 0.01 else { return nil }
         if predicate(self) { return self }
