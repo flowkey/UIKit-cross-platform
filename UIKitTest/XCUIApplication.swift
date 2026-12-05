@@ -46,7 +46,29 @@ public struct XCUIElement {
             XCTFail("Failed to tap \"\(identifier)\": no hittable match found")
             return
         }
-        touch(along: [point])
+        touch(along: [[point]])
+    }
+
+    public func swipeLeft() {
+        let start = coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.drag(to: coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)), stepCount: 6)
+    }
+
+    /// Two fingers on either side of the centre, `velocity` in scale factor per second as in XCUITest.
+    public func pinch(withScale scale: CGFloat, velocity: CGFloat) {
+        waitForAnimationsToFinish()
+        let frame = self.frame
+        let duration = Double(abs(scale - 1) / abs(velocity))
+        let stepCount = max(Int(duration / frameDuration), 2)
+        let startOffset = min(frame.width, frame.height) / 4
+        let fingerPaths = [-1.0, 1.0].map { direction in
+            linePath(
+                from: CGPoint(x: frame.midX + direction * startOffset, y: frame.midY),
+                to: CGPoint(x: frame.midX + direction * startOffset * scale, y: frame.midY),
+                stepCount: stepCount
+            )
+        }
+        touch(along: fingerPaths)
     }
 
     public func coordinate(withNormalizedOffset normalizedOffset: CGVector) -> XCUICoordinate {
@@ -75,18 +97,24 @@ public struct XCUICoordinate {
     }
 
     public func press(forDuration duration: Double, thenDragTo otherCoordinate: XCUICoordinate) {
+        drag(to: otherCoordinate, holdingFor: duration, stepCount: 30)
+    }
+
+    fileprivate func drag(to otherCoordinate: XCUICoordinate, holdingFor duration: Double = 0, stepCount: Int) {
         waitForAnimationsToFinish()
         let (start, end) = onMain { (windowPoint(), otherCoordinate.windowPoint()) }
         guard let start, let end else {
             XCTFail("Failed to drag from \"\(element.identifier)\" to \"\(otherCoordinate.element.identifier)\": no match found")
             return
         }
-        let stepCount = 30
-        let path = (0...stepCount).map { step in
-            let progress = CGFloat(step) / CGFloat(stepCount)
-            return CGPoint(x: start.x + (end.x - start.x) * progress, y: start.y + (end.y - start.y) * progress)
-        }
-        touch(along: path, holdingFor: duration)
+        touch(along: [linePath(from: start, to: end, stepCount: stepCount)], holdingFor: duration)
+    }
+}
+
+private func linePath(from start: CGPoint, to end: CGPoint, stepCount: Int) -> [CGPoint] {
+    (0...stepCount).map { step in
+        let progress = CGFloat(step) / CGFloat(stepCount)
+        return CGPoint(x: start.x + (end.x - start.x) * progress, y: start.y + (end.y - start.y) * progress)
     }
 }
 
@@ -108,19 +136,29 @@ private var secondsSinceClockStart: Double {
     return Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
 }
 
-private func touch(along path: [CGPoint], holdingFor holdDuration: Double = 0) {
-    guard let start = path.first, let end = path.last else { return }
-    let event = onMain {
-        let event = UIEvent(touch: UITouch(touchId: syntheticTouchId, at: start, timestamp: secondsSinceClockStart))
-        UIApplication.shared?.sendEvent(event)
-        return event
+/// One path per finger, all of the same length. Fingers join and move like SDL's finger events do.
+private func touch(along fingerPaths: [[CGPoint]], holdingFor holdDuration: Double = 0) {
+    let (event, touches) = onMain {
+        let touches = fingerPaths.enumerated().map { index, path in
+            UITouch(touchId: syntheticTouchId - index, at: path[0], timestamp: secondsSinceClockStart)
+        }
+        let event = UIEvent(touch: touches[0])
+        for (touch, path) in zip(touches, fingerPaths) {
+            event.allTouches?.insert(touch)
+            event.send(touch, .began, at: path[0])
+        }
+        return (event, touches)
     }
     sleep(seconds: holdDuration)
-    for point in path.dropFirst() {
+    for step in 1..<fingerPaths[0].count {
         sleep(seconds: frameDuration)
-        onMain { event.send(.moved, at: point) }
+        onMain {
+            for (touch, path) in zip(touches, fingerPaths) { event.send(touch, .moved, at: path[step]) }
+        }
     }
-    onMain { event.send(.ended, at: end) }
+    onMain {
+        for (touch, path) in zip(touches, fingerPaths) { event.send(touch, .ended, at: path.last!) }
+    }
     waitForAnimationsToFinish()
 }
 
@@ -144,8 +182,8 @@ private func wait(timeout: Double, until condition: () -> Bool) -> Bool {
 
 @MainActor
 private extension UIEvent {
-    func send(_ phase: UITouchPhase, at point: CGPoint) {
-        guard let touch = allTouches?.first else { return }
+    func send(_ touch: UITouch, _ phase: UITouchPhase, at point: CGPoint) {
+        changedTouch = touch
         touch.updateAbsoluteLocation(point)
         touch.timestamp = secondsSinceClockStart
         touch.phase = phase

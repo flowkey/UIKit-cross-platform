@@ -33,6 +33,19 @@ public func XCTAssertFalse(
     if expression() { recordFailure("XCTAssertFalse failed", message(), file: file, line: line) }
 }
 
+public func XCTAssertEqual<T: Equatable>(
+    _ expression1: @autoclosure () -> T,
+    _ expression2: @autoclosure () -> T,
+    _ message: @autoclosure () -> String = "",
+    file: StaticString = #filePath,
+    line: UInt = #line
+) {
+    let (value1, value2) = (expression1(), expression2())
+    if value1 != value2 {
+        recordFailure("XCTAssertEqual failed: (\"\(value1)\") is not equal to (\"\(value2)\")", message(), file: file, line: line)
+    }
+}
+
 public func XCTAssertGreaterThan<T: Comparable>(
     _ expression1: @autoclosure () -> T,
     _ expression2: @autoclosure () -> T,
