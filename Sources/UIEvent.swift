@@ -17,7 +17,7 @@ public class UIEvent {
         Set(gestureRecognizer.touches.filter { allTouches?.contains($0) ?? false })
     }
 
-    internal init(touch: UITouch) {
+    @_spi(UITest) public init(touch: UITouch) {
         allTouches = Set<UITouch>([touch])
         changedTouch = touch
     }

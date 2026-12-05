@@ -31,6 +31,8 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
                                             APKExtensionInputStreamOpener {
 
     companion object {
+        private var applicationIsRunning = false
+
         internal val COMMAND_CHANGE_TITLE = 1
         internal val COMMAND_SET_KEEP_SCREEN_ON = 5
 
@@ -216,6 +218,7 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
         Log.v(TAG, "doNativeInitAndPostFrameCallbackIfNotRunning()")
         runMainQueueOnLooper()
         nativeInit()
+        applicationIsRunning = true
         postFrameCallbackIfNotRunning()
     }
 
@@ -224,6 +227,10 @@ open class SDLActivity internal constructor (context: Context?) : RelativeLayout
 
         // Remove any frame callback that may exist to ensure we don't try to render after destroy
         removeFrameCallback()
+
+        // Without a running app the quit stays queued and would end the next activity's app instead.
+        if (!applicationIsRunning) return
+        applicationIsRunning = false
 
         // This eventually stops the run loop and nulls the native SDL.window
         this.nativeQuit()
