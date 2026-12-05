@@ -7,7 +7,7 @@
 //
 
 import XCTest
-@testable import UIKit
+@_spi(UITest) @testable import UIKit
 
 fileprivate class TestPanGestureRecognizer: UIPanGestureRecognizer {
     var actionStates: [UIGestureRecognizerState] = []
