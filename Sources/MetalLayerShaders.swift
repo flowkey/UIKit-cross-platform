@@ -41,6 +41,16 @@ enum MetalLayerShaders {
             return out;
         }
 
+        // How much of a gaussian blurred edge covers a point `distance` outside it.
+        // The error function is Abramowitz and Stegun's 7.1.27, within 5e-4.
+        static float blurredEdgeCoverage(float distance, float standardDeviation) {
+            float x = abs(distance) / (standardDeviation * 1.41421356);
+            float polynomial = 1.0 + x * (0.278393 + x * (0.230389 + x * (0.000972 + x * 0.078108)));
+            float polynomialSquared = polynomial * polynomial;
+            float errorFunction = 1.0 - 1.0 / (polynomialSquared * polynomialSquared);
+            return 0.5 - 0.5 * sign(distance) * errorFunction;
+        }
+
         // Signed distance to a rounded box of `halfSize` centered on the origin.
         static float roundedBoxDistance(float2 point, float2 halfSize, float radius) {
             float2 outside = abs(point) - halfSize + radius;
@@ -88,15 +98,14 @@ enum MetalLayerShaders {
                     coverage = (1.0 - smoothstep(-halfPixel, halfPixel, distance))
                         - (1.0 - smoothstep(-halfPixel, halfPixel, distance + in.shape.y));
                 } else if (kind == 3u) {
-                    // A soft falloff centered on the edge.
-                    // It is 50% on the edge, gone `shape.y` outside it and full `shape.y` inside it.
+                    // Core Animation blurs a shadow with a gaussian whose standard deviation is about `shadowRadius`.
                     float distance = shapeDistance(in.local, in.shapeRect, in.shape.x, uint(in.shape.z));
                     float blur = max(in.shape.y, 1e-5);
-                    coverage = 1.0 - smoothstep(-blur, blur, distance);
+                    coverage = blurredEdgeCoverage(distance, blur);
                     if (in.holeRect.z > 0.0) {
                         // The blur of the shape minus the hole is the blur of the shape minus the blur of the hole.
                         float holeDistance = shapeDistance(in.local, in.holeRect, in.textureCoordinate.x, 15u);
-                        coverage = max(coverage - (1.0 - smoothstep(-blur, blur, holeDistance)), 0.0);
+                        coverage = max(coverage - blurredEdgeCoverage(holeDistance, blur), 0.0);
                     }
                 }
                 float alpha = in.color.a * coverage;

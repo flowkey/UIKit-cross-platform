@@ -47,8 +47,8 @@ extension GPURenderer {
 
     /// A feathered drop shadow.
     ///
-    /// It is opaque inside `shapeRect` and fades to zero over `blurRadius` outside it. It also fades in over the same
-    /// distance inside the edge. A `hole` inside `shapeRect` is cut out with the same falloff.
+    /// `shapeRect` blurred with a gaussian of standard deviation `blurRadius`, as Core Animation blurs a shadow. A `hole`
+    /// inside `shapeRect` is cut out with the same falloff.
     func shadow(
         _ shapeRect: CGRect,
         color: UIColor,
@@ -64,7 +64,7 @@ extension GPURenderer {
             cornerRadius: cornerRadius,
             edgeWidth: blurRadius,
             maskedCorners: maskedCorners,
-            quadOutset: blurRadius,
+            quadOutset: 3 * blurRadius,
             hole: hole
         )
     }
