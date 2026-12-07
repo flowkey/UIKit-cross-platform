@@ -14,6 +14,7 @@ enum MetalLayerShaders {
             float4 shapeRect [[attribute(3)]];
             float4 shape [[attribute(4)]];
             float4 maskRect [[attribute(5)]];
+            float4 holeRect [[attribute(6)]];
         };
 
         struct Varyings {
@@ -24,6 +25,7 @@ enum MetalLayerShaders {
             float4 shapeRect [[flat]];
             float4 shape [[flat]];
             float4 maskRect [[flat]];
+            float4 holeRect [[flat]];
         };
 
         vertex Varyings layerVertex(VertexIn in [[stage_in]]) {
@@ -35,6 +37,7 @@ enum MetalLayerShaders {
             out.shapeRect = in.shapeRect;
             out.shape = in.shape;
             out.maskRect = in.maskRect;
+            out.holeRect = in.holeRect;
             return out;
         }
 
@@ -90,6 +93,11 @@ enum MetalLayerShaders {
                     float distance = shapeDistance(in.local, in.shapeRect, in.shape.x, uint(in.shape.z));
                     float blur = max(in.shape.y, 1e-5);
                     coverage = 1.0 - smoothstep(-blur, blur, distance);
+                    if (in.holeRect.z > 0.0) {
+                        // The blur of the shape minus the hole is the blur of the shape minus the blur of the hole.
+                        float holeDistance = shapeDistance(in.local, in.holeRect, in.textureCoordinate.x, 15u);
+                        coverage = max(coverage - (1.0 - smoothstep(-blur, blur, holeDistance)), 0.0);
+                    }
                 }
                 float alpha = in.color.a * coverage;
                 result = float4(in.color.rgb * alpha, alpha);

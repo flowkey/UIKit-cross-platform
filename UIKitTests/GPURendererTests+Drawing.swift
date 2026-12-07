@@ -69,4 +69,24 @@ extension GPURendererTests {
         XCTAssertFalse(drawOptions.isEmpty)
         XCTAssertTrue(drawOptions.allSatisfy { $0.contains(.masked) })
     }
+
+    func testAShadowCarriesItsHoleAndOtherShapesNone() throws {
+        let renderer = try makeRenderer()
+        let frame = try recordFrame(with: renderer) {
+            renderer.shadow(
+                CGRect(x: 0, y: 0, width: 100, height: 50),
+                color: .black,
+                cornerRadius: 0,
+                maskedCorners: .all,
+                blurRadius: 2.7,
+                hole: (rect: CGRect(x: 20, y: 10, width: 60, height: 28), cornerRadius: 14)
+            )
+            renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .red, cornerRadius: 4, maskedCorners: .all)
+        }
+
+        let shadow = frame.vertices[0 ..< 6]
+        XCTAssertTrue(shadow.allSatisfy { $0.holeRect == SIMD4(20, 10, 60, 28) })
+        XCTAssertTrue(shadow.allSatisfy { $0.localAndTexture.z == 14 })
+        XCTAssertTrue(frame.vertices[6...].allSatisfy { $0.holeRect == .zero })
+    }
 }

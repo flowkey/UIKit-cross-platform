@@ -12,7 +12,8 @@ extension GPURenderer {
         cornerRadius: CGFloat,
         edgeWidth: CGFloat,
         maskedCorners: CACornerMask,
-        quadOutset: CGFloat
+        quadOutset: CGFloat,
+        hole: (rect: CGRect, cornerRadius: CGFloat)? = nil
     ) {
         let pixelsPerPoint = current.pixelsPerPoint
         let quad = rect.insetBy(dx: -quadOutset - 1 / pixelsPerPoint.x, dy: -quadOutset - 1 / pixelsPerPoint.y)
@@ -30,12 +31,19 @@ extension GPURenderer {
             Float(drawMode.rawValue)
         )
 
+        let holeRect = hole.map {
+            SIMD4(Float($0.rect.minX), Float($0.rect.minY), Float($0.rect.width), Float($0.rect.height))
+        }
+
+        let holeCornerRadius = CGPoint(x: hole?.cornerRadius ?? 0, y: 0)
+
         appendTriangles(
             corners: Self.corners(of: quad),
-            textureCorners: nil,
+            textureCorners: Array(repeating: holeCornerRadius, count: 4),
             color: color,
             shapeRect: shapeRect,
             shape: shape,
+            holeRect: holeRect ?? .zero,
             texture: nil,
             filter: .linear
         )
@@ -82,6 +90,7 @@ extension GPURenderer {
         color: SIMD4<Float>,
         shapeRect: SIMD4<Float>,
         shape: SIMD4<Float>,
+        holeRect: SIMD4<Float> = .zero,
         texture: GPUPlatformDevice.Texture?,
         filter: GPUSamplerFilter
     ) {
@@ -91,7 +100,8 @@ extension GPURenderer {
                 textureCoordinate: textureCorners?[index] ?? .zero,
                 color: color,
                 shapeRect: shapeRect,
-                shape: shape
+                shape: shape,
+                holeRect: holeRect
             )
         }
 
@@ -103,7 +113,8 @@ extension GPURenderer {
         textureCoordinate: CGPoint,
         color: SIMD4<Float>,
         shapeRect: SIMD4<Float>,
-        shape: SIMD4<Float>
+        shape: SIMD4<Float>,
+        holeRect: SIMD4<Float> = .zero
     ) {
         let x = Float(point.x)
         let y = Float(point.y)
@@ -125,7 +136,8 @@ extension GPURenderer {
             color: color,
             shapeRect: shapeRect,
             shape: shape,
-            maskRect: maskRect ?? .zero
+            maskRect: maskRect ?? .zero,
+            holeRect: holeRect
         )
 
         frame.vertices.append(vertex)

@@ -12,6 +12,8 @@ struct GPUVertex {
     /// The position in clip space. Its `w` carries the layer's perspective.
     var position: SIMD4<Float>
     /// The point in layer coordinates that shapes and masks are evaluated at in `xy`, and texture coordinates in `zw`.
+    ///
+    /// A shadow has no texture, so its `z` is the corner radius of its hole.
     var localAndTexture: SIMD4<Float>
     /// Straight-alpha color.
     var color: SIMD4<Float>
@@ -27,6 +29,8 @@ struct GPUVertex {
     var shape: SIMD4<Float>
     /// x, y, width, height of the mask image.
     var maskRect: SIMD4<Float>
+    /// x, y, width, height of the rounded rectangle cut out of a shadow, zero for none.
+    var holeRect: SIMD4<Float>
 
     static let stride = MemoryLayout<GPUVertex>.stride
 }

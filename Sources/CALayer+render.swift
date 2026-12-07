@@ -86,12 +86,21 @@ extension CALayer {
         if let shadowColor, shadowAlpha > 0.01 {
             let shadowPathRect = shadowPath?.boundingBox.offsetBy(deltaFromAnchorPointToOrigin)
             let shadowShape = shadowPathRect ?? renderedBoundsRelativeToAnchorPoint
+            let shadowOffsetPoint = CGPoint(x: shadowOffset.width, y: shadowOffset.height)
+            let shadowHole = shadowPath?.hole.map {
+                (
+                    rect: $0.rect.offsetBy(deltaFromAnchorPointToOrigin + shadowOffsetPoint),
+                    cornerRadius: $0.cornerRadius
+                )
+            }
+
             renderer.shadow(
-                shadowShape.offsetBy(CGPoint(x: shadowOffset.width, y: shadowOffset.height)),
+                shadowShape.offsetBy(shadowOffsetPoint),
                 color: shadowColor.withAlphaComponent(CGFloat(shadowAlpha)),
                 cornerRadius: shadowPath?.cornerRadius ?? cornerRadius,
                 maskedCorners: shadowPath == nil ? maskedCorners : .all,
-                blurRadius: shadowRadius
+                blurRadius: shadowRadius,
+                hole: shadowHole
             )
         }
 

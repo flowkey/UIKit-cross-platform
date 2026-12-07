@@ -7,6 +7,7 @@ layout(location = 2) in vec4 color;
 layout(location = 3) flat in vec4 shapeRect;
 layout(location = 4) flat in vec4 shape;
 layout(location = 5) flat in vec4 maskRect;
+layout(location = 6) flat in vec4 holeRect;
 
 layout(set = 0, binding = 0) uniform sampler2D image;
 layout(set = 0, binding = 1) uniform sampler2D mask;
@@ -35,12 +36,12 @@ float roundedBoxDistance(vec2 point, vec2 halfSize, float radius) {
 
 // The rounded rectangle's signed distance at `local`.
 // Only the corners in the CACornerMask bits are rounded.
-float shapeDistance() {
-    vec2 halfSize = shapeRect.zw * 0.5;
-    vec2 point = local - (shapeRect.xy + halfSize);
+float shapeDistance(vec4 rect, float cornerRadius, uint roundedCorners) {
+    vec2 halfSize = rect.zw * 0.5;
+    vec2 point = local - (rect.xy + halfSize);
     uint corner = (point.y < 0.0 ? 0u : 2u) + (point.x < 0.0 ? 0u : 1u);
-    float largestRadius = min(shape.x, min(halfSize.x, halfSize.y));
-    float radius = (uint(shape.z) & (1u << corner)) != 0u ? largestRadius : 0.0;
+    float largestRadius = min(cornerRadius, min(halfSize.x, halfSize.y));
+    float radius = (roundedCorners & (1u << corner)) != 0u ? largestRadius : 0.0;
     return roundedBoxDistance(point, halfSize, radius);
 }
 
@@ -53,7 +54,7 @@ void main() {
         if ((mode & 4u) == 0u) { texel.rgb *= texel.a; }
         result = texel * vec4(color.rgb, 1.0) * color.a;
         if ((mode & 32u) != 0u) {
-            float distance = shapeDistance();
+            float distance = shapeDistance(shapeRect, shape.x, uint(shape.z));
             float halfPixel = max(fwidth(distance), 1e-5) * 0.5;
             result *= 1.0 - smoothstep(-halfPixel, halfPixel, distance);
         }
@@ -62,7 +63,7 @@ void main() {
         if (kind == 2u) {
             // Anti-aliased over one pixel centered on the edge.
             // The border is the band between the outer edge and `shape.y` inside it.
-            float distance = shapeDistance();
+            float distance = shapeDistance(shapeRect, shape.x, uint(shape.z));
             float halfPixel = max(fwidth(distance), 1e-5) * 0.5;
             coverage = (1.0 - smoothstep(-halfPixel, halfPixel, distance))
                 - (1.0 - smoothstep(-halfPixel, halfPixel, distance + shape.y));
@@ -70,7 +71,12 @@ void main() {
             // A soft falloff centered on the edge.
             // It is 50% on the edge, gone `shape.y` outside it and full `shape.y` inside it.
             float blur = max(shape.y, 1e-5);
-            coverage = 1.0 - smoothstep(-blur, blur, shapeDistance());
+            coverage = 1.0 - smoothstep(-blur, blur, shapeDistance(shapeRect, shape.x, uint(shape.z)));
+            if (holeRect.z > 0.0) {
+                // The blur of the shape minus the hole is the blur of the shape minus the blur of the hole.
+                float holeDistance = shapeDistance(holeRect, textureCoordinate.x, 15u);
+                coverage = max(coverage - (1.0 - smoothstep(-blur, blur, holeDistance)), 0.0);
+            }
         }
         float alpha = color.a * coverage;
         result = vec4(color.rgb * alpha, alpha);
