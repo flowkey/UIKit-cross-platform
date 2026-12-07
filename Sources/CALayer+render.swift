@@ -88,7 +88,7 @@ extension CALayer {
             let shadowShape = shadowPathRect ?? renderedBoundsRelativeToAnchorPoint
             let shadowOffsetPoint = CGPoint(x: shadowOffset.width, y: shadowOffset.height)
             let shadowHole = shadowPath?.hole.map {
-                (
+                CGPath.RoundedRect(
                     rect: $0.rect.offsetBy(deltaFromAnchorPointToOrigin + shadowOffsetPoint),
                     cornerRadius: $0.cornerRadius
                 )

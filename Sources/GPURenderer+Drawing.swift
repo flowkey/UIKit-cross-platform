@@ -55,7 +55,7 @@ extension GPURenderer {
         cornerRadius: CGFloat,
         maskedCorners: CACornerMask,
         blurRadius: CGFloat,
-        hole: (rect: CGRect, cornerRadius: CGFloat)?
+        hole: CGPath.RoundedRect?
     ) {
         appendShape(
             shapeRect,

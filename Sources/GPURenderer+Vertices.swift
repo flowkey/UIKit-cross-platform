@@ -13,7 +13,7 @@ extension GPURenderer {
         edgeWidth: CGFloat,
         maskedCorners: CACornerMask,
         quadOutset: CGFloat,
-        hole: (rect: CGRect, cornerRadius: CGFloat)? = nil
+        hole: CGPath.RoundedRect? = nil
     ) {
         let pixelsPerPoint = current.pixelsPerPoint
         let quad = rect.insetBy(dx: -quadOutset - 1 / pixelsPerPoint.x, dy: -quadOutset - 1 / pixelsPerPoint.y)
@@ -33,17 +33,15 @@ extension GPURenderer {
 
         let holeRect = hole.map {
             SIMD4(Float($0.rect.minX), Float($0.rect.minY), Float($0.rect.width), Float($0.rect.height))
-        }
-
-        let holeCornerRadius = CGPoint(x: hole?.cornerRadius ?? 0, y: 0)
+        } ?? .zero
 
         appendTriangles(
             corners: Self.corners(of: quad),
-            textureCorners: Array(repeating: holeCornerRadius, count: 4),
+            textureCorners: hole.map { Array(repeating: CGPoint(x: $0.cornerRadius, y: 0), count: 4) },
             color: color,
             shapeRect: shapeRect,
             shape: shape,
-            holeRect: holeRect ?? .zero,
+            holeRect: holeRect,
             texture: nil,
             filter: .linear
         )

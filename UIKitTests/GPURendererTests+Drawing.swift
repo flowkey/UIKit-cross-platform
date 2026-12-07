@@ -79,7 +79,7 @@ extension GPURendererTests {
                 cornerRadius: 0,
                 maskedCorners: .all,
                 blurRadius: 2.7,
-                hole: (rect: CGRect(x: 20, y: 10, width: 60, height: 28), cornerRadius: 14)
+                hole: CGPath.RoundedRect(rect: CGRect(x: 20, y: 10, width: 60, height: 28), cornerRadius: 14)
             )
             renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .red, cornerRadius: 4, maskedCorners: .all)
         }
