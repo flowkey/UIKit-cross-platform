@@ -12,8 +12,8 @@
 /// with `move(to:)` / `addLine(to:)`. Curves are not modelled.
 ///
 /// A rounded rectangle can have one hole: a second rounded rectangle inside it, in the opposite direction, as the
-/// non-zero winding rule fills it. Other combinations of rounded rectangles fill the outermost one, or their bounding box
-/// when none contains the rest.
+/// non-zero winding rule fills it. Only a layer's shadow draws the hole. Other combinations of rounded rectangles fill
+/// the outermost one, or their bounding box when none contains the rest.
 public struct CGPath {
     public let boundingBox: CGRect
     public let cornerRadius: CGFloat
