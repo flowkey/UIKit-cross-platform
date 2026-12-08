@@ -90,6 +90,7 @@ enum MetalLayerShaders {
                     float distance = shapeDistance(in.local, in.shapeRect, in.shape.x, uint(in.shape.z));
                     float blur = max(in.shape.y, 1e-5);
                     coverage = 1.0 - smoothstep(-blur, blur, distance);
+                    // Inverted, the blurred shape is a soft hole in the quad: a shadowPath with a reversed rounded rect inside it.
                     if ((mode & 64u) != 0u) { coverage = 1.0 - coverage; }
                 }
                 float alpha = in.color.a * coverage;
