@@ -27,16 +27,6 @@ vec2 targetCoordinate(vec2 pixel) {
     return fragment * pixel;
 }
 
-// How much of a gaussian blurred edge covers a point `distance` outside it.
-// The error function is Abramowitz and Stegun's 7.1.27, within 5e-4.
-float blurredEdgeCoverage(float distance, float standardDeviation) {
-    float x = abs(distance) / (standardDeviation * 1.41421356);
-    float polynomial = 1.0 + x * (0.278393 + x * (0.230389 + x * (0.000972 + x * 0.078108)));
-    float polynomialSquared = polynomial * polynomial;
-    float errorFunction = 1.0 - 1.0 / (polynomialSquared * polynomialSquared);
-    return 0.5 - 0.5 * sign(distance) * errorFunction;
-}
-
 // Signed distance to a rounded box of `halfSize` centered on the origin.
 float roundedBoxDistance(vec2 point, vec2 halfSize, float radius) {
     vec2 outside = abs(point) - halfSize + radius;
@@ -77,9 +67,10 @@ void main() {
             coverage = (1.0 - smoothstep(-halfPixel, halfPixel, distance))
                 - (1.0 - smoothstep(-halfPixel, halfPixel, distance + shape.y));
         } else if (kind == 3u) {
-            // Core Animation blurs a shadow with a gaussian whose standard deviation is about `shadowRadius`.
+            // A soft falloff centered on the edge.
+            // It is 50% on the edge, gone `shape.y` outside it and full `shape.y` inside it.
             float blur = max(shape.y, 1e-5);
-            coverage = blurredEdgeCoverage(shapeDistance(), blur);
+            coverage = 1.0 - smoothstep(-blur, blur, shapeDistance());
         }
         if ((mode & 64u) != 0u) { coverage = 1.0 - coverage; }
         float alpha = color.a * coverage;
