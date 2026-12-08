@@ -22,7 +22,7 @@ extension GPURenderer {
             cornerRadius: cornerRadius,
             edgeWidth: max(snapped.width, snapped.height),
             maskedCorners: maskedCorners,
-            quadOutset: 0
+            quad: quad(around: snapped, outset: 0)
         )
     }
 
@@ -34,14 +34,15 @@ extension GPURenderer {
         cornerRadius: CGFloat,
         maskedCorners: CACornerMask
     ) {
+        let snapped = pixelSnapped(rect)
         appendShape(
-            pixelSnapped(rect),
+            snapped,
             mode: GPUDrawMode(kind: .roundedRect, options: []),
             color: lineColor.straightColor,
             cornerRadius: max(cornerRadius, 0),
             edgeWidth: lineThickness,
             maskedCorners: maskedCorners,
-            quadOutset: 0
+            quad: quad(around: snapped, outset: 0)
         )
     }
 
@@ -65,8 +66,7 @@ extension GPURenderer {
             cornerRadius: cornerRadius,
             edgeWidth: blurRadius,
             maskedCorners: maskedCorners,
-            quadOutset: 3 * blurRadius,
-            quad: outerRect
+            quad: outerRect ?? quad(around: shapeRect, outset: 3 * blurRadius)
         )
     }
 

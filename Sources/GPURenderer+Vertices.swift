@@ -1,10 +1,13 @@
 internal import GPUCore
 
 extension GPURenderer {
-    /// A rounded rectangle or shadow.
-    ///
-    /// The quad is `rect` grown by `quadOutset` and one device pixel, so the shader's anti-aliased edge has fragments
-    /// on its outer side, unless a `quad` is given.
+    /// `rect` grown by `outset` and one device pixel, so the shader's anti-aliased edge has fragments on its outer side.
+    func quad(around rect: CGRect, outset: CGFloat) -> CGRect {
+        let pixelsPerPoint = current.pixelsPerPoint
+        return rect.insetBy(dx: -outset - 1 / pixelsPerPoint.x, dy: -outset - 1 / pixelsPerPoint.y)
+    }
+
+    /// A rounded rectangle or shadow, shaded over `quad`.
     func appendShape(
         _ rect: CGRect,
         mode: GPUDrawMode,
@@ -12,11 +15,8 @@ extension GPURenderer {
         cornerRadius: CGFloat,
         edgeWidth: CGFloat,
         maskedCorners: CACornerMask,
-        quadOutset: CGFloat,
-        quad: CGRect? = nil
+        quad: CGRect
     ) {
-        let pixelsPerPoint = current.pixelsPerPoint
-        let quad = quad ?? rect.insetBy(dx: -quadOutset - 1 / pixelsPerPoint.x, dy: -quadOutset - 1 / pixelsPerPoint.y)
         let shapeRect = SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height))
 
         var drawMode = mode
