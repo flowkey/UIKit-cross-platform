@@ -70,23 +70,31 @@ extension GPURendererTests {
         XCTAssertTrue(drawOptions.allSatisfy { $0.contains(.masked) })
     }
 
-    func testAShadowCarriesItsHoleAndOtherShapesNone() throws {
+    func testAShadowCutOutOfARectIsItsInvertedShapeOverThatRect() throws {
         let renderer = try makeRenderer()
         let frame = try recordFrame(with: renderer) {
             renderer.shadow(
-                CGRect(x: 0, y: 0, width: 100, height: 50),
+                CGRect(x: 20, y: 10, width: 60, height: 28),
+                color: .black,
+                cornerRadius: 14,
+                maskedCorners: .all,
+                blurRadius: 2.7,
+                cutOutOf: CGRect(x: 0, y: 0, width: 100, height: 50)
+            )
+            renderer.shadow(
+                CGRect(x: 0, y: 0, width: 10, height: 10),
                 color: .black,
                 cornerRadius: 0,
                 maskedCorners: .all,
-                blurRadius: 2.7,
-                hole: CGPath.RoundedRect(rect: CGRect(x: 20, y: 10, width: 60, height: 28), cornerRadius: 14)
+                blurRadius: 2.7
             )
-            renderer.fill(CGRect(x: 0, y: 0, width: 10, height: 10), with: .red, cornerRadius: 4, maskedCorners: .all)
         }
 
-        let shadow = frame.vertices[0 ..< 6]
-        XCTAssertTrue(shadow.allSatisfy { $0.holeRect == SIMD4(20, 10, 60, 28) })
-        XCTAssertTrue(shadow.allSatisfy { $0.localAndTexture.z == 14 })
-        XCTAssertTrue(frame.vertices[6...].allSatisfy { $0.holeRect == .zero })
+        let cutOut = frame.vertices[0 ..< 6]
+        XCTAssertTrue(cutOut.allSatisfy { GPUDrawOptions(rawValue: Int($0.shape.w)).contains(.inverted) })
+        XCTAssertTrue(cutOut.allSatisfy { $0.shapeRect == SIMD4(20, 10, 60, 28) })
+        XCTAssertEqual(cutOut.map(\.localAndTexture.x).min(), 0)
+        XCTAssertEqual(cutOut.map(\.localAndTexture.y).max(), 50)
+        XCTAssertFalse(frame.vertices[6...].contains { GPUDrawOptions(rawValue: Int($0.shape.w)).contains(.inverted) })
     }
 }

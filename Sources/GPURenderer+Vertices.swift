@@ -4,7 +4,7 @@ extension GPURenderer {
     /// A rounded rectangle or shadow.
     ///
     /// The quad is `rect` grown by `quadOutset` and one device pixel, so the shader's anti-aliased edge has fragments
-    /// on its outer side.
+    /// on its outer side, unless a `quad` is given.
     func appendShape(
         _ rect: CGRect,
         mode: GPUDrawMode,
@@ -13,10 +13,10 @@ extension GPURenderer {
         edgeWidth: CGFloat,
         maskedCorners: CACornerMask,
         quadOutset: CGFloat,
-        hole: CGPath.RoundedRect? = nil
+        quad: CGRect? = nil
     ) {
         let pixelsPerPoint = current.pixelsPerPoint
-        let quad = rect.insetBy(dx: -quadOutset - 1 / pixelsPerPoint.x, dy: -quadOutset - 1 / pixelsPerPoint.y)
+        let quad = quad ?? rect.insetBy(dx: -quadOutset - 1 / pixelsPerPoint.x, dy: -quadOutset - 1 / pixelsPerPoint.y)
         let shapeRect = SIMD4(Float(rect.minX), Float(rect.minY), Float(rect.width), Float(rect.height))
 
         var drawMode = mode
@@ -31,17 +31,12 @@ extension GPURenderer {
             Float(drawMode.rawValue)
         )
 
-        let holeRect = hole.map {
-            SIMD4(Float($0.rect.minX), Float($0.rect.minY), Float($0.rect.width), Float($0.rect.height))
-        } ?? .zero
-
         appendTriangles(
             corners: Self.corners(of: quad),
-            textureCorners: hole.map { Array(repeating: CGPoint(x: $0.cornerRadius, y: 0), count: 4) },
+            textureCorners: nil,
             color: color,
             shapeRect: shapeRect,
             shape: shape,
-            holeRect: holeRect,
             texture: nil,
             filter: .linear
         )
@@ -88,7 +83,6 @@ extension GPURenderer {
         color: SIMD4<Float>,
         shapeRect: SIMD4<Float>,
         shape: SIMD4<Float>,
-        holeRect: SIMD4<Float> = .zero,
         texture: GPUPlatformDevice.Texture?,
         filter: GPUSamplerFilter
     ) {
@@ -98,8 +92,7 @@ extension GPURenderer {
                 textureCoordinate: textureCorners?[index] ?? .zero,
                 color: color,
                 shapeRect: shapeRect,
-                shape: shape,
-                holeRect: holeRect
+                shape: shape
             )
         }
 
@@ -111,8 +104,7 @@ extension GPURenderer {
         textureCoordinate: CGPoint,
         color: SIMD4<Float>,
         shapeRect: SIMD4<Float>,
-        shape: SIMD4<Float>,
-        holeRect: SIMD4<Float> = .zero
+        shape: SIMD4<Float>
     ) {
         let x = Float(point.x)
         let y = Float(point.y)
@@ -134,8 +126,7 @@ extension GPURenderer {
             color: color,
             shapeRect: shapeRect,
             shape: shape,
-            maskRect: maskRect ?? .zero,
-            holeRect: holeRect
+            maskRect: maskRect ?? .zero
         )
 
         frame.vertices.append(vertex)

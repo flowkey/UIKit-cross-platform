@@ -7,7 +7,6 @@ layout(location = 2) in vec4 color;
 layout(location = 3) in vec4 shapeRect;
 layout(location = 4) in vec4 shape;
 layout(location = 5) in vec4 maskRect;
-layout(location = 6) in vec4 holeRect;
 
 // Quarter turns clockwise of the screen's swapchain images, 0 for textures.
 // Android shows the images as drawn instead of turning every frame on the GPU. Metal targets are never turned.
@@ -19,7 +18,6 @@ layout(location = 2) out vec4 fragmentColor;
 layout(location = 3) flat out vec4 fragmentShapeRect;
 layout(location = 4) flat out vec4 fragmentShape;
 layout(location = 5) flat out vec4 fragmentMaskRect;
-layout(location = 6) flat out vec4 fragmentHoleRect;
 
 void main() {
     vec4 turned = position;
@@ -33,5 +31,4 @@ void main() {
     fragmentShapeRect = shapeRect;
     fragmentShape = shape;
     fragmentMaskRect = maskRect;
-    fragmentHoleRect = holeRect;
 }

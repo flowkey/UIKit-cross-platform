@@ -12,8 +12,6 @@ struct GPUVertex {
     /// The position in clip space. Its `w` carries the layer's perspective.
     var position: SIMD4<Float>
     /// The point in layer coordinates that shapes and masks are evaluated at in `xy`, and texture coordinates in `zw`.
-    ///
-    /// A shadow has no texture, so its `z` is the corner radius of its hole.
     var localAndTexture: SIMD4<Float>
     /// Straight-alpha color.
     var color: SIMD4<Float>
@@ -29,8 +27,6 @@ struct GPUVertex {
     var shape: SIMD4<Float>
     /// x, y, width, height of the mask image.
     var maskRect: SIMD4<Float>
-    /// x, y, width, height of the rounded rectangle cut out of a shadow, zero for none.
-    var holeRect: SIMD4<Float>
 
     static let stride = MemoryLayout<GPUVertex>.stride
 }
@@ -62,6 +58,8 @@ struct GPUDrawOptions: OptionSet {
     static let sampledAtTargetPixel = GPUDrawOptions(rawValue: 16)
     /// Cut to the rounded rectangle in the shape fields, anti-aliased.
     static let roundedClip = GPUDrawOptions(rawValue: 32)
+    /// Coverage inverted, so the shape is cut out of the quad.
+    static let inverted = GPUDrawOptions(rawValue: 64)
 }
 
 /// Where an offscreen group shows when composited, in the layer coordinates current when it began.

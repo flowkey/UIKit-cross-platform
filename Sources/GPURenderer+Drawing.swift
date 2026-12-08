@@ -47,25 +47,26 @@ extension GPURenderer {
 
     /// A feathered drop shadow.
     ///
-    /// `shapeRect` blurred with a gaussian of standard deviation `blurRadius`, as Core Animation blurs a shadow. A `hole`
-    /// inside `shapeRect` is cut out with the same falloff.
+    /// `shapeRect` blurred with a gaussian of standard deviation `blurRadius`, as Core Animation blurs a shadow.
+    ///
+    /// With `cutOutOf`, the blurred `shapeRect` is a hole in that rectangle instead, whose own edge stays sharp.
     func shadow(
         _ shapeRect: CGRect,
         color: UIColor,
         cornerRadius: CGFloat,
         maskedCorners: CACornerMask,
         blurRadius: CGFloat,
-        hole: CGPath.RoundedRect?
+        cutOutOf outerRect: CGRect? = nil
     ) {
         appendShape(
             shapeRect,
-            mode: GPUDrawMode(kind: .shadow, options: []),
+            mode: GPUDrawMode(kind: .shadow, options: outerRect == nil ? [] : .inverted),
             color: color.straightColor,
             cornerRadius: cornerRadius,
             edgeWidth: blurRadius,
             maskedCorners: maskedCorners,
             quadOutset: 3 * blurRadius,
-            hole: hole
+            quad: outerRect
         )
     }
 

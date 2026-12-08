@@ -84,24 +84,27 @@ extension CALayer {
         // It follows `shadowPath` when set, in the layer's coordinates, and the layer's rounded bounds otherwise.
         let shadowAlpha = shadowColor == nil ? 0 : shadowOpacity * opacity
         if let shadowColor, shadowAlpha > 0.01 {
-            let shadowPathRect = shadowPath?.boundingBox.offsetBy(deltaFromAnchorPointToOrigin)
-            let shadowShape = shadowPathRect ?? renderedBoundsRelativeToAnchorPoint
             let shadowOffsetPoint = CGPoint(x: shadowOffset.width, y: shadowOffset.height)
-            let shadowHole = shadowPath?.hole.map {
-                CGPath.RoundedRect(
-                    rect: $0.rect.offsetBy(deltaFromAnchorPointToOrigin + shadowOffsetPoint),
-                    cornerRadius: $0.cornerRadius
+            let shadowPathRect = shadowPath?.boundingBox.offsetBy(deltaFromAnchorPointToOrigin)
+            let shadowShape = (shadowPathRect ?? renderedBoundsRelativeToAnchorPoint).offsetBy(shadowOffsetPoint)
+            if let hole = shadowPath?.hole {
+                renderer.shadow(
+                    hole.rect.offsetBy(deltaFromAnchorPointToOrigin + shadowOffsetPoint),
+                    color: shadowColor.withAlphaComponent(CGFloat(shadowAlpha)),
+                    cornerRadius: hole.cornerRadius,
+                    maskedCorners: .all,
+                    blurRadius: shadowRadius,
+                    cutOutOf: shadowShape
+                )
+            } else {
+                renderer.shadow(
+                    shadowShape,
+                    color: shadowColor.withAlphaComponent(CGFloat(shadowAlpha)),
+                    cornerRadius: shadowPath?.cornerRadius ?? cornerRadius,
+                    maskedCorners: shadowPath == nil ? maskedCorners : .all,
+                    blurRadius: shadowRadius
                 )
             }
-
-            renderer.shadow(
-                shadowShape.offsetBy(shadowOffsetPoint),
-                color: shadowColor.withAlphaComponent(CGFloat(shadowAlpha)),
-                cornerRadius: shadowPath?.cornerRadius ?? cornerRadius,
-                maskedCorners: shadowPath == nil ? maskedCorners : .all,
-                blurRadius: shadowRadius,
-                hole: shadowHole
-            )
         }
 
         if let backgroundColor {

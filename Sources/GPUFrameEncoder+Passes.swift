@@ -127,8 +127,8 @@ extension GPUFrameEncoder {
             return pipeline
         }
 
-        // `GPUVertex` is seven float4 fields, at locations 0 to 6.
-        let attributes = (0 ..< 7).map { GPUVertexAttribute(location: $0, format: .float32x4, offset: $0 * 16) }
+        // `GPUVertex` is six float4 fields, at locations 0 to 5.
+        let attributes = (0 ..< 6).map { GPUVertexAttribute(location: $0, format: .float32x4, offset: $0 * 16) }
         let vertexLayout = GPUVertexBufferLayout(
             stride: GPUVertex.stride,
             stepsPerInstance: false,
