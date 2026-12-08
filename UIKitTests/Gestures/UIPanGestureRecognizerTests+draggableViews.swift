@@ -1,5 +1,5 @@
 import XCTest
-@testable import UIKit
+@_spi(UITest) @testable import UIKit
 
 @MainActor
 class DraggableViews: XCTestCase {
