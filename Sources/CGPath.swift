@@ -44,7 +44,7 @@ public struct CGPath {
         self.boundingBox = boundingBox
         self.cornerRadius = outer.cornerRadius
         self.hole = roundedRects.count == 2 && outer.rect == boundingBox
-            ? roundedRects.first { $0.isReversed != outer.isReversed }
+            ? roundedRects.first { $0.isReversed != outer.isReversed && !$0.rect.isEmpty }
             : nil
         self.subpaths = []
     }

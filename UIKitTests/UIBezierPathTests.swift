@@ -30,4 +30,11 @@ final class UIBezierPathTests: XCTestCase {
         XCTAssertEqual(path.cgPath.boundingBox, outer)
         XCTAssertEqual(path.cgPath.hole?.rect, inner)
     }
+
+    func testAnEmptyReversedRoundedRectIsNoHole() {
+        let path = UIBezierPath(rect: outer)
+        path.append(UIBezierPath(roundedRect: .zero, cornerRadius: 0).reversing())
+
+        XCTAssertNil(path.cgPath.hole)
+    }
 }
