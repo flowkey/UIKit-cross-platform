@@ -22,7 +22,7 @@ extension GPURenderer {
             cornerRadius: cornerRadius,
             edgeWidth: max(snapped.width, snapped.height),
             maskedCorners: maskedCorners,
-            quadOutset: 0
+            quad: quad(around: snapped, outset: 0)
         )
     }
 
@@ -34,14 +34,15 @@ extension GPURenderer {
         cornerRadius: CGFloat,
         maskedCorners: CACornerMask
     ) {
+        let snapped = pixelSnapped(rect)
         appendShape(
-            pixelSnapped(rect),
+            snapped,
             mode: GPUDrawMode(kind: .roundedRect, options: []),
             color: lineColor.straightColor,
             cornerRadius: max(cornerRadius, 0),
             edgeWidth: lineThickness,
             maskedCorners: maskedCorners,
-            quadOutset: 0
+            quad: quad(around: snapped, outset: 0)
         )
     }
 
@@ -49,21 +50,24 @@ extension GPURenderer {
     ///
     /// It is opaque inside `shapeRect` and fades to zero over `blurRadius` outside it. It also fades in over the same
     /// distance inside the edge.
+    ///
+    /// With `cutOutOf`, the blurred `shapeRect` is a hole in that rectangle instead, whose own edge stays sharp.
     func shadow(
         _ shapeRect: CGRect,
         color: UIColor,
         cornerRadius: CGFloat,
         maskedCorners: CACornerMask,
-        blurRadius: CGFloat
+        blurRadius: CGFloat,
+        cutOutOf outerRect: CGRect? = nil
     ) {
         appendShape(
             shapeRect,
-            mode: GPUDrawMode(kind: .shadow, options: []),
+            mode: GPUDrawMode(kind: .shadow, options: outerRect == nil ? [] : .inverted),
             color: color.straightColor,
             cornerRadius: cornerRadius,
             edgeWidth: blurRadius,
             maskedCorners: maskedCorners,
-            quadOutset: blurRadius
+            quad: outerRect ?? quad(around: shapeRect, outset: blurRadius)
         )
     }
 

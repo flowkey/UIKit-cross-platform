@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */; };
 		E59247E9CB52C37F2FC58672 /* ClampingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D0A6787CF9FCBB088CC8B57 /* ClampingTests.swift */; };
+		A1B2C3D4E5F60718293A4B5C /* UIBezierPathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5D /* UIBezierPathTests.swift */; };
 		079B5681B2DD073D4CDEB12D /* SaturatingArithmeticTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */; };
 		F63A06AC61D4D7DA61997A30 /* TimeStretchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */; };
 		BC0AD40CB69453E8735A7BA2 /* CropRectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A556C419F1678746A05E7CD /* CropRectTests.swift */; };
@@ -269,6 +270,7 @@
 /* Begin PBXFileReference section */
 		E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURendererTests.swift; sourceTree = "<group>"; };
 		2D0A6787CF9FCBB088CC8B57 /* ClampingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClampingTests.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B5D /* UIBezierPathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIBezierPathTests.swift; sourceTree = "<group>"; };
 		C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaturatingArithmeticTests.swift; sourceTree = "<group>"; };
 		88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeStretchTests.swift; sourceTree = "<group>"; };
 		8A556C419F1678746A05E7CD /* CropRectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropRectTests.swift; sourceTree = "<group>"; };
@@ -730,6 +732,7 @@
 				5CB6E1BF2031ECCE001FEAC9 /* TransformTests.swift */,
 				E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */,
 				2D0A6787CF9FCBB088CC8B57 /* ClampingTests.swift */,
+				A1B2C3D4E5F60718293A4B5D /* UIBezierPathTests.swift */,
 				C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */,
 				88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */,
 				8A556C419F1678746A05E7CD /* CropRectTests.swift */,
@@ -1242,6 +1245,7 @@
 				5CB6E1C02031ECCE001FEAC9 /* TransformTests.swift in Sources */,
 				0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */,
 				E59247E9CB52C37F2FC58672 /* ClampingTests.swift in Sources */,
+				A1B2C3D4E5F60718293A4B5C /* UIBezierPathTests.swift in Sources */,
 				079B5681B2DD073D4CDEB12D /* SaturatingArithmeticTests.swift in Sources */,
 				F63A06AC61D4D7DA61997A30 /* TimeStretchTests.swift in Sources */,
 				BC0AD40CB69453E8735A7BA2 /* CropRectTests.swift in Sources */,
