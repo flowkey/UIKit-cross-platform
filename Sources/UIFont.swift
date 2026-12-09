@@ -35,25 +35,21 @@ open class UIFont {
     }
 
     public init?(name: String, size: CGFloat) {
-        let name = name.lowercased()
-        let size = Int32(clamping: size * UIScreen.main.scale)
-
-        self.fontName = name
-        self.pointSize = CGFloat(size)
+        self.fontName = name.lowercased()
+        self.pointSize = size
         self.cascadeList = []
     }
 
     public init(descriptor: UIFontDescriptor, size: CGFloat) {
-        let size = size > 0 ? size : descriptor.pointSize
         self.fontName = (descriptor.fontName ?? UIFont.systemFontFamilyName).lowercased()
-        self.pointSize = CGFloat(Int32(clamping: size * UIScreen.main.scale))
+        self.pointSize = size > 0 ? size : descriptor.pointSize
         self.cascadeList = descriptor.cascadeList
     }
 
     public var fontDescriptor: UIFontDescriptor {
         UIFontDescriptor(fontAttributes: [
             .name: fontName,
-            .size: pointSize / UIScreen.main.scale,
+            .size: pointSize,
             .cascadeList: cascadeList,
         ])
     }
@@ -99,14 +95,15 @@ open class UIFont {
         }
 
         let cascadeFontNames = (cascadeList + UIFont.systemCascadeList).compactMap { $0.fontName?.lowercased() }
-        let cacheKey = ([fontName] + cascadeFontNames).joined(separator: ",") + String(describing: pointSize)
+        let pixelSize = Int32(clamping: pointSize * UIScreen.main.scale)
+        let cacheKey = ([fontName] + cascadeFontNames).joined(separator: ",") + String(describing: pixelSize)
 
         if let renderer = FontRenderer.cache[cacheKey] {
             return renderer
         }
 
         let cascadeFontData = cascadeFontNames.compactMap { UIFont.cachedFontFiles[$0] }
-        guard let newlyLoadedRenderer = FontRenderer(fontData, size: Int32(pointSize), cascade: cascadeFontData) else {
+        guard let newlyLoadedRenderer = FontRenderer(fontData, size: pixelSize, cascade: cascadeFontData) else {
             return nil
         }
 
