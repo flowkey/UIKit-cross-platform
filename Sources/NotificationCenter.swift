@@ -8,7 +8,7 @@ private var isMainThread: Bool {
 #endif
 
 public class NotificationCenter {
-    public internal(set) static var `default` = NotificationCenter()
+    public static let `default` = NotificationCenter()
 
     internal init() {}
 

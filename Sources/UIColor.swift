@@ -8,7 +8,7 @@
 
 internal import SDL
 
-public class UIColor: Hashable {
+public final class UIColor: Hashable, Sendable {
     let redValue: UInt8
     let greenValue: UInt8
     let blueValue: UInt8
