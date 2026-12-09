@@ -158,7 +158,7 @@ extension UIFont {
 
     #if os(Android)
     /// Glyphs a font lacks are taken from the font at `path` before the system's fallback fonts.
-    public static func addFallbackFont(fromPath path: String) {
+    public static func _addFallbackFont(fromPath path: String) {
         if !FontRenderer.fallbackPaths.contains(path) {
             FontRenderer.fallbackPaths.insert(path, at: 0)
         }
