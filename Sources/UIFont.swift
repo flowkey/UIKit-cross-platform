@@ -40,6 +40,51 @@ open class UIFont {
 
         self.fontName = name
         self.pointSize = CGFloat(size)
+        self.cascadeList = []
+    }
+
+    public init(descriptor: UIFontDescriptor, size: CGFloat) {
+        let size = size > 0 ? size : descriptor.pointSize
+        self.fontName = (descriptor.fontName ?? UIFont.systemFontFamilyName).lowercased()
+        self.pointSize = CGFloat(Int32(clamping: size * UIScreen.main.scale))
+        self.cascadeList = descriptor.cascadeList
+    }
+
+    public var fontDescriptor: UIFontDescriptor {
+        UIFontDescriptor(fontAttributes: [
+            .name: fontName,
+            .size: pointSize / UIScreen.main.scale,
+            .cascadeList: cascadeList,
+        ])
+    }
+
+    /// The fonts this font's missing glyphs are taken from, before `UIFont.systemCascadeList`.
+    private let cascadeList: [UIFontDescriptor]
+
+    #if os(Android)
+    private static let systemCascadeFontPaths = [
+        "/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf",
+        "/system/fonts/NotoSansSymbols-Regular-Subsetted2.ttf",
+        "/system/fonts/Roboto-Regular.ttf",
+        "/system/fonts/DroidSans.ttf",
+    ]
+    #endif
+
+    /// The system fonts every font takes missing glyphs from, after its own cascade list. Each is
+    /// registered under its path, as some share a family and style name with fonts the app bundles.
+    private static var systemCascadeList: [UIFontDescriptor] {
+        #if os(Android)
+        return systemCascadeFontPaths.compactMap { path in
+            let name = path.lowercased()
+            if cachedFontFiles[name] == nil {
+                guard let dataProvider = CGDataProvider(filepath: path) else { return nil }
+                cachedFontFiles[name] = dataProvider
+            }
+            return UIFontDescriptor(fontAttributes: [.name: name])
+        }
+        #else
+        return []
+        #endif
     }
 
     // MARK: Implementation details:
@@ -53,13 +98,15 @@ open class UIFont {
             return nil
         }
 
-        let cacheKey = fontName + String(describing: pointSize)
+        let cascadeFontNames = (cascadeList + UIFont.systemCascadeList).compactMap { $0.fontName?.lowercased() }
+        let cacheKey = ([fontName] + cascadeFontNames).joined(separator: ",") + String(describing: pointSize)
 
         if let renderer = FontRenderer.cache[cacheKey] {
             return renderer
         }
 
-        guard let newlyLoadedRenderer = FontRenderer(fontData, size: Int32(pointSize)) else {
+        let cascadeFontData = cascadeFontNames.compactMap { UIFont.cachedFontFiles[$0] }
+        guard let newlyLoadedRenderer = FontRenderer(fontData, size: Int32(pointSize), cascade: cascadeFontData) else {
             return nil
         }
 
@@ -155,15 +202,6 @@ extension UIFont {
 
         return fontRenderer
     }
-
-    #if os(Android)
-    /// Glyphs a font lacks are taken from the font at `path` before the system's fallback fonts.
-    public static func _addFallbackFont(fromPath path: String) {
-        if !FontRenderer.fallbackPaths.contains(path) {
-            FontRenderer.fallbackPaths.insert(path, at: 0)
-        }
-    }
-    #endif
 
     public static func setSystemFont(fromPath path: String) throws {
         systemFontFamilyName = try loadFont(fromPath: path).getFontFamilyName()!

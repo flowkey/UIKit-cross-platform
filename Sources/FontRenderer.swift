@@ -21,28 +21,12 @@ public class FontRenderer {
     let rawPointer: UnsafeMutablePointer<TTF_Font>
     private let fontSize: Int32
     private var _fallbackFonts: [UnsafeMutablePointer<TTF_Font>]?
+    private let cascade: [CGDataProvider]
 
-    #if os(Android)
-    static var fallbackPaths = [
-        "/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf",
-        "/system/fonts/NotoSansSymbols-Regular-Subsetted2.ttf",
-        "/system/fonts/Roboto-Regular.ttf",
-        "/system/fonts/DroidSans.ttf",
-    ]
-    #endif
-
+    /// The fonts glyphs missing from this font are taken from, in order, opened when first needed.
     var fallbackFonts: [UnsafeMutablePointer<TTF_Font>] {
         if let cached = _fallbackFonts { return cached }
-        var fonts: [UnsafeMutablePointer<TTF_Font>] = []
-        #if os(Android)
-        for path in Self.fallbackPaths {
-            if let rwOp = SDL_RWFromFile(path, "rb"),
-               let font = TTF_OpenFontRW(rwOp, 1, fontSize) {
-                TTF_SetFontHinting(font, TTF_HINTING_LIGHT)
-                fonts.append(font)
-            }
-        }
-        #endif
+        let fonts = cascade.compactMap { FontRenderer.openFont($0, size: fontSize) }
         _fallbackFonts = fonts
         return fonts
     }
@@ -67,16 +51,22 @@ public class FontRenderer {
         TTF_CloseFont(rawPointer)
     }
 
-    init?(_ source: CGDataProvider, size: Int32) {
+    /// `cascade` holds the fonts that glyphs missing from `source` are taken from, in order.
+    init?(_ source: CGDataProvider, size: Int32, cascade: [CGDataProvider] = []) {
         if !FontRenderer.initialize() { return nil }
 
+        guard let font = FontRenderer.openFont(source, size: size) else { return nil }
+        rawPointer = font
+        self.cascade = cascade
+        self.fontSize = size
+    }
+
+    private static func openFont(_ source: CGDataProvider, size: Int32) -> UnsafeMutablePointer<TTF_Font>? {
         guard let data = source.data else { return nil }
         let rwOp = SDL_RWFromConstMem(data, Int32(data.count))
         guard let font = TTF_OpenFontRW(rwOp, 1, size) else { return nil }
-
         TTF_SetFontHinting(font, TTF_HINTING_LIGHT) // recommended in docs for max quality
-        rawPointer = font
-        self.fontSize = size
+        return font
     }
 
     func getLineHeight() -> Int {
