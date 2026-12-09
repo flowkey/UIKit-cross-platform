@@ -25,14 +25,7 @@ public enum UIGestureRecognizerState {
 @MainActor
 open class UIGestureRecognizer {
     public var isEnabled = true {
-        didSet {
-            guard !isEnabled, !touches.isEmpty else { return }
-            switch state {
-            case .possible: transition(to: .failed)
-            case .began, .changed: transition(to: .cancelled)
-            case .ended, .cancelled, .failed: break
-            }
-        }
+        didSet { if !isEnabled { cancel() } }
     }
 
     public weak var delegate: UIGestureRecognizerDelegate?
@@ -84,6 +77,7 @@ open class UIGestureRecognizer {
     }
 
     private func request(_ newState: UIGestureRecognizerState) {
+        if view == nil, newState != .cancelled, newState != .failed { return cancel() }
         if newState == _state, newState != .changed, pendingState == nil { return }
 
         if _state == .possible, newState == .began || newState == .ended {
@@ -129,15 +123,24 @@ open class UIGestureRecognizer {
 
         switch newState {
         case .began, .changed:
-            onAction?()
+            if view != nil { onAction?() }
         case .ended, .cancelled:
-            onAction?()
+            if view != nil { onAction?() }
             finish()
         case .failed:
             dependents.forEach { $0.requirementFailed() }
             finish()
         case .possible:
             break
+        }
+    }
+
+    internal func cancel() {
+        guard !touches.isEmpty else { return }
+        switch _state {
+        case .possible: transition(to: .failed)
+        case .began, .changed: transition(to: .cancelled)
+        case .ended, .cancelled, .failed: break
         }
     }
 

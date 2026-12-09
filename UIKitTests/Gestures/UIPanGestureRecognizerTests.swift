@@ -153,6 +153,7 @@ class UIPanGestureRecognizerTests: XCTestCase {
         let touch = UITouch(touchId: 0, at: point, timestamp: 0)
         touch.window = window
         touch.view = mockView
+        mockView.addGestureRecognizer(recognizer)
         recognizer.add(touch)
         recognizer.touchesBegan([touch], with: UIEvent())
         return touch
