@@ -5,25 +5,24 @@ import Synchronization
 ///
 /// It ends with `invalidate()` or when it is released, on any thread. Its work for ending runs once.
 public final class NSKeyValueObservation: Sendable {
-    private let onInvalidate: Mutex<InvalidationHolder?>
+    private let onInvalidate: Mutex<CallbackHolder?>
 
     init(onInvalidate: @escaping @Sendable () -> Void) {
-        self.onInvalidate = Mutex(InvalidationHolder(onInvalidate: onInvalidate))
+        self.onInvalidate = Mutex(CallbackHolder(callback: onInvalidate))
     }
 
     var isValid: Bool { onInvalidate.withLock { $0 != nil } }
 
     public func invalidate() {
-        let onInvalidate = onInvalidate.withLock { $0.take() }
-        onInvalidate?.onInvalidate()
+        onInvalidate.withLock { $0.take() }?.callback()
     }
 
     deinit { invalidate() }
 }
 
 /// A closure stored directly in the generic `Mutex` is re-wrapped in thunks on every `withLock`.
-private struct InvalidationHolder: Sendable {
-    let onInvalidate: @Sendable () -> Void
+private struct CallbackHolder: Sendable {
+    let callback: @Sendable () -> Void
 }
 
 public struct NSKeyValueObservedChange<Value> {}
