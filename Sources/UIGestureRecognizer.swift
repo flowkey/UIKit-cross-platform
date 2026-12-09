@@ -35,7 +35,7 @@ open class UIGestureRecognizer {
     public var delaysTouchesBegan = false
     public var delaysTouchesEnded = true
 
-    public typealias OnActionCallback = (@MainActor () -> Void)?
+    public typealias OnActionCallback = (@MainActor @Sendable () -> Void)?
     internal var onAction: OnActionCallback
 
     public init(onAction: OnActionCallback = nil) {

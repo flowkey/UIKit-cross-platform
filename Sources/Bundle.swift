@@ -18,7 +18,7 @@ private func listFiles(inDirectory subpath: String) throws -> [String] {
     return try jni.call("list", on: assetManager, with: [subpath])
 }
 
-public struct Bundle {
+public struct Bundle: Sendable {
     public init(for: Any.Type) {}
 
     public func paths(forResourcesOfType ext: String?, inDirectory subpath: String?) -> [String] {

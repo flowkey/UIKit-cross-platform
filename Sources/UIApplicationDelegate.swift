@@ -7,6 +7,7 @@ public extension UIApplication {
     }
 }
 
+@MainActor
 public protocol UIApplicationDelegate: AnyObject {
     init()
     var window: UIWindow? { get set }
