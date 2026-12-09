@@ -208,6 +208,7 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
     /// Adds a subview without touching the view's layer or any of its sublayers.
     /// We need to be able to add layers at an index that isn't directly related to its subview index.
     private func insertSubviewWithoutTouchingLayer(_ view: UIView, at index: Int) {
+        let oldWindow = view.window
         // remove from superview without removing from superlayer
         if let oldSuperview = view.superview {
             oldSuperview.subviews.removeAll(where: { $0 == view })
@@ -219,6 +220,7 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
         let index = max(subviews.startIndex, min(index, subviews.endIndex))
         subviews.insert(view, at: index)
         view.superview = self
+        if let oldWindow, oldWindow !== window { view.cancelGestureRecognizersInSubtree() }
     }
 
     open func removeFromSuperview() {
@@ -228,6 +230,12 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
         superview.subviews.removeAll(where: { $0 == self })
         self.superview = nil
         superview.setNeedsLayout()
+        if superview.window != nil { cancelGestureRecognizersInSubtree() }
+    }
+
+    private func cancelGestureRecognizersInSubtree() {
+        gestureRecognizers.forEach { $0.cancel() }
+        subviews.forEach { $0.cancelGestureRecognizersInSubtree() }
     }
 
     /// Called when the view was added to a non-nil subview
