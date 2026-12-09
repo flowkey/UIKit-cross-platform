@@ -23,7 +23,7 @@ public class FontRenderer {
     private var _fallbackFonts: [UnsafeMutablePointer<TTF_Font>]?
 
     #if os(Android)
-    private static let fallbackPaths = [
+    static var fallbackPaths = [
         "/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf",
         "/system/fonts/NotoSansSymbols-Regular-Subsetted2.ttf",
         "/system/fonts/Roboto-Regular.ttf",
@@ -108,7 +108,7 @@ public class FontRenderer {
         return String(cString: cStringFamilyName)
     }
 
-    private func needsFallback(_ text: String) -> Bool {
+    func needsFallback(_ text: String) -> Bool {
         if fallbackFonts.isEmpty { return false }
         for scalar in text.unicodeScalars {
             let code = scalar.value
@@ -224,7 +224,7 @@ public class FontRenderer {
         }
     }
 
-    private func renderWithFallback(_ text: String, color: UIColor) -> CGImage? {
+    private func fallbackRuns(_ text: String) -> [(font: UnsafeMutablePointer<TTF_Font>, text: String)] {
         var runs: [(font: UnsafeMutablePointer<TTF_Font>, text: String)] = []
         for scalar in text.unicodeScalars {
             let font = fontForGlyph(scalar.value) ?? rawPointer
@@ -235,21 +235,42 @@ public class FontRenderer {
                 runs.append((font: font, text: String(scalar)))
             }
         }
+        return runs
+    }
 
+    /// The size of `text` drawn in runs of the fonts that have its glyphs, sharing one baseline.
+    func fallbackSize(_ text: String) -> (width: Int32, height: Int32) {
+        let runs = fallbackRuns(text)
+        let baseline = runs.map { TTF_FontAscent($0.font) }.max() ?? 0
+        var width: Int32 = 0
+        var height: Int32 = 0
+        for run in runs {
+            var runWidth: Int32 = 0
+            var runHeight: Int32 = 0
+            TTF_SizeUTF8(run.font, run.text, &runWidth, &runHeight)
+            width += runWidth
+            height = max(height, baseline - TTF_FontAscent(run.font) + runHeight)
+        }
+        return (width, height)
+    }
+
+    private func renderWithFallback(_ text: String, color: UIColor) -> CGImage? {
+        let runs = fallbackRuns(text)
         if runs.count == 1 {
             guard let surface = TTF_RenderUTF8_Blended(runs[0].font, runs[0].text, color.sdlColor) else { return nil }
             defer { SDL_FreeSurface(surface) }
             return CGImage(surface: surface)
         }
 
-        let (totalWidth, totalHeight) = size(text)
+        let (totalWidth, totalHeight) = fallbackSize(text)
+        let baseline = runs.map { TTF_FontAscent($0.font) }.max() ?? 0
         return composeImage(width: totalWidth, height: totalHeight) { target in
             var x: Int32 = 0
             for run in runs {
                 guard let surface = TTF_RenderUTF8_Blended(run.font, run.text, color.sdlColor) else { continue }
                 defer { SDL_FreeSurface(surface) }
 
-                blit(surface, onto: target, x: x, y: 0)
+                blit(surface, onto: target, x: x, y: baseline - TTF_FontAscent(run.font))
                 x += surface.pointee.w
             }
         }

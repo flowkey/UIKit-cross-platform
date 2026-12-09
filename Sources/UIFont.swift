@@ -156,6 +156,15 @@ extension UIFont {
         return fontRenderer
     }
 
+    #if os(Android)
+    /// Glyphs a font lacks are taken from the font at `path` before the system's fallback fonts.
+    public static func addFallbackFont(fromPath path: String) {
+        if !FontRenderer.fallbackPaths.contains(path) {
+            FontRenderer.fallbackPaths.insert(path, at: 0)
+        }
+    }
+    #endif
+
     public static func setSystemFont(fromPath path: String) throws {
         systemFontFamilyName = try loadFont(fromPath: path).getFontFamilyName()!
     }
