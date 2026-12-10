@@ -3,7 +3,7 @@ import Testing
 
 @MainActor
 struct UILabelTests {
-    private let textTooWideForLabel = "Ready to play along"
+    private let textTooWideForLabel = "The quick brown fox jumps"
 
     private func drawnSize(of text: String, configure: (UILabel) -> Void = { _ in }) throws -> CGSize {
         let label = UILabel(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
@@ -49,9 +49,9 @@ struct UILabelTests {
         #expect(label.needsDisplay)
     }
 
-    @Test(arguments: ["Ready", "Play!", "Bereit", "Jouez !", "Внимание", "Играйте!"])
+    @Test(arguments: ["Hello", "Hello!", "Grüße", "Bonjour !", "Привет", "Привет!"])
     func shrunkTextFitsWithoutEllipsis(text: String) throws {
-        for (width, fontSize): (CGFloat, CGFloat) in [(58.69, 48), (94.75, 64)] {
+        for (width, fontSize): (CGFloat, CGFloat) in [(58.69, 48), (94.75, 64), (181, 78)] {
             let label = UILabel(frame: CGRect(x: 0, y: 0, width: width, height: width))
             label.font = .systemFont(ofSize: fontSize, weight: .bold)
             label.adjustsFontSizeToFitWidth = true
@@ -61,5 +61,19 @@ struct UILabelTests {
             let wrapLength = (width * UIScreen.main.scale).rounded(.up)
             #expect(renderer.truncateTextIfNeeded(text, wrapLength: wrapLength) == text)
         }
+    }
+
+    @Test func shrunkFontKeepsCascadeList() {
+        let cascadeFontName = UIFont.systemFont(ofSize: 48).fontName
+        let descriptor = UIFont.systemFont(ofSize: 48, weight: .bold).fontDescriptor
+            .addingAttributes([.cascadeList: [UIFontDescriptor(fontAttributes: [.name: cascadeFontName])]])
+        let label = UILabel(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        label.font = UIFont(descriptor: descriptor, size: 48)
+        label.adjustsFontSizeToFitWidth = true
+
+        let fittedFont = label.font(fitting: textTooWideForLabel)
+
+        #expect(fittedFont.pointSize < 48)
+        #expect(fittedFont.fontDescriptor.cascadeList.map(\.fontName) == [cascadeFontName])
     }
 }

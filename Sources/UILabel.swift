@@ -45,11 +45,19 @@ open class UILabel: UIView {
     }
 
     open var adjustsFontSizeToFitWidth = false {
-        didSet { if adjustsFontSizeToFitWidth != oldValue { setNeedsDisplay() } }
+        didSet {
+            if adjustsFontSizeToFitWidth != oldValue {
+                setNeedsDisplay()
+            }
+        }
     }
 
     open var minimumScaleFactor: CGFloat = 0 {
-        didSet { if minimumScaleFactor != oldValue { setNeedsDisplay() } }
+        didSet {
+            if minimumScaleFactor != oldValue {
+                setNeedsDisplay()
+            }
+        }
     }
 
     private func updateLayerContentsGravityFromTextAlignment() {
@@ -70,7 +78,11 @@ open class UILabel: UIView {
     }
 
     override open var bounds: CGRect {
-        didSet { if oldValue.size != bounds.size { setNeedsDisplay() } }
+        didSet {
+            if oldValue.size != bounds.size {
+                setNeedsDisplay()
+            }
+        }
     }
 
     // Available width in device pixels, rounded up to a whole pixel. A label sized to exactly
@@ -92,19 +104,27 @@ open class UILabel: UIView {
     }
 
     func font(fitting text: String) -> UIFont {
-        guard adjustsFontSizeToFitWidth, bounds.width > 0 else { return font }
+        guard adjustsFontSizeToFitWidth, bounds.width > 0 else {
+            return font
+        }
+
         let textWidth = text.size(with: font).width
-        guard textWidth > bounds.width else { return font }
+        guard textWidth > bounds.width else {
+            return font
+        }
+
         let onePixel = 1 / UIScreen.main.scale
-        let pointSize = font.pointSize / UIScreen.main.scale
+        let pointSize = font.pointSize
         let minimumPointSize = max(pointSize * minimumScaleFactor, onePixel)
         var fittedPointSize = max(minimumPointSize, pointSize * bounds.width / textWidth)
-        var fittedFont: UIFont = UIFont(name: font.fontName, size: fittedPointSize) ?? font
-        // Glyph advances round up to whole pixels, so text scaled to the width can still be a pixel too wide.
+        var fittedFont = UIFont(descriptor: font.fontDescriptor, size: fittedPointSize)
+
+        // Glyph advances round up to whole pixels, so text scaled to the width can still be several pixels too wide.
         while text.size(with: fittedFont).width > bounds.width, fittedPointSize - onePixel >= minimumPointSize {
             fittedPointSize -= onePixel
-            fittedFont = UIFont(name: font.fontName, size: fittedPointSize) ?? font
+            fittedFont = UIFont(descriptor: font.fontDescriptor, size: fittedPointSize)
         }
+
         return fittedFont
     }
 

@@ -224,9 +224,13 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
     }
 
     open func bringSubviewToFront(_ view: UIView) {
-        guard let index = subviews.firstIndex(of: view) else { return }
+        guard let index = subviews.firstIndex(of: view) else {
+            return
+        }
+
         subviews.append(subviews.remove(at: index))
-        layer.addSublayer(view.layer)
+        layer.sublayers?.removeAll { $0 === view.layer }
+        layer.sublayers?.append(view.layer)
     }
 
     open func removeFromSuperview() {
