@@ -32,18 +32,8 @@ public class FontRenderer {
     }
 
     func fontForGlyph(_ code: UInt32) -> UnsafeMutablePointer<TTF_Font>? {
-        if code <= 0xFFFF && TTF_GlyphIsProvided(rawPointer, UInt16(code)) != 0 {
-            return rawPointer
-        }
-        for fb in fallbackFonts {
-            if code <= 0xFFFF && TTF_GlyphIsProvided(fb, UInt16(code)) != 0 {
-                return fb
-            }
-            if code > 0xFFFF && Find_Glyph(fb, code, CACHED_METRICS) == 0 {
-                return fb
-            }
-        }
-        return nil
+        // `TTF_GlyphIsProvided` only takes UTF-16 code units, and `Find_Glyph` succeeds for a missing glyph too.
+        ([rawPointer] + fallbackFonts).first { FT_Get_Char_Index($0.pointee.face, FT_ULong(code)) != 0 }
     }
 
     deinit {
