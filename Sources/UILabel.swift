@@ -44,6 +44,14 @@ open class UILabel: UIView {
         didSet { if lineBreakMode != oldValue { setNeedsDisplay() } }
     }
 
+    open var adjustsFontSizeToFitWidth = false {
+        didSet { if adjustsFontSizeToFitWidth != oldValue { setNeedsDisplay() } }
+    }
+
+    open var minimumScaleFactor: CGFloat = 0 {
+        didSet { if minimumScaleFactor != oldValue { setNeedsDisplay() } }
+    }
+
     private func updateLayerContentsGravityFromTextAlignment() {
         layer.contentsGravity = textAlignment.contentsGravity()
     }
@@ -59,6 +67,10 @@ open class UILabel: UIView {
 
     override open var frame: CGRect {
         didSet { if oldValue.size != frame.size { setNeedsDisplay() } }
+    }
+
+    override open var bounds: CGRect {
+        didSet { if oldValue.size != bounds.size { setNeedsDisplay() } }
     }
 
     // Available width in device pixels, rounded up to a whole pixel. A label sized to exactly
@@ -79,6 +91,23 @@ open class UILabel: UIView {
         return renderer.wordWrappedLines(of: text, wrapLength: wrapLengthInPixels(width: width), maximumLineCount: numberOfLines, truncatesTail: lineBreakMode == .byTruncatingTail)
     }
 
+    func font(fitting text: String) -> UIFont {
+        guard adjustsFontSizeToFitWidth, bounds.width > 0 else { return font }
+        let textWidth = text.size(with: font).width
+        guard textWidth > bounds.width else { return font }
+        let onePixel = 1 / UIScreen.main.scale
+        let pointSize = font.pointSize / UIScreen.main.scale
+        let minimumPointSize = max(pointSize * minimumScaleFactor, onePixel)
+        var fittedPointSize = max(minimumPointSize, pointSize * bounds.width / textWidth)
+        var fittedFont: UIFont = UIFont(name: font.fontName, size: fittedPointSize) ?? font
+        // Glyph advances round up to whole pixels, so text scaled to the width can still be a pixel too wide.
+        while text.size(with: fittedFont).width > bounds.width, fittedPointSize - onePixel >= minimumPointSize {
+            fittedPointSize -= onePixel
+            fittedFont = UIFont(name: font.fontName, size: fittedPointSize) ?? font
+        }
+        return fittedFont
+    }
+
     open override func draw() {
         super.draw()
         if let attributedText = attributedText {
@@ -96,7 +125,8 @@ open class UILabel: UIView {
         // Single-line, tail-truncating labels get a trailing ellipsis to fit their width, matching
         // UIKit's default behaviour instead of overflowing/clipping.
         let truncates = numberOfLines == 1 && lineBreakMode == .byTruncatingTail && bounds.width > 0
-        layer.contents = renderer.render(truncates ? renderer.truncateTextIfNeeded(text, wrapLength: CGFloat(wrapLengthInPixels(width: bounds.width))) : text, color: textColor)
+        let singleLineRenderer = font(fitting: text).fontRenderer ?? renderer
+        layer.contents = singleLineRenderer.render(truncates ? singleLineRenderer.truncateTextIfNeeded(text, wrapLength: CGFloat(wrapLengthInPixels(width: bounds.width))) : text, color: textColor)
     }
 
     override open func display(_ layer: CALayer) {

@@ -13,6 +13,10 @@
 		079B5681B2DD073D4CDEB12D /* SaturatingArithmeticTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */; };
 		F63A06AC61D4D7DA61997A30 /* TimeStretchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */; };
 		BC0AD40CB69453E8735A7BA2 /* CropRectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A556C419F1678746A05E7CD /* CropRectTests.swift */; };
+		8DF195EA73FD3F8807BC2874 /* CAShapeLayerStrokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0456270BCB1BE764CB81255F /* CAShapeLayerStrokeTests.swift */; };
+		984FD07CC622E52F5CA6BC60 /* UIBezierPathArcTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E681FFE847685FF24326BABA /* UIBezierPathArcTests.swift */; };
+		ABD3ACAC185B62D5B0A5A66B /* UILabelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54346259466C0F6DEBD67FDF /* UILabelTests.swift */; };
+		4C7ADB3692A84D80022F6D68 /* UIViewTests+bringSubviewToFront.swift in Sources */ = {isa = PBXBuildFile; fileRef = 099E7ADB374210B8E26BB950 /* UIViewTests+bringSubviewToFront.swift */; };
 		DD7B59B362239CFA09838FDD /* VideoPlacementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE3307407A0C0597E3D122F0 /* VideoPlacementTests.swift */; };
 		64ECCC9036FF09CF9F7E4B95 /* PCMSamplesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17A0785A1E781356D7634108 /* PCMSamplesTests.swift */; };
 		5EEF0A0E1B2C3D4E5F60A103 /* VideoSeekingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EEF0A0E1B2C3D4E5F60A104 /* VideoSeekingTests.swift */; };
@@ -83,6 +87,7 @@
 		5BD3D1F31F5979E0007671D4 /* AnimationKeyPath.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BD3D1F21F5979E0007671D4 /* AnimationKeyPath.swift */; };
 		5BD4762E1F4D82070055EE27 /* CAMediaTimingFunctionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BD4762D1F4D82070055EE27 /* CAMediaTimingFunctionTests.swift */; };
 		5BDE15E01F3DF7A1005620AA /* UIViewAnimationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BDE15DF1F3DF703005620AA /* UIViewAnimationTests.swift */; };
+		EF5CF309D8307BD343825A44 /* UIViewAnimationChainingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7908D680CDE0E76961D254D6 /* UIViewAnimationChainingTests.swift */; };
 		5BEEF828202226FE000286C8 /* UIViewTests+didMoveToSuperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BEEF820202226FE000286C8 /* UIViewTests+didMoveToSuperView.swift */; };
 		5BEEF829202226FE000286C8 /* UIViewTests+didMoveToSuperView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BEEF820202226FE000286C8 /* UIViewTests+didMoveToSuperView.swift */; };
 		5BF6669A1F472A3400BF698C /* CABasicAnimationPrototype.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BF666991F472A3400BF698C /* CABasicAnimationPrototype.swift */; };
@@ -276,6 +281,10 @@
 		C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaturatingArithmeticTests.swift; sourceTree = "<group>"; };
 		88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimeStretchTests.swift; sourceTree = "<group>"; };
 		8A556C419F1678746A05E7CD /* CropRectTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CropRectTests.swift; sourceTree = "<group>"; };
+		0456270BCB1BE764CB81255F /* CAShapeLayerStrokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CAShapeLayerStrokeTests.swift; sourceTree = "<group>"; };
+		E681FFE847685FF24326BABA /* UIBezierPathArcTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIBezierPathArcTests.swift; sourceTree = "<group>"; };
+		54346259466C0F6DEBD67FDF /* UILabelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UILabelTests.swift; sourceTree = "<group>"; };
+		099E7ADB374210B8E26BB950 /* UIViewTests+bringSubviewToFront.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UIViewTests+bringSubviewToFront.swift"; sourceTree = "<group>"; };
 		EE3307407A0C0597E3D122F0 /* VideoPlacementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoPlacementTests.swift; sourceTree = "<group>"; };
 		17A0785A1E781356D7634108 /* PCMSamplesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PCMSamplesTests.swift; sourceTree = "<group>"; };
 		5EEF0A0E1B2C3D4E5F60A104 /* VideoSeekingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoSeekingTests.swift; sourceTree = "<group>"; };
@@ -348,6 +357,7 @@
 		5BD4762D1F4D82070055EE27 /* CAMediaTimingFunctionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CAMediaTimingFunctionTests.swift; sourceTree = "<group>"; };
 		5BD476341F4D94F40055EE27 /* Logging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Logging.swift; path = Sources/Logging.swift; sourceTree = SOURCE_ROOT; };
 		5BDE15DF1F3DF703005620AA /* UIViewAnimationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIViewAnimationTests.swift; sourceTree = "<group>"; };
+		7908D680CDE0E76961D254D6 /* UIViewAnimationChainingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UIViewAnimationChainingTests.swift; sourceTree = "<group>"; };
 		5BEEF820202226FE000286C8 /* UIViewTests+didMoveToSuperView.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "UIViewTests+didMoveToSuperView.swift"; sourceTree = "<group>"; };
 		5BF666991F472A3400BF698C /* CABasicAnimationPrototype.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CABasicAnimationPrototype.swift; path = Sources/CABasicAnimationPrototype.swift; sourceTree = SOURCE_ROOT; };
 		5BF6669F1F4AEC6800BF698C /* CASpringAnimationPrototype.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CASpringAnimationPrototype.swift; path = Sources/CASpringAnimationPrototype.swift; sourceTree = SOURCE_ROOT; };
@@ -557,6 +567,7 @@
 		5BA7B40D1F45A6C30040CB58 /* Animations */ = {
 			isa = PBXGroup;
 			children = (
+				7908D680CDE0E76961D254D6 /* UIViewAnimationChainingTests.swift */,
 				5BDE15DF1F3DF703005620AA /* UIViewAnimationTests.swift */,
 				5BA7B40A1F45A6AD0040CB58 /* CABasicAnimationTests.swift */,
 				AA01F1000000000000000005 /* CAKeyframeAnimationTests.swift */,
@@ -741,6 +752,7 @@
 				A1B2C3D4E5F60718293A4B5D /* UIBezierPathTests.swift */,
 				C11A23806BAFE3A2E41B5F23 /* SaturatingArithmeticTests.swift */,
 				88BDE9EA0B7A13FB6E8D9F16 /* TimeStretchTests.swift */,
+				0456270BCB1BE764CB81255F /* CAShapeLayerStrokeTests.swift */,
 				8A556C419F1678746A05E7CD /* CropRectTests.swift */,
 				EE3307407A0C0597E3D122F0 /* VideoPlacementTests.swift */,
 				17A0785A1E781356D7634108 /* PCMSamplesTests.swift */,
@@ -752,8 +764,10 @@
 				1057ED1E45EE0D113446FD4A /* GPURendererTests+OffscreenGroups.swift */,
 				942E80B4C510EBE05513E975 /* GPURendererTests+Drawing.swift */,
 				5A1A7C0371F5FD125FBD939D /* GPURendererTests+Encoding.swift */,
+				E681FFE847685FF24326BABA /* UIBezierPathArcTests.swift */,
 				5CF2BEED1F8D1BD7009FCA1E /* UIFontTests.swift */,
 				83F02DB81F1799D200347AA8 /* UIImage+testImage.swift */,
+				54346259466C0F6DEBD67FDF /* UILabelTests.swift */,
 				03760AE51F67E73300F36283 /* UIScrollViewTests.swift */,
 				5CFFFA0E2017454300D989BC /* UIView */,
 				5C93AEB5208E09B5005BE853 /* UIViewControllerTests.swift */,
@@ -838,6 +852,7 @@
 		5CFFFA0E2017454300D989BC /* UIView */ = {
 			isa = PBXGroup;
 			children = (
+				099E7ADB374210B8E26BB950 /* UIViewTests+bringSubviewToFront.swift */,
 				5C8475CD203DC4CC00CA2EBF /* UIViewTests+convert.swift */,
 				5BEEF820202226FE000286C8 /* UIViewTests+didMoveToSuperView.swift */,
 				5C6AB77F1EDBDF40006F90AC /* UIViewTests+hitTest.swift */,
@@ -1257,6 +1272,10 @@
 				079B5681B2DD073D4CDEB12D /* SaturatingArithmeticTests.swift in Sources */,
 				F63A06AC61D4D7DA61997A30 /* TimeStretchTests.swift in Sources */,
 				BC0AD40CB69453E8735A7BA2 /* CropRectTests.swift in Sources */,
+				8DF195EA73FD3F8807BC2874 /* CAShapeLayerStrokeTests.swift in Sources */,
+				984FD07CC622E52F5CA6BC60 /* UIBezierPathArcTests.swift in Sources */,
+				ABD3ACAC185B62D5B0A5A66B /* UILabelTests.swift in Sources */,
+				4C7ADB3692A84D80022F6D68 /* UIViewTests+bringSubviewToFront.swift in Sources */,
 				DD7B59B362239CFA09838FDD /* VideoPlacementTests.swift in Sources */,
 				64ECCC9036FF09CF9F7E4B95 /* PCMSamplesTests.swift in Sources */,
 				5EEF0A0E1B2C3D4E5F60A103 /* VideoSeekingTests.swift in Sources */,
@@ -1275,6 +1294,7 @@
 				8323F2801F2FA2EE00C121BB /* TestSetup.swift in Sources */,
 				5CB6E1B62031D801001FEAC9 /* CGRect+TransformTests.swift in Sources */,
 				5BDE15E01F3DF7A1005620AA /* UIViewAnimationTests.swift in Sources */,
+				EF5CF309D8307BD343825A44 /* UIViewAnimationChainingTests.swift in Sources */,
 				5C5095B020C59303002E9DDD /* UIPanGestureRecognizerTests+draggableViews.swift in Sources */,
 				83F02DAD1F177BDC00347AA8 /* CGRectTests.swift in Sources */,
 				5C8475D7203DC6E700CA2EBF /* UIViewTests+convert.swift in Sources */,

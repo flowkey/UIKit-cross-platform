@@ -77,23 +77,29 @@ extension GPURenderer {
         color: UIColor,
         lineThickness: CGFloat
     ) {
-        let straightColor = color.straightColor
         let halfThickness = lineThickness / 2
-        let drawMode = GPUDrawMode(kind: .solid, options: mask == nil ? [] : .masked)
-
-        for segment in segments {
-            let from = segment.from + offset
-            let to = segment.to + offset
-            let deltaX = to.x - from.x
-            let deltaY = to.y - from.y
+        let lineQuads = segments.compactMap { segment -> [CGPoint]? in
+            let deltaX = segment.to.x - segment.from.x
+            let deltaY = segment.to.y - segment.from.y
             let length = (deltaX * deltaX + deltaY * deltaY).squareRoot()
             guard length > 0 else {
-                continue
+                return nil
             }
 
             let normal = CGPoint(x: -deltaY / length * halfThickness, y: deltaX / length * halfThickness)
+            return [segment.from + normal, segment.to + normal, segment.from - normal, segment.to - normal]
+        }
+        quads(lineQuads, offsetBy: offset, color: color)
+    }
+
+    /// Solid quads, each with its corners in `appendTriangles` order.
+    func quads(_ quads: [[CGPoint]], offsetBy offset: CGPoint, color: UIColor) {
+        let straightColor = color.straightColor
+        let drawMode = GPUDrawMode(kind: .solid, options: mask == nil ? [] : .masked)
+
+        for quad in quads {
             appendTriangles(
-                corners: [from + normal, to + normal, from - normal, to - normal],
+                corners: quad.map { $0 + offset },
                 textureCorners: nil,
                 color: straightColor,
                 shapeRect: .zero,
