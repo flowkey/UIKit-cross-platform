@@ -223,6 +223,16 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
         if let oldWindow, oldWindow !== window { view.cancelGestureRecognizersInSubtree() }
     }
 
+    open func bringSubviewToFront(_ view: UIView) {
+        guard let index = subviews.firstIndex(of: view) else {
+            return
+        }
+
+        subviews.append(subviews.remove(at: index))
+        layer.sublayers?.removeAll { $0 === view.layer }
+        layer.sublayers?.append(view.layer)
+    }
+
     open func removeFromSuperview() {
         guard let superview = superview else { return }
         self.layer.removeFromSuperlayer()

@@ -77,23 +77,39 @@ extension GPURenderer {
         color: UIColor,
         lineThickness: CGFloat
     ) {
-        let straightColor = color.straightColor
         let halfThickness = lineThickness / 2
-        let drawMode = GPUDrawMode(kind: .solid, options: mask == nil ? [] : .masked)
-
-        for segment in segments {
-            let from = segment.from + offset
-            let to = segment.to + offset
-            let deltaX = to.x - from.x
-            let deltaY = to.y - from.y
+        let lineQuads = segments.lazy.compactMap { segment -> StrokeQuad? in
+            let deltaX = segment.to.x - segment.from.x
+            let deltaY = segment.to.y - segment.from.y
             let length = (deltaX * deltaX + deltaY * deltaY).squareRoot()
             guard length > 0 else {
-                continue
+                return nil
             }
 
             let normal = CGPoint(x: -deltaY / length * halfThickness, y: deltaX / length * halfThickness)
+            return StrokeQuad(
+                topLeft: segment.from + normal,
+                topRight: segment.to + normal,
+                bottomLeft: segment.from - normal,
+                bottomRight: segment.to - normal
+            )
+        }
+
+        quads(lineQuads, offsetBy: offset, color: color)
+    }
+
+    func quads(_ quads: some Sequence<StrokeQuad>, offsetBy offset: CGPoint, color: UIColor) {
+        let straightColor = color.straightColor
+        let drawMode = GPUDrawMode(kind: .solid, options: mask == nil ? [] : .masked)
+
+        for quad in quads {
             appendTriangles(
-                corners: [from + normal, to + normal, from - normal, to - normal],
+                corners: [
+                    quad.topLeft + offset,
+                    quad.topRight + offset,
+                    quad.bottomLeft + offset,
+                    quad.bottomRight + offset,
+                ],
                 textureCorners: nil,
                 color: straightColor,
                 shapeRect: .zero,

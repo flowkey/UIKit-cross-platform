@@ -76,8 +76,8 @@ extension CALayer {
             update(presentation, for: animation, with: animationProgress)
 
             if animationProgress == 1 && animation.isRemovedOnCompletion {
-                animation.animationGroup?.animationDidStop(finished: true)
                 removeAnimation(forKey: key)
+                animation.animationGroup?.animationDidStop(finished: true)
             }
         }
 
