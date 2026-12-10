@@ -11,7 +11,11 @@
 public class UIBezierPath {
     private var roundedRects: [CGPath.RoundedRect] = []
     private var subpaths: [CGPath.Subpath] = []
-    static let maximumArcChordLength: CGFloat = 2
+
+    /// How far an arc's chords stray from its circle at most, in points. At 3x that is a third of a pixel.
+    static let arcTolerance: CGFloat = 0.1
+    /// Circles with a radius under 20,000 points need fewer.
+    static let maximumArcChordCount = 1000
 
     public var cgPath: CGPath {
         roundedRects.isEmpty ? CGPath(subpaths: subpaths) : CGPath(roundedRects: roundedRects)
@@ -49,18 +53,36 @@ public class UIBezierPath {
 
     /// Clockwise runs through increasing angles, which turn clockwise on screen because y points down.
     public init(arcCenter center: CGPoint, radius: CGFloat, startAngle: CGFloat, endAngle: CGFloat, clockwise: Bool) {
+        guard radius.isFinite, startAngle.isFinite, endAngle.isFinite else {
+            return
+        }
+
         let fullTurn = 2 * CGFloat.pi
         var sweep = endAngle - startAngle
-        if clockwise, sweep < 0 { sweep = sweep.truncatingRemainder(dividingBy: fullTurn) + fullTurn }
-        if !clockwise, sweep > 0 { sweep = sweep.truncatingRemainder(dividingBy: fullTurn) - fullTurn }
+        if clockwise, sweep < 0 {
+            sweep = sweep.truncatingRemainder(dividingBy: fullTurn) + fullTurn
+        }
+
+        if !clockwise, sweep > 0 {
+            sweep = sweep.truncatingRemainder(dividingBy: fullTurn) - fullTurn
+        }
+
         sweep = min(max(sweep, -fullTurn), fullTurn)
 
-        let chordCount = max(1, Int(clamping: (abs(sweep) * radius / Self.maximumArcChordLength).rounded(.up)))
+        let chordCount = Self.chordCount(sweep: sweep, radius: radius)
         let points = (0 ... chordCount).map { index in
             let angle = startAngle + sweep * CGFloat(index) / CGFloat(chordCount)
             return CGPoint(x: center.x + radius * cos(angle), y: center.y + radius * sin(angle))
         }
+
         subpaths = [CGPath.Subpath(points: points)]
+    }
+
+    static func chordCount(sweep: CGFloat, radius: CGFloat) -> Int {
+        // A chord over an arc of length c strays at most c² / (8 · radius) from the circle.
+        let chordLength = (8 * radius * arcTolerance).squareRoot()
+        let chordCount = Int(clamping: (abs(sweep) * radius / chordLength).rounded(.up))
+        return min(max(chordCount, 1), maximumArcChordCount)
     }
 
     public func move(to point: CGPoint) {

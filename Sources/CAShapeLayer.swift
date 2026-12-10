@@ -21,7 +21,7 @@ open class CAShapeLayer: CALayer {
     }
 
     open var lineWidth: CGFloat = 1 {
-        didSet { CALayer.layerTreeIsDirty = true }
+        didSet { strokeSegmentsDidChange() }
     }
 
     open var lineDashPattern: [NSNumber]? {
@@ -32,16 +32,19 @@ open class CAShapeLayer: CALayer {
         didSet { strokeSegmentsDidChange() }
     }
 
-    /// `.square`, and the ends of dashes, are drawn as `.butt`.
+    /// The ends of dashes are drawn as `.butt`.
     open var lineCap: CAShapeLayerLineCap = .butt {
-        didSet { CALayer.layerTreeIsDirty = true }
+        didSet { strokeSegmentsDidChange() }
     }
 
     /// The visible stretches of the path's lines after dashing, in the layer's coordinates.
     private var strokeSegments: [(from: CGPoint, to: CGPoint)]?
+    /// The undashed stroke, in the layer's coordinates.
+    private var strokeQuads: [StrokeQuad]?
 
     private func strokeSegmentsDidChange() {
         strokeSegments = nil
+        strokeQuads = nil
         CALayer.layerTreeIsDirty = true
     }
 
@@ -59,6 +62,7 @@ open class CAShapeLayer: CALayer {
         lineDashPhase = layer.lineDashPhase
         lineCap = layer.lineCap
         strokeSegments = layer.strokeSegments
+        strokeQuads = layer.strokeQuads
         super.init(layer: layer)
     }
 
@@ -68,6 +72,10 @@ open class CAShapeLayer: CALayer {
 
     override func renderContent(at origin: CGPoint, opacity: Float, renderer: GPURenderer) {
         guard let path else { return }
+
+        if path.isEmpty {
+            return
+        }
 
         if path.subpaths.isEmpty {
             let rect = path.boundingBox.offsetBy(origin)
@@ -95,10 +103,10 @@ open class CAShapeLayer: CALayer {
         guard let strokeColor, lineWidth > 0 else { return }
         let color = strokeColor.multiplyingAlpha(by: opacity)
         if (lineDashPattern ?? []).isEmpty {
-            for subpath in path.subpaths {
-                let quads = subpath.strokeQuads(halfWidth: lineWidth / 2, roundCaps: lineCap == .round)
-                renderer.quads(quads, offsetBy: origin, color: color)
-            }
+            let halfWidth = lineWidth / 2
+            let quads = strokeQuads ?? path.subpaths.flatMap { $0.strokeQuads(halfWidth: halfWidth, lineCap: lineCap) }
+            strokeQuads = quads
+            renderer.quads(quads, offsetBy: origin, color: color)
             return
         }
 
@@ -161,51 +169,145 @@ private struct DashState {
     }
 }
 
+/// Four corners, in the order `GPURenderer.appendTriangles` draws as two triangles.
+struct StrokeQuad {
+    let topLeft, topRight, bottomLeft, bottomRight: CGPoint
+}
+
 extension CGPath.Subpath {
-    /// The stroke as quads in `appendTriangles` corner order. Neighbouring quads share their mitred corners, so a
-    /// translucent stroke has no gaps or doubled-up joints; round caps are half-discs past the open ends.
-    func strokeQuads(halfWidth: CGFloat, roundCaps: Bool) -> [[CGPoint]] {
-        var points: [CGPoint] = []
-        for point in self.points where points.last != point { points.append(point) }
-        if isClosed, points.count > 2, points.first == points.last { points.removeLast() }
-        guard points.count > 1 else { return [] }
+    /// The stroke as quads, with caps past the open ends.
+    ///
+    /// Neighboring quads share their mitered corners, so a translucent stroke has no gaps or doubled-up joints. Past
+    /// the miter limit, both segments end flat, overlapping on the inner side, and a triangle bevels the outer side.
+    func strokeQuads(halfWidth: CGFloat, lineCap: CAShapeLayerLineCap) -> [StrokeQuad] {
+        let points = deduplicatedPoints
+        guard points.count > 1 else {
+            return []
+        }
 
         let segmentCount = isClosed ? points.count : points.count - 1
         let normals = (0 ..< segmentCount).map { index in
             let direction = points[(index + 1) % points.count] - points[index]
             return CGPoint(x: -direction.y, y: direction.x) * (1 / direction.magnitude)
         }
-        let offsets = points.indices.map { index in
-            let incoming = index > 0 ? normals[index - 1] : (isClosed ? normals[segmentCount - 1] : normals[0])
-            let outgoing = index < segmentCount ? normals[index] : incoming
-            return miter(between: incoming, and: outgoing) * halfWidth
+
+        let joinIndices = isClosed ? 0 ..< points.count : 1 ..< segmentCount
+        let miters = points.indices.map { index -> CGPoint? in
+            guard joinIndices.contains(index) else {
+                return nil
+            }
+
+            return miter(between: normals[(index + segmentCount - 1) % segmentCount], and: normals[index])
         }
 
-        var quads = (0 ..< segmentCount).map { index in
+        let sides = (0 ..< segmentCount).map { index in
             let next = (index + 1) % points.count
-            return [points[index] + offsets[index], points[next] + offsets[next], points[index] - offsets[index], points[next] - offsets[next]]
+            let startOffset = (miters[index] ?? normals[index]) * halfWidth
+            let endOffset = (miters[next] ?? normals[index]) * halfWidth
+            return StrokeQuad(
+                topLeft: points[index] + startOffset,
+                topRight: points[next] + endOffset,
+                bottomLeft: points[index] - startOffset,
+                bottomRight: points[next] - endOffset
+            )
         }
-        if roundCaps, !isClosed, let firstNormal = normals.first, let lastNormal = normals.last, let lastPoint = points.last {
-            quads += halfDisc(at: points[0], normal: firstNormal, outward: CGPoint(x: -firstNormal.y, y: firstNormal.x), radius: halfWidth)
-            quads += halfDisc(at: lastPoint, normal: lastNormal, outward: CGPoint(x: lastNormal.y, y: -lastNormal.x), radius: halfWidth)
+
+        let bevels = joinIndices.lazy.filter { miters[$0] == nil }.map { index in
+            bevel(
+                at: points[index],
+                incoming: normals[(index + segmentCount - 1) % segmentCount],
+                outgoing: normals[index],
+                halfWidth: halfWidth
+            )
         }
-        return quads
+
+        if isClosed {
+            return sides + bevels
+        }
+
+        let firstNormal = normals[0]
+        let lastNormal = normals[segmentCount - 1]
+        let startCap = cap(
+            lineCap,
+            at: points[0],
+            offset: firstNormal * halfWidth,
+            outward: CGPoint(x: -firstNormal.y, y: firstNormal.x) * halfWidth
+        )
+
+        let endCap = cap(
+            lineCap,
+            at: points[segmentCount],
+            offset: lastNormal * halfWidth,
+            outward: CGPoint(x: lastNormal.y, y: -lastNormal.x) * halfWidth
+        )
+
+        return sides + bevels + startCap + endCap
     }
 
-    private func miter(between incoming: CGPoint, and outgoing: CGPoint) -> CGPoint {
+    private var deduplicatedPoints: [CGPoint] {
+        let changes = zip(points, points.dropFirst()).compactMap { $0 == $1 ? nil : $1 }
+        let withoutRepeats = Array(points.prefix(1)) + changes
+        guard isClosed, withoutRepeats.count > 2, withoutRepeats.first == withoutRepeats.last else {
+            return withoutRepeats
+        }
+
+        return Array(withoutRepeats.dropLast())
+    }
+
+    /// Core Animation's default `miterLimit`, which these strokes keep fixed.
+    private static let miterLimit: CGFloat = 10
+
+    private func miter(between incoming: CGPoint, and outgoing: CGPoint) -> CGPoint? {
         let sum = incoming + outgoing
-        guard sum.magnitude > 0.000001 else { return incoming }
-        let direction = sum * (1 / sum.magnitude)
-        let lengthAlongNormal = direction.x * incoming.x + direction.y * incoming.y
-        return direction * min(1 / lengthAlongNormal, 10)
+        // The unit normals' sum is 2 cos(turn / 2) long, and the miter 1 / cos(turn / 2) line widths.
+        let miterLength = 2 / sum.magnitude
+        guard miterLength <= Self.miterLimit else {
+            return nil
+        }
+
+        return sum * (miterLength / sum.magnitude)
     }
 
-    private func halfDisc(at center: CGPoint, normal: CGPoint, outward: CGPoint, radius: CGFloat) -> [[CGPoint]] {
-        let wedgeCount = max(2, Int(clamping: (.pi * radius / UIBezierPath.maximumArcChordLength).rounded(.up)))
-        let rim = (0 ... wedgeCount).map { index in
-            let angle = CGFloat.pi * CGFloat(index) / CGFloat(wedgeCount)
-            return center + (normal * cos(angle) + outward * sin(angle)) * radius
+    private func bevel(at point: CGPoint, incoming: CGPoint, outgoing: CGPoint, halfWidth: CGFloat) -> StrokeQuad {
+        let outerSide = incoming.x * outgoing.y - incoming.y * outgoing.x < 0 ? halfWidth : -halfWidth
+        return StrokeQuad(
+            topLeft: point,
+            topRight: point + incoming * outerSide,
+            bottomLeft: point,
+            bottomRight: point + outgoing * outerSide
+        )
+    }
+
+    /// The quads past an open end. `offset` reaches from `end` to the stroke's edge, and `outward` as far past the end.
+    private func cap(
+        _ lineCap: CAShapeLayerLineCap,
+        at end: CGPoint,
+        offset: CGPoint,
+        outward: CGPoint
+    ) -> [StrokeQuad] {
+        switch lineCap {
+        case .butt: return []
+
+        case .square:
+            return [
+                StrokeQuad(
+                    topLeft: end + offset,
+                    topRight: end + offset + outward,
+                    bottomLeft: end - offset,
+                    bottomRight: end - offset + outward
+                ),
+            ]
+
+        case .round:
+            let wedgeCount = max(2, UIBezierPath.chordCount(sweep: .pi, radius: outward.magnitude))
+            let rim = (0 ... wedgeCount).map { index in
+                let angle = CGFloat.pi * CGFloat(index) / CGFloat(wedgeCount)
+                return end + offset * cos(angle) + outward * sin(angle)
+            }
+
+            return zip(rim, rim.dropFirst()).map {
+                StrokeQuad(topLeft: end, topRight: $0, bottomLeft: end, bottomRight: $1)
+            }
         }
-        return zip(rim, rim.dropFirst()).map { [center, $0.0, center, $0.1] }
     }
 }

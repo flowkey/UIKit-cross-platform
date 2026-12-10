@@ -17,6 +17,8 @@
 public struct CGPath {
     public let boundingBox: CGRect
     public let cornerRadius: CGFloat
+    /// No subpaths and no rectangles. A rectangle of zero size is not empty.
+    public let isEmpty: Bool
     internal let hole: RoundedRect?
     internal let subpaths: [Subpath]
 
@@ -34,6 +36,7 @@ public struct CGPath {
     init(boundingBox: CGRect, cornerRadius: CGFloat) {
         self.boundingBox = boundingBox
         self.cornerRadius = cornerRadius
+        self.isEmpty = false
         self.hole = nil
         self.subpaths = []
     }
@@ -43,6 +46,7 @@ public struct CGPath {
         let outer = roundedRects.first { $0.rect == boundingBox } ?? roundedRects[0]
         self.boundingBox = boundingBox
         self.cornerRadius = outer.cornerRadius
+        self.isEmpty = false
         self.hole = roundedRects.count == 2 && outer.rect == boundingBox
             ? roundedRects.first { $0.isReversed != outer.isReversed && !$0.rect.isEmpty }
             : nil
@@ -52,6 +56,7 @@ public struct CGPath {
     init(subpaths: [Subpath]) {
         self.boundingBox = CGRect(boundingPoints: subpaths.lazy.flatMap(\.points))
         self.cornerRadius = 0
+        self.isEmpty = subpaths.isEmpty
         self.hole = nil
         self.subpaths = subpaths
     }
