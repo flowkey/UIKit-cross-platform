@@ -21,45 +21,19 @@ public class FontRenderer {
     let rawPointer: UnsafeMutablePointer<TTF_Font>
     private let fontSize: Int32
     private var _fallbackFonts: [UnsafeMutablePointer<TTF_Font>]?
+    private let cascade: [CGDataProvider]
 
-    #if os(Android)
-    private static let fallbackPaths = [
-        "/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf",
-        "/system/fonts/NotoSansSymbols-Regular-Subsetted2.ttf",
-        "/system/fonts/Roboto-Regular.ttf",
-        "/system/fonts/DroidSans.ttf",
-    ]
-    #endif
-
+    /// The fonts glyphs missing from this font are taken from, in order, opened when first needed.
     var fallbackFonts: [UnsafeMutablePointer<TTF_Font>] {
         if let cached = _fallbackFonts { return cached }
-        var fonts: [UnsafeMutablePointer<TTF_Font>] = []
-        #if os(Android)
-        for path in Self.fallbackPaths {
-            if let rwOp = SDL_RWFromFile(path, "rb"),
-               let font = TTF_OpenFontRW(rwOp, 1, fontSize) {
-                TTF_SetFontHinting(font, TTF_HINTING_LIGHT)
-                fonts.append(font)
-            }
-        }
-        #endif
+        let fonts = cascade.compactMap { FontRenderer.openFont($0, size: fontSize) }
         _fallbackFonts = fonts
         return fonts
     }
 
     func fontForGlyph(_ code: UInt32) -> UnsafeMutablePointer<TTF_Font>? {
-        if code <= 0xFFFF && TTF_GlyphIsProvided(rawPointer, UInt16(code)) != 0 {
-            return rawPointer
-        }
-        for fb in fallbackFonts {
-            if code <= 0xFFFF && TTF_GlyphIsProvided(fb, UInt16(code)) != 0 {
-                return fb
-            }
-            if code > 0xFFFF && Find_Glyph(fb, code, CACHED_METRICS) == 0 {
-                return fb
-            }
-        }
-        return nil
+        // `TTF_GlyphIsProvided` only takes UTF-16 code units, and `Find_Glyph` succeeds for a missing glyph too.
+        ([rawPointer] + fallbackFonts).first { FT_Get_Char_Index($0.pointee.face, FT_ULong(code)) != 0 }
     }
 
     deinit {
@@ -67,16 +41,22 @@ public class FontRenderer {
         TTF_CloseFont(rawPointer)
     }
 
-    init?(_ source: CGDataProvider, size: Int32) {
+    /// `cascade` holds the fonts that glyphs missing from `source` are taken from, in order.
+    init?(_ source: CGDataProvider, size: Int32, cascade: [CGDataProvider] = []) {
         if !FontRenderer.initialize() { return nil }
 
+        guard let font = FontRenderer.openFont(source, size: size) else { return nil }
+        rawPointer = font
+        self.cascade = cascade
+        self.fontSize = size
+    }
+
+    private static func openFont(_ source: CGDataProvider, size: Int32) -> UnsafeMutablePointer<TTF_Font>? {
         guard let data = source.data else { return nil }
         let rwOp = SDL_RWFromConstMem(data, Int32(data.count))
         guard let font = TTF_OpenFontRW(rwOp, 1, size) else { return nil }
-
         TTF_SetFontHinting(font, TTF_HINTING_LIGHT) // recommended in docs for max quality
-        rawPointer = font
-        self.fontSize = size
+        return font
     }
 
     func getLineHeight() -> Int {
@@ -108,7 +88,7 @@ public class FontRenderer {
         return String(cString: cStringFamilyName)
     }
 
-    private func needsFallback(_ text: String) -> Bool {
+    func needsFallback(_ text: String) -> Bool {
         if fallbackFonts.isEmpty { return false }
         for scalar in text.unicodeScalars {
             let code = scalar.value
@@ -224,7 +204,7 @@ public class FontRenderer {
         }
     }
 
-    private func renderWithFallback(_ text: String, color: UIColor) -> CGImage? {
+    private func fallbackRuns(_ text: String) -> [(font: UnsafeMutablePointer<TTF_Font>, text: String)] {
         var runs: [(font: UnsafeMutablePointer<TTF_Font>, text: String)] = []
         for scalar in text.unicodeScalars {
             let font = fontForGlyph(scalar.value) ?? rawPointer
@@ -235,21 +215,42 @@ public class FontRenderer {
                 runs.append((font: font, text: String(scalar)))
             }
         }
+        return runs
+    }
 
+    /// The size of `text` drawn in runs of the fonts that have its glyphs, sharing one baseline.
+    func fallbackSize(_ text: String) -> (width: Int32, height: Int32) {
+        let runs = fallbackRuns(text)
+        let baseline = runs.map { TTF_FontAscent($0.font) }.max() ?? 0
+        var width: Int32 = 0
+        var height: Int32 = 0
+        for run in runs {
+            var runWidth: Int32 = 0
+            var runHeight: Int32 = 0
+            TTF_SizeUTF8(run.font, run.text, &runWidth, &runHeight)
+            width += runWidth
+            height = max(height, baseline - TTF_FontAscent(run.font) + runHeight)
+        }
+        return (width, height)
+    }
+
+    private func renderWithFallback(_ text: String, color: UIColor) -> CGImage? {
+        let runs = fallbackRuns(text)
         if runs.count == 1 {
             guard let surface = TTF_RenderUTF8_Blended(runs[0].font, runs[0].text, color.sdlColor) else { return nil }
             defer { SDL_FreeSurface(surface) }
             return CGImage(surface: surface)
         }
 
-        let (totalWidth, totalHeight) = size(text)
+        let (totalWidth, totalHeight) = fallbackSize(text)
+        let baseline = runs.map { TTF_FontAscent($0.font) }.max() ?? 0
         return composeImage(width: totalWidth, height: totalHeight) { target in
             var x: Int32 = 0
             for run in runs {
                 guard let surface = TTF_RenderUTF8_Blended(run.font, run.text, color.sdlColor) else { continue }
                 defer { SDL_FreeSurface(surface) }
 
-                blit(surface, onto: target, x: x, y: 0)
+                blit(surface, onto: target, x: x, y: baseline - TTF_FontAscent(run.font))
                 x += surface.pointee.w
             }
         }

@@ -42,6 +42,7 @@ extension FontRenderer {
     }
 
     func size(_ text: String) -> (width: Int32, height: Int32) {
+        if needsFallback(text) { return fallbackSize(text) }
         var minX: Int32 = 0
         var maxX: Int32 = 0
         var minY: Int32 = 0

@@ -39,6 +39,11 @@ public struct Bundle: Sendable {
             return filename + "." + ext
         }
     }
+
+    /// The resource's path inside the app's assets.
+    public func url(forResource name: String, withExtension ext: String) -> CFURL? {
+        path(forResource: name, ofType: ext)
+    }
 }
 #endif
 
