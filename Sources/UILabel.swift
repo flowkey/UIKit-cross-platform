@@ -104,7 +104,7 @@ open class UILabel: UIView {
     }
 
     func font(fitting text: String) -> UIFont {
-        guard adjustsFontSizeToFitWidth, bounds.width > 0 else {
+        guard adjustsFontSizeToFitWidth, minimumScaleFactor > 0, bounds.width > 0 else {
             return font
         }
 

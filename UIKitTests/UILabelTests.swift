@@ -17,10 +17,20 @@ struct UILabelTests {
 
     @Test func adjustingFontSizeShrinksTextTooWideForLabel() throws {
         let truncated = try drawnSize(of: textTooWideForLabel)
-        let shrunk = try drawnSize(of: textTooWideForLabel) { $0.adjustsFontSizeToFitWidth = true }
+        let shrunk = try drawnSize(of: textTooWideForLabel) {
+            $0.adjustsFontSizeToFitWidth = true
+            $0.minimumScaleFactor = 0.01
+        }
 
         #expect(shrunk.height < truncated.height * 0.6)
         #expect(shrunk.width <= 100 * UIScreen.main.scale)
+    }
+
+    @Test func fontKeepsItsSizeWithoutMinimumScaleFactor() throws {
+        let truncated = try drawnSize(of: textTooWideForLabel)
+        let adjusted = try drawnSize(of: textTooWideForLabel) { $0.adjustsFontSizeToFitWidth = true }
+
+        #expect(adjusted == truncated)
     }
 
     @Test func fontShrinksNoFurtherThanMinimumScaleFactor() throws {
@@ -70,6 +80,7 @@ struct UILabelTests {
         let label = UILabel(frame: CGRect(x: 0, y: 0, width: 100, height: 100))
         label.font = UIFont(descriptor: descriptor, size: 48)
         label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.01
 
         let fittedFont = label.font(fitting: textTooWideForLabel)
 
