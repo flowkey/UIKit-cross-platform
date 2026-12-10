@@ -10,6 +10,7 @@ open class UIImageView: UIView {
     public init(image: UIImage? = nil) {
         self.image = image
         super.init(frame: .zero)
+        isUserInteractionEnabled = false
         updateTextureFromImage()
     }
 
