@@ -48,4 +48,9 @@ class UIViewMiscellaneousTests: XCTestCase {
         XCTAssertNil(subview)
     }
 
+    func testImageViewIsNotInteractive() {
+        XCTAssertFalse(UIImageView(image: nil).isUserInteractionEnabled)
+        XCTAssertFalse(UIImageView(frame: .zero).isUserInteractionEnabled)
+    }
+
 }
