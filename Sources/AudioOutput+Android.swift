@@ -64,7 +64,6 @@ final class AudioOutput: @unchecked Sendable {
         ring = .allocate(capacity: capacity * Self.channelCount)
 
         guard openStream() else {
-            ring.deallocate()
             return nil
         }
     }

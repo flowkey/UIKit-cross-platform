@@ -59,6 +59,19 @@ struct AudioOutputStreamTests {
         let stream = try #require(output.stream)
         #expect(streams.isStarted(stream))
     }
+
+    /// A failed open still runs `deinit`, which frees the ring, so freeing it twice aborts the test.
+    @Test func anOutputWhoseStreamFailsToOpenIsNil() {
+        let streams = AudioStreamCalls(
+            open: { _ in nil },
+            close: { _ in },
+            requestStart: { _ in },
+            requestPause: { _ in },
+            timestamp: { _ in nil }
+        )
+
+        #expect(AudioOutput(sampleRate: 48000, streamCalls: streams) == nil)
+    }
 }
 
 /// An output shared as `MediaPlayback` shares it, with a player's running state.
