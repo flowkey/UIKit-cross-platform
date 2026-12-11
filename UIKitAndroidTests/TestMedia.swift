@@ -8,10 +8,24 @@ import Testing
 ///
 /// `onRelease` runs once the demuxer and everything else reading the file have let go of it.
 func testMediaSource(named name: String, onRelease: @escaping @Sendable () -> Void) throws -> MediaSource {
+    _ = binderThreadPool
     let directory = try #require(getenv("UIKIT_TEST_MEDIA"), "UIKIT_TEST_MEDIA names no directory")
     let file = try #require(TestMediaFile(path: String(cString: directory) + "/" + name, onRelease: onRelease))
     return MediaSource(size: { file.size }, read: { file.read(at: $0, into: $1, byteCount: $2) })
 }
+
+/// Codec2 decoders hand their work back over binder, which a process reads only from its binder thread pool. An app's
+/// runtime starts the pool; a test runner started from a shell has none until this starts it.
+private let binderThreadPool: Void = {
+    guard
+        let library = dlopen("libbinder_ndk.so", RTLD_NOW),
+        let start = dlsym(library, "ABinderProcess_startThreadPool")
+    else {
+        return
+    }
+
+    unsafeBitCast(start, to: (@convention(c) () -> Void).self)()
+}()
 
 private final class TestMediaFile: Sendable {
     private let descriptor: Int32

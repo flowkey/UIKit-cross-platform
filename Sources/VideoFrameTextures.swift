@@ -1,4 +1,5 @@
 #if os(Android)
+import Android
 internal import GPUCore
 internal import GPUCoreVulkan
 
@@ -16,7 +17,7 @@ final class VideoFrameTextures {
     /// Whether a buffer's kept texture shows what the decoder wrote since. Nil until a check settles it.
     ///
     /// It depends on the GPU's driver, so one check settles it for every player.
-    static var reusedBuffersShowNewPictures: Bool?
+    static var reusedBuffersShowNewPictures: Bool? = reuseBeforeAnyCheck()
     /// The picture of the last check that matched, to tell whether the video has moved by the next.
     var lastCheckedPicture: [UInt8]?
     /// The pictures of a check drawn in the last frame that drew one, for a later frame to compare.
@@ -31,6 +32,22 @@ final class VideoFrameTextures {
     /// drawn even when the decoder makes images faster than they are imported.
     var importIsPending: Bool {
         imageImport != nil && imageImport?.frame == nil
+    }
+
+    /// The value `reusedBuffersShowNewPictures` starts with. It is false where the GPU driver imports buffers through
+    /// MediaTek's `libgpu_aux`, and nil elsewhere.
+    ///
+    /// A check imports a buffer again while its kept texture holds an earlier import of it. On these drivers playback
+    /// crashes in `libgpu_aux` about when that first happens, with a SIGSEGV in `gralloc_extra_query` during
+    /// `vkAllocateMemory`. Without a check, each image is imported and shown and no texture is kept, so a buffer's
+    /// earlier import is gone by the time the decoder has handed out its other buffers and hands this one out again.
+    ///
+    /// The app always looks for the library among the vendor libraries, so `mediaTekAuxPaths` has a default. Only
+    /// tests pass other paths.
+    nonisolated static func reuseBeforeAnyCheck(
+        mediaTekAuxPaths: [String] = ["/vendor/lib64/libgpu_aux.so", "/vendor/lib/libgpu_aux.so"]
+    ) -> Bool? {
+        mediaTekAuxPaths.contains { access($0, F_OK) == 0 } ? false : nil
     }
 
     /// Counts an image taken from the decoder towards the next check.
