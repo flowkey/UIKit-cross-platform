@@ -20,6 +20,7 @@ struct VideoFrameImportTests {
         #expect(imports.reachedEnd)
         #expect(imports.ofRecurringBuffers > 0)
         #expect(imports.ofBuffersStillImported == 0)
+        #expect(!imports.importWasPending)
     }
 
     @Test func aDriverWithoutMediaTekAuxChecksReuse() {
@@ -31,6 +32,9 @@ struct VideoFrameImportTests {
         let savedReuse = VideoFrameTextures.reusedBuffersShowNewPictures
         VideoFrameTextures.reusedBuffersShowNewPictures = reuse
         defer { VideoFrameTextures.reusedBuffersShowNewPictures = savedReuse }
+        let savedImportsOnMainActor = VideoFrameTextures.importsOnMainActor
+        VideoFrameTextures.importsOnMainActor = reuse == false
+        defer { VideoFrameTextures.importsOnMainActor = savedImportsOnMainActor }
 
         let extractor = try #require(MediaExtractor(source: try testMediaSource(named: "video.mp4", onRelease: {})))
         let track = try #require(extractor.tracks.first(where: { $0.isVideo }))
@@ -100,6 +104,7 @@ struct VideoFrameImportTests {
                 pipeline: pipeline
             )
 
+            imports.importWasPending = imports.importWasPending || textures.importIsPending
             guard let (frame, keptTextureToCheck) = textureAndKeptTexture else {
                 continue
             }
@@ -191,6 +196,7 @@ private enum DecoderOutput {
 /// The imports of decoder buffers, and whether an earlier import of the same buffer lived when each began.
 private final class Imports {
     var reachedEnd = false
+    var importWasPending = false
     private(set) var ofRecurringBuffers = 0
     private(set) var ofBuffersStillImported = 0
     private var texturesByBuffer: [OpaquePointer: [WeakTexture]] = [:]

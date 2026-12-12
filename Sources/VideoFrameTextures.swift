@@ -18,6 +18,10 @@ final class VideoFrameTextures {
     ///
     /// It depends on the GPU's driver, so one check settles it for every player.
     static var reusedBuffersShowNewPictures: Bool? = reuseBeforeAnyCheck()
+    /// Whether each image is imported on the main actor, which is where MediaTek's `libgpu_aux` imports buffers. It
+    /// crashes in `vkAllocateMemory` and `vkDestroyImage` when an import on another thread overlaps the main actor
+    /// destroying an earlier one.
+    static var importsOnMainActor = reuseBeforeAnyCheck() == false
     /// The picture of the last check that matched, to tell whether the video has moved by the next.
     var lastCheckedPicture: [UInt8]?
     /// The pictures of a check drawn in the last frame that drew one, for a later frame to compare.
@@ -91,6 +95,19 @@ final class VideoFrameTextures {
         }
 
         guard let imageImport, imageImport.image === image else {
+            if Self.importsOnMainActor {
+                let frame = Self.importFrame(
+                    of: buffer,
+                    width: width,
+                    height: height,
+                    device: converter.device,
+                    pipeline: pipeline
+                )
+
+                self.imageImport = frame.map { (image, $0) }
+                return frame.map { ($0, nil) }
+            }
+
             importOffMainActor(
                 image,
                 buffer: buffer,
