@@ -104,7 +104,10 @@ struct VideoFrameImportTests {
                 pipeline: pipeline
             )
 
-            imports.importWasPending = imports.importWasPending || textures.importIsPending
+            if textures.importIsPending {
+                imports.importWasPending = true
+            }
+
             guard let (frame, keptTextureToCheck) = textureAndKeptTexture else {
                 continue
             }

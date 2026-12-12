@@ -29,7 +29,7 @@ final class VideoFrameTextures {
     var reuseCheckIsPending = false
     /// Images taken since the last check, so checks, which each wait for the GPU, stay rare.
     var imagesSinceReuseCheck = 0
-    /// The image being imported off the main actor, and its texture once imported, until a frame draws it.
+    /// The image being imported, and its texture once imported, until a frame draws it.
     var imageImport: (image: AcquiredImage, frame: VideoFrameTexture?)?
 
     /// Whether an image is being imported off the main actor. No newer image is taken meanwhile, so each import is
