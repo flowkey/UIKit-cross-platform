@@ -42,27 +42,23 @@ extension AVPlayerLayer {
     }
 
     /// Starts importing the decoder's newest image, unless an import is pending or there is no new image.
-    ///
-    /// Returns whether an import is pending, which draws the layer tree again once it finishes.
-    @discardableResult
-    func importNewestImage() -> Bool {
+    func importNewestImage() {
         guard
             !frameTextures.importIsPending,
             let playback = player?.playback,
             let imageReader = playback.imageReader,
             let converter = videoFrameConverter()
         else {
-            return frameTextures.importIsPending
+            return
         }
 
         var newestImage: OpaquePointer?
         guard AImageReader_acquireLatestImage(imageReader.reader, &newestImage) == AMEDIA_OK, let newestImage else {
-            return false
+            return
         }
 
         let image = AcquiredImage(image: newestImage, reader: imageReader)
         frameTextures.startImport(of: image, color: playback.videoColor, converter: converter)
-        return true
     }
 
     /// The layer's converter, made on the screen's device the first time a frame is shown.

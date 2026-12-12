@@ -7,7 +7,7 @@ internal import GPUCoreVulkan
 final class VideoFrameTextures {
     /// The newest imported frame, until a pass draws it or a newer frame replaces it.
     var undrawnFrame: VideoFrame?
-    /// Whether an image is being imported. No newer image is taken meanwhile, so imports don't fall behind the decoder.
+    /// Whether an image is being imported. No newer image is taken meanwhile, so the next import takes the newest.
     private(set) var importIsPending = false
     /// The pipeline of the last import, for the next image, whose buffer almost always has the same format.
     private var pipeline: VideoFrameConverter.Pipeline?
@@ -45,7 +45,7 @@ final class VideoFrameTextures {
             break
         }
 
-        // Takes an image that came during the import, if any.
+        // Draws the new frame, and takes an image that came during the import.
         CALayer.layerTreeIsDirty = true
     }
 }

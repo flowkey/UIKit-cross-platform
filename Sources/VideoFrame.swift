@@ -8,9 +8,10 @@ internal import GPUCoreVulkan
 /// Keep it until the GPU has finished with its texture. Every import and every destruction of an imported texture runs
 /// on `queue`, and a texture is destroyed before its image goes back to the decoder, which hands the buffer out again
 /// only after that. Drivers that import hardware buffers through MediaTek's `libgpu_aux` crash in imports and
-/// destructions that overlap on several threads, or that import a buffer while an earlier import of it lives.
+/// destructions that overlap on several threads, or that import a buffer while an earlier import of it lives. A similar
+/// crash in an import: https://github.com/flutter/flutter/issues/176779
 final class VideoFrame: @unchecked Sendable {
-    static let queue = DispatchQueue(label: "VideoFrame imports", qos: .userInitiated)
+    static let queue = DispatchQueue(label: "VideoFrame imports")
 
     unowned let texture: VulkanTexture
     let pipeline: VideoFrameConverter.Pipeline

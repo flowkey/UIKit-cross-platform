@@ -18,12 +18,7 @@ public final class AVPlayerLayer: CALayer {
     public var player: AVPlayer? {
         didSet {
             oldValue?.frameObserver = nil
-            player?.frameObserver = { [weak self] in
-                // Drawing lets go of finished frames' images, which the reader may need for the new one.
-                if self?.importNewestImage() == false {
-                    CALayer.layerTreeIsDirty = true
-                }
-            }
+            player?.frameObserver = { [weak self] in self?.importNewestImage() }
 
             targets.removeAll()
             frameTextures = VideoFrameTextures()
