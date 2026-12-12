@@ -7,12 +7,13 @@ extension VideoFrameConverter {
     /// How to sample `buffer`, an `AHardwareBuffer *` the decoder wrote, with the decoder's color signaling.
     ///
     /// `pictureHeight` is the height of the picture in the buffer. Nil when the device cannot sample the buffer.
-    func format(
+    nonisolated static func format(
         of buffer: OpaquePointer,
         color: VideoColor,
-        pictureHeight: Int
+        pictureHeight: Int,
+        context: VulkanContext
     ) -> VulkanHardwareBufferFormat? {
-        guard var format = VulkanHardwareBufferProperties(of: buffer, context: device.context)?.format else {
+        guard var format = VulkanHardwareBufferProperties(of: buffer, context: context)?.format else {
             return nil
         }
 

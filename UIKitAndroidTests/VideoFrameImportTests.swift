@@ -10,28 +10,16 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct VideoFrameImportTests {
-    /// With MediaTek's `libgpu_aux`, playback crashes about when a buffer is imported while an earlier import lives.
-    @Test func aDriverWithMediaTekAuxImportsNoBufferWhoseEarlierImportLives() async throws {
-        let library = try emptyFile(named: "libgpu_aux.so")
-        defer { unlink(library) }
-
-        let reuse = VideoFrameTextures.reuseBeforeAnyCheck(mediaTekAuxPaths: [library])
-        let imports = try await importFrames(reuse: reuse)
-        #expect(imports.reachedEnd)
+    /// With MediaTek's `libgpu_aux`, playback crashes when a buffer is imported while an earlier import of it lives.
+    @Test func noBufferIsImportedWhileAnEarlierImportOfItLives() async throws {
+        let (imports, reachedEnd) = try await importFrames()
+        #expect(reachedEnd)
         #expect(imports.ofRecurringBuffers > 0)
         #expect(imports.ofBuffersStillImported == 0)
     }
 
-    @Test func aDriverWithoutMediaTekAuxChecksReuse() {
-        #expect(VideoFrameTextures.reuseBeforeAnyCheck(mediaTekAuxPaths: ["/nonexistent/libgpu_aux.so"]) == nil)
-    }
-
     /// Decodes with the software decoder, as the tests running in parallel can take all of a device's hardware ones.
-    private func importFrames(reuse: Bool?) async throws -> Imports {
-        let savedReuse = VideoFrameTextures.reusedBuffersShowNewPictures
-        VideoFrameTextures.reusedBuffersShowNewPictures = reuse
-        defer { VideoFrameTextures.reusedBuffersShowNewPictures = savedReuse }
-
+    private func importFrames() async throws -> (Imports, reachedEnd: Bool) {
         let extractor = try #require(MediaExtractor(source: try testMediaSource(named: "video.mp4", onRelease: {})))
         let track = try #require(extractor.tracks.first(where: { $0.isVideo }))
         let width = try #require(mediaFormatInteger(track.format, AMEDIAFORMAT_KEY_WIDTH))
@@ -51,17 +39,18 @@ struct VideoFrameImportTests {
         let textures = VideoFrameTextures()
         let imports = Imports()
         var inputEnded = false
+        var reachedEnd = false
         var imageIsAwaited = false
-        var undrawnImage: AcquiredImage?
+        var importedBuffer: OpaquePointer?
         let deadline = DispatchTime.now() + 10
-        while !imports.reachedEnd, DispatchTime.now() < deadline {
+        while !reachedEnd, DispatchTime.now() < deadline {
             inputEnded = inputEnded || feed(codec, from: extractor)
-            // A newer image would replace an import before it is drawn, so the next comes once the last is drawn.
-            if undrawnImage == nil, !imageIsAwaited {
+            // The decoder renders the next image once the last is imported and drawn, so none is skipped.
+            if !textures.importIsPending, textures.undrawnFrame == nil, !imageIsAwaited {
                 switch renderNextOutput(of: codec) {
                 case .nothing: break
                 case .frame: imageIsAwaited = true
-                case .end: imports.reachedEnd = true
+                case .end: reachedEnd = true
                 }
             }
 
@@ -69,61 +58,36 @@ struct VideoFrameImportTests {
             var newestImage: OpaquePointer?
             if
                 !textures.importIsPending,
+                textures.undrawnFrame == nil,
                 AImageReader_acquireLatestImage(reader.reader, &newestImage) == AMEDIA_OK,
                 let newestImage
             {
-                undrawnImage = AcquiredImage(image: newestImage, reader: reader)
+                let image = AcquiredImage(image: newestImage, reader: reader)
+                importedBuffer = buffer(of: image)
                 imageIsAwaited = false
-                textures.imageWasTaken()
+                // The queue is serial, so this runs right before the import.
+                if let importedBuffer {
+                    VideoFrame.queue.async { imports.noteStart(ofImportOf: importedBuffer) }
+                }
+
+                textures.startImport(of: image, color: VideoColor(), converter: converter)
             }
 
-            guard
-                let image = undrawnImage,
-                let buffer = buffer(of: image),
-                let format = converter.format(of: buffer, color: VideoColor(), pictureHeight: height),
-                let pipeline = converter.pipeline(for: format)
-            else {
+            guard let frame = textures.undrawnFrame, let buffer = importedBuffer else {
                 continue
             }
 
-            // Unless reused textures are known to show new pictures, `texture(of:)` imports any image it isn't yet.
-            if VideoFrameTextures.reusedBuffersShowNewPictures != true, textures.imageImport?.image !== image {
-                imports.noteStart(ofImportOf: buffer)
-            }
-
-            let textureAndKeptTexture = textures.texture(
-                of: image,
-                buffer: buffer,
-                width: width,
-                height: height,
-                converter: converter,
-                pipeline: pipeline
-            )
-
-            guard let (frame, keptTextureToCheck) = textureAndKeptTexture else {
-                continue
-            }
-
-            imports.note(frame.texture, of: buffer)
-            let crop = SIMD4<Float>(0, 0, 1, 1)
+            VideoFrame.queue.sync { imports.note(frame.texture, of: buffer) }
             try device.beginFrame()
-            converter.draw(frame, crop: crop, into: target, with: pipeline)
-            textures.didDraw(
-                frame,
-                of: image,
-                keptTextureToCheck: keptTextureToCheck,
-                crop: crop,
-                converter: converter,
-                pipeline: pipeline
-            )
-
+            converter.draw(frame, into: target)
             try device.endFrame()
-            device.afterSubmittedFrames { withExtendedLifetime(image) {} }
-            undrawnImage = nil
+            device.afterSubmittedFrames { withExtendedLifetime(frame) {} }
+            textures.undrawnFrame = nil
         }
 
         device.waitUntilIdle()
-        return imports
+        VideoFrame.queue.sync {}
+        return (imports, reachedEnd)
     }
 
     private func feed(_ codec: OpaquePointer, from extractor: MediaExtractor) -> Bool {
@@ -173,15 +137,6 @@ struct VideoFrameImportTests {
             usage: [.sampled, .renderTarget]
         )
     }
-
-    private func emptyFile(named name: String) throws -> String {
-        let directory = getenv("TMPDIR").map { String(cString: $0) } ?? "/data/local/tmp"
-        let path = "\(directory)/\(getpid())-\(name)"
-        let descriptor = open(path, O_CREAT | O_WRONLY | O_TRUNC, 0o600)
-        try #require(descriptor >= 0)
-        close(descriptor)
-        return path
-    }
 }
 
 private enum DecoderOutput {
@@ -189,8 +144,9 @@ private enum DecoderOutput {
 }
 
 /// The imports of decoder buffers, and whether an earlier import of the same buffer lived when each began.
-private final class Imports {
-    var reachedEnd = false
+///
+/// Its counts change only on `VideoFrame.queue`.
+private final class Imports: @unchecked Sendable {
     private(set) var ofRecurringBuffers = 0
     private(set) var ofBuffersStillImported = 0
     private var texturesByBuffer: [OpaquePointer: [WeakTexture]] = [:]
@@ -208,10 +164,6 @@ private final class Imports {
     }
 
     func note(_ texture: VulkanTexture, of buffer: OpaquePointer) {
-        if texturesByBuffer[buffer, default: []].contains(where: { $0.texture === texture }) {
-            return
-        }
-
         texturesByBuffer[buffer, default: []].append(WeakTexture(texture: texture))
     }
 
