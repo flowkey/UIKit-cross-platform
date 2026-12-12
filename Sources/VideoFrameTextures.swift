@@ -9,8 +9,8 @@ internal import GPUCoreVulkan
 /// Reuse is checked rather than assumed because the Samsung Galaxy A54 (SM-A546E, Mali-G68, driver r38p1, Android 13)
 /// keeps the picture a buffer held when it was imported, so a reused texture shows a frame from up to a second earlier.
 /// Until a check settles reuse, and where it finds that, each image is imported and shown instead, off the main actor,
-/// because an import takes about 4 ms there. Devices whose reused textures show new pictures, such as the Galaxy M51
-/// and Tab A7, reuse them once a check has seen that.
+/// because an import takes about 4 ms there. Where `importsOnMainActor`, each image is imported on it instead. Devices
+/// whose reused textures show new pictures, such as the Galaxy M51 and Tab A7, reuse them once a check has seen that.
 @MainActor
 final class VideoFrameTextures {
     var wrappedBuffers: [OpaquePointer: VideoFrameTexture] = [:]
