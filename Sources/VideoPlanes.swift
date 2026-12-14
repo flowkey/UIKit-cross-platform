@@ -33,28 +33,24 @@ struct VideoPlanes: Sendable {
             return nil
         }
 
-        luma = Array(unsafeUninitializedCapacity: width * height) { luma, count in
-            for row in 0 ..< height {
-                let source = lumaPlane.bytes[row * lumaPlane.rowStride ..< row * lumaPlane.rowStride + width]
-                _ = UnsafeMutableBufferPointer(rebasing: luma[row * width ..< (row + 1) * width]).initialize(from: source)
-            }
-
-            count = width * height
+        var luma: [UInt8] = []
+        luma.reserveCapacity(width * height)
+        for row in 0 ..< height {
+            let rowStart = row * lumaPlane.rowStride
+            luma.append(contentsOf: lumaPlane.bytes[rowStart ..< rowStart + width])
         }
 
-        let chromaWidth = chromaWidth
-        let chromaHeight = chromaHeight
-        chroma = Array(unsafeUninitializedCapacity: chromaWidth * chromaHeight * 2) { chroma, count in
-            for row in 0 ..< chromaHeight {
-                for column in 0 ..< chromaWidth {
-                    let pair = (row * chromaWidth + column) * 2
-                    chroma[pair] = cbPlane[column, row]
-                    chroma[pair + 1] = crPlane[column, row]
-                }
+        var chroma: [UInt8] = []
+        chroma.reserveCapacity(chromaWidth * chromaHeight * 2)
+        for row in 0 ..< chromaHeight {
+            for column in 0 ..< chromaWidth {
+                chroma.append(cbPlane[column, row])
+                chroma.append(crPlane[column, row])
             }
-
-            count = chromaWidth * chromaHeight * 2
         }
+
+        self.luma = luma
+        self.chroma = chroma
     }
 }
 
