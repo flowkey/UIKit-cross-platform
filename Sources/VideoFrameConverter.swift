@@ -19,6 +19,17 @@ final class VideoFrameConverter {
         let pipeline: VulkanPipeline
     }
 
+    /// A pipeline's sampler, which imports of buffers of `format` are made for.
+    struct Sampler: Sendable {
+        let format: VulkanHardwareBufferFormat
+        let sampler: VulkanSampler
+    }
+
+    /// The samplers of the pipelines made so far.
+    var samplers: [Sampler] {
+        pipelines.map { Sampler(format: $0.format, sampler: $0.sampler) }
+    }
+
     init?(device: VulkanDevice) {
         let library = VulkanShaderLibrary(
             device: device,
@@ -66,10 +77,11 @@ final class VideoFrameConverter {
     }
 
     /// Draws `frame` over all of `target` in a pass of the frame being drawn.
-    ///
-    /// `crop` is the picture's origin and size in texture coordinates. The decoder may write the frame's buffer again
-    /// once `afterSubmittedFrames` runs.
-    func draw(_ frame: VideoFrameTexture, crop: SIMD4<Float>, into target: VulkanTexture, with pipeline: Pipeline) {
+    func draw(_ frame: VideoFrame, into target: VulkanTexture) {
+        guard let pipeline = pipelines.first(where: { $0.sampler === frame.sampler }) else {
+            return
+        }
+
         let pass = GPURenderPass<VulkanTexture, VulkanDrawable>(
             target: .texture(target),
             multisampledColor: nil,
@@ -88,7 +100,7 @@ final class VideoFrameConverter {
         defer { device.endPass() }
         device.setPipeline(pipeline.pipeline)
         device.setTextures([GPUTextureBinding(texture: frame.texture, sampler: nil)])
-        withUnsafeBytes(of: crop) {
+        withUnsafeBytes(of: frame.crop) {
             device.setUniformBytes($0)
         }
 

@@ -35,9 +35,9 @@ extension MediaPlayback {
                 let format = AMediaCodec_getOutputFormat(video.codec)
             {
                 let fullRange = 1 // `MediaFormat.COLOR_RANGE_FULL`
-                let standard = mediaFormatInteger(format, AMEDIAFORMAT_KEY_COLOR_STANDARD)
+                let standard = mediaFormatInteger(format, MediaFormatKey.colorStandard)
                 let color = VideoColor(
-                    isFullRange: mediaFormatInteger(format, AMEDIAFORMAT_KEY_COLOR_RANGE) == fullRange,
+                    isFullRange: mediaFormatInteger(format, MediaFormatKey.colorRange) == fullRange,
                     matrixCoefficients: standard.flatMap(matrixCoefficients(ofStandard:))
                 )
 

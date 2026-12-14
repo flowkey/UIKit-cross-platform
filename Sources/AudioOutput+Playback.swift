@@ -5,11 +5,7 @@ import Synchronization
 extension AudioOutput {
     /// The media time heard at `nanoseconds` of `CLOCK_MONOTONIC`, or nil before the stream reports a timestamp.
     func presentedMicroseconds(at nanoseconds: Int64) -> Int64? {
-        guard let stream else {
-            return nil
-        }
-
-        guard let (presentedFrame, presentedAt) = streamCalls.timestamp(stream) else {
+        guard let (presentedFrame, presentedAt) = streamTimestamp else {
             return nil
         }
 
@@ -37,19 +33,19 @@ extension AudioOutput {
         let discardFrame = discardBefore.load(ordering: .acquiring)
         if readFrame < discardFrame {
             readFrame = discardFrame
-            needsAnchor = true
+            needsAnchor.store(true, ordering: .relaxed)
         }
 
         let available = writeIndex.load(ordering: .acquiring) - readFrame
         let frames = max(0, min(available, frameCount))
-        if frames > 0, needsAnchor {
+        if frames > 0, needsAnchor.load(ordering: .relaxed) {
             let anchorFrames = WordPair(
-                first: UInt(truncatingIfNeeded: outputFrames),
+                first: UInt(truncatingIfNeeded: outputFrames.load(ordering: .relaxed)),
                 second: UInt(truncatingIfNeeded: readFrame)
             )
 
             anchor.store(anchorFrames, ordering: .releasing)
-            needsAnchor = false
+            needsAnchor.store(false, ordering: .relaxed)
         }
 
         let gain = volume
@@ -69,11 +65,11 @@ extension AudioOutput {
         if frames < frameCount {
             let silentSamples = (frameCount - frames) * Self.channelCount
             (output + frames * Self.channelCount).update(repeating: 0, count: silentSamples)
-            needsAnchor = true
+            needsAnchor.store(true, ordering: .relaxed)
         }
 
         readIndex.store(readFrame + frames, ordering: .releasing)
-        outputFrames &+= frameCount
+        outputFrames.wrappingAdd(frameCount, ordering: .relaxed)
     }
 }
 #endif

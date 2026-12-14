@@ -7,6 +7,9 @@ import Synchronization
 /// An `AImageReader` the video decoder renders into.
 ///
 /// It is deleted once the decoder and every image taken from it are gone.
+///
+/// The class is `@unchecked Sendable` because every stored property is set once in `init`, and `AImageReader` locks
+/// internally, so any thread may take its images.
 final class VideoImageReader: @unchecked Sendable {
     let reader: OpaquePointer
     let window: OpaquePointer
@@ -65,18 +68,18 @@ final class VideoImageReader: @unchecked Sendable {
 /// A decoding thread feeds the samples to MediaCodec and renders each video frame into a `VideoImageReader` when the
 /// clock reaches it. It passes decoded audio through `TimeStretch` into an `AudioOutput`.
 /// The clock is the audio being heard, or the monotonic clock in a file without audio.
-final class MediaPlayback: @unchecked Sendable {
+final class MediaPlayback: Sendable {
     /// Called on the main thread once the decoders are made.
-    var onReady: (@MainActor () -> Void)?
+    @MainActor var onReady: (() -> Void)?
     /// Called on the main thread when a video frame is in the image reader.
-    var onFrame: (@MainActor () -> Void)?
+    @MainActor var onFrame: (() -> Void)?
     /// Called on the main thread when waiting for data starts or stops.
-    var onWaitingChange: (@MainActor (Bool) -> Void)?
+    @MainActor var onWaitingChange: ((Bool) -> Void)?
     /// Called on the main thread when the end is reached.
-    var onEnd: (@MainActor () -> Void)?
-    var onFailure: (@MainActor () -> Void)?
+    @MainActor var onEnd: (() -> Void)?
+    @MainActor var onFailure: (() -> Void)?
     /// Called on the main thread once the video track's size is known.
-    var onVideoSize: (@MainActor (CGSize) -> Void)?
+    @MainActor var onVideoSize: ((CGSize) -> Void)?
 
     /// Why decoding stopped, which fails the player.
     enum Failure: Error {
@@ -109,11 +112,12 @@ final class MediaPlayback: @unchecked Sendable {
         var speed: Double = 1
         var speedChanged = false
 
-        var videoFormat: OpaquePointer?
-        var audioFormat: OpaquePointer?
+        var videoFormat: MediaFormat?
+        var audioFormat: MediaFormat?
+        var hasAudio = false
+        /// The longest track's duration, as the file states it.
+        var durationMicroseconds: Int64 = 0
         var formatsAreKnown = false
-        /// Owns the formats. The decoding thread keeps it until it ends, as it makes decoders from them.
-        var extractor: MediaExtractor?
 
         var imageReader: VideoImageReader?
         var videoColor = VideoColor()

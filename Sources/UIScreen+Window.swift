@@ -19,7 +19,7 @@ enum UIScreenError: Error, CustomStringConvertible {
 @MainActor
 struct ScreenWindow {
     /// The scale of a screen without a window, as of the devices the app runs on most.
-    static let fallbackScale: CGFloat = 2
+    nonisolated static let fallbackScale: CGFloat = 2
 
     let handle: OpaquePointer
     let bounds: CGRect

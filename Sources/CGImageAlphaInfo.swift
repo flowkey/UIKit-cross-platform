@@ -1,4 +1,4 @@
-public enum CGImageAlphaInfo: UInt32 {
+public enum CGImageAlphaInfo: UInt32, Sendable {
     case none, premultipliedLast, premultipliedFirst, last, first, noneSkipLast, noneSkipFirst, alphaOnly
 }
 

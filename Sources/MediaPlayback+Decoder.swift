@@ -30,7 +30,7 @@ extension MediaPlayback {
             self.isStalled = isStalled
             var mime: UnsafePointer<CChar>?
             guard
-                AMediaFormat_getString(format, AMEDIAFORMAT_KEY_MIME, &mime),
+                AMediaFormat_getString(format, MediaFormatKey.mime, &mime),
                 let mime,
                 let codec = AMediaCodec_createDecoderByType(mime)
             else {
@@ -135,7 +135,7 @@ extension MediaPlayback {
     struct DecodingState {
         /// The longest track's duration, as the file states it.
         let durationMicroseconds: Int64
-        let videoFormat: OpaquePointer?
+        let videoFormat: MediaFormat?
         let imageReader: VideoImageReader?
         var video: Decoder?
         var audio: Decoder?

@@ -18,10 +18,9 @@ public final class AVPlayerLayer: CALayer {
     public var player: AVPlayer? {
         didSet {
             oldValue?.frameObserver = nil
-            player?.frameObserver = { CALayer.layerTreeIsDirty = true }
+            player?.frameObserver = { [weak self] in self?.importNewestImage() }
 
             targets.removeAll()
-            undrawnImage = nil
             frameTextures = VideoFrameTextures()
             shownTarget = nil
             CALayer.layerTreeIsDirty = true
@@ -38,8 +37,6 @@ public final class AVPlayerLayer: CALayer {
     var targets: [VulkanTexture] = []
     var nextTargetIndex = 0
     var shownTarget: VulkanTexture?
-    /// The decoder's newest image, until a frame's pass draws it.
-    var undrawnImage: AcquiredImage?
 
     var frameTextures = VideoFrameTextures()
     var converter: VideoFrameConverter?

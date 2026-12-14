@@ -6,7 +6,7 @@
 //  Copyright © 2017 flowkey. All rights reserved.
 //
 
-public enum UIGestureRecognizerState {
+public enum UIGestureRecognizerState: Sendable {
     case possible
     case began
     case changed

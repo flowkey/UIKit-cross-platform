@@ -1,6 +1,8 @@
 #if os(Android)
 import JNI
+import Synchronization
 
+@MainActor
 public protocol AVAudioPlayerDelegate: AnyObject {
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool)
 }
@@ -8,13 +10,28 @@ public protocol AVAudioPlayerDelegate: AnyObject {
 public final class AVAudioPlayer: JNIObject {
     public override static var className: String { "org.uikit.AVAudioPlayer" }
 
-    public weak var delegate: AVAudioPlayerDelegate?
-
-    public var volume: Float = 1.0 {
-        didSet { try? call("setVolume", arguments: [Double(volume)]) }
+    private struct WeakDelegate {
+        // Only accessed under `weakDelegate`'s lock.
+        nonisolated(unsafe) weak var delegate: AVAudioPlayerDelegate?
     }
 
-    @MainActor
+    private let weakDelegate = Mutex(WeakDelegate())
+
+    public var delegate: AVAudioPlayerDelegate? {
+        get { weakDelegate.withLock { $0.delegate } }
+        set { weakDelegate.withLock { $0.delegate = newValue } }
+    }
+
+    private let volumeBits = Atomic<UInt32>(Float(1).bitPattern)
+
+    public var volume: Float {
+        get { Float(bitPattern: volumeBits.load(ordering: .relaxed)) }
+        set {
+            volumeBits.store(newValue.bitPattern, ordering: .relaxed)
+            try? call("setVolume", arguments: [Double(newValue)])
+        }
+    }
+
     public convenience init(contentsOf url: URL) throws {
         try self.init(arguments: JavaSDLView(getSDLView()), url)
         try? call("setSwiftInstancePtr", arguments: [swiftInstancePtr])
@@ -48,7 +65,7 @@ public func nativeOnAudioPlayerCompletion(
     success: JavaBoolean
 ) {
     guard let player = AVAudioPlayer.from(swiftInstancePtr: swiftInstancePtr) else { return }
-    player.delegate?.audioPlayerDidFinishPlaying(player, successfully: success != 0)
+    Task { @MainActor in player.delegate?.audioPlayerDidFinishPlaying(player, successfully: success != 0) }
 }
 
 extension AVAudioPlayer {

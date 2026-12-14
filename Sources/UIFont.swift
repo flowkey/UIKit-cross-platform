@@ -1,10 +1,10 @@
 @MainActor
 open class UIFont {
-    public let fontName: String
+    nonisolated public let fontName: String
     public var familyName: String? {
         return renderer?.getFontFamilyName()
     }
-    public var pointSize: CGFloat
+    nonisolated public let pointSize: CGFloat
     public var lineHeight: CGFloat {
         return CGFloat(renderer?.getLineHeight() ?? 0) / UIScreen.main.scale
     }
@@ -133,13 +133,13 @@ extension UIFont {
 }
 
 extension UIFont: Equatable {
-    public static func == (lhs: UIFont, rhs: UIFont) -> Bool {
+    nonisolated public static func == (lhs: UIFont, rhs: UIFont) -> Bool {
         return lhs.fontName == rhs.fontName && lhs.pointSize == rhs.pointSize
     }
 }
 
 extension UIFont {
-    public struct Weight: RawRepresentable {
+    public struct Weight: RawRepresentable, Sendable {
         public typealias RawValue = CGFloat
         public let rawValue: CGFloat
 

@@ -10,9 +10,9 @@ struct DecoderInputTests {
         let format = try #require(AMediaFormat_new())
         defer { AMediaFormat_delete(format) }
 
-        AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, "audio/raw")
-        AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_SAMPLE_RATE, 44100)
-        AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_CHANNEL_COUNT, 2)
+        AMediaFormat_setString(format, MediaFormatKey.mime, "audio/raw")
+        AMediaFormat_setInt32(format, MediaFormatKey.sampleRate, 44100)
+        AMediaFormat_setInt32(format, MediaFormatKey.channelCount, 2)
 
         let decoder = try #require(MediaPlayback.Decoder(format: format, window: nil))
         let bytes = [UInt8](repeating: 0, count: 8 << 20)

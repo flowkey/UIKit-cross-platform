@@ -4,17 +4,17 @@ internal import GPUCoreVulkan
 import CAndroidMedia
 
 extension VideoFrameConverter {
-    /// How to sample `buffer`, an `AHardwareBuffer *` the decoder wrote, with the decoder's color signaling.
+    /// How to sample `buffer`, an `AHardwareBuffer *` the decoder wrote and the device reports `properties` for, with
+    /// the decoder's color signaling.
     ///
     /// `pictureHeight` is the height of the picture in the buffer. Nil when the device cannot sample the buffer.
-    func format(
+    nonisolated static func format(
         of buffer: OpaquePointer,
+        properties: VulkanHardwareBufferProperties,
         color: VideoColor,
         pictureHeight: Int
     ) -> VulkanHardwareBufferFormat? {
-        guard var format = VulkanHardwareBufferProperties(of: buffer, context: device.context)?.format else {
-            return nil
-        }
+        var format = properties.format
 
         if format.format == VK_FORMAT_UNDEFINED, format.externalFormat == 0 {
             // The emulator's driver takes a buffer's external format from the DRM fourcc its gralloc records.

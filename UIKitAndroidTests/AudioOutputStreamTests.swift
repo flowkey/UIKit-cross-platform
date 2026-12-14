@@ -43,7 +43,7 @@ struct AudioOutputStreamTests {
         shared.audioOutput.reopenIfDisconnected(isPlaying: { shared.playWhileReading() })
 
         shared.playing.wait()
-        let stream = try #require(output.stream)
+        let stream = try #require(streams.newestStream)
         #expect(streams.isStarted(stream))
     }
 
@@ -56,7 +56,7 @@ struct AudioOutputStreamTests {
         shared.audioOutput.store(output, isPlaying: { shared.playWhileReading() })
 
         shared.playing.wait()
-        let stream = try #require(output.stream)
+        let stream = try #require(streams.newestStream)
         #expect(streams.isStarted(stream))
     }
 
@@ -114,6 +114,9 @@ private final class FakeStreams: Sendable {
     private let state = Mutex(State())
 
     var callsOnClosedStreams: Int { state.withLock { $0.callsOnClosedStreams } }
+
+    /// The stream opened last, which an output that reopened its stream uses.
+    var newestStream: OpaquePointer? { state.withLock { OpaquePointer(bitPattern: $0.lastStream) } }
 
     var calls: AudioStreamCalls {
         AudioStreamCalls(
