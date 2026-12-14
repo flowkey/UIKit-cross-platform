@@ -25,6 +25,7 @@ public struct CAMediaTimingFunctionName: RawRepresentable, Hashable, Sendable {
 }
 
 public class CAMediaTimingFunction {
+    let name: CAMediaTimingFunctionName
     private let timing: (CGFloat) -> CGFloat
 
     public convenience init(name: CAMediaTimingFunctionName) {
@@ -32,6 +33,7 @@ public class CAMediaTimingFunction {
     }
 
     init(name: String) {
+        self.name = CAMediaTimingFunctionName(rawValue: name)
         switch name {
         case kCAMediaTimingFunctionDefault:
             timing = CAMediaTimingFunction.easeOutCubic

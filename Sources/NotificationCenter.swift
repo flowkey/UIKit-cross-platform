@@ -1,10 +1,19 @@
-@MainActor
-public class NotificationCenter {
+import Synchronization
+#if os(Android)
+import var JNI.isMainThread
+#elseif canImport(Darwin)
+import class Foundation.Thread
+private var isMainThread: Bool {
+    return Thread.isMainThread
+}
+#endif
+
+public final class NotificationCenter: Sendable {
     public static let `default` = NotificationCenter()
 
     internal init() {}
 
-    private var observers: [Notification.Name: [NotificationCenterObserver]] = [:]
+    private let observers = Mutex<[Notification.Name: [NotificationCenterObserver]]>([:])
 
     public func addObserver(
         forName name: Notification.Name,
@@ -13,8 +22,7 @@ public class NotificationCenter {
         using callback: @escaping (@Sendable (Notification) -> Void)
     ) -> NotificationCenterObserver {
         let observer = NotificationCenterObserver(object: object, queue: queue, callback: callback)
-        observers[name] = observers[name] ?? []
-        observers[name]?.append(observer)
+        observers.withLock { $0[name, default: []].append(observer) }
         return observer
     }
 
@@ -23,30 +31,37 @@ public class NotificationCenter {
         name: Notification.Name? = nil,
         object anObject: AnyObject? = nil // unused
     ) {
-        for notificationName in observers.keys {
-            if let name = name, name != notificationName { continue }
-            observers[notificationName]!.removeAll(where: { $0 === observer })
+        observers.withLock { observers in
+            for notificationName in observers.keys {
+                if let name = name, name != notificationName { continue }
+                observers[notificationName]!.removeAll(where: { $0 === observer })
+            }
         }
     }
 
     public func post(name: Notification.Name, object: AnyObject?) {
-        let notification = Notification(name: name, object: object)
-        observers[name]?.forEach({ observer in
-            if let object = object, observer.object !== object { return }
-            observer.callback(notification)
+        // Apple's NotificationCenter hands the poster's object to the observer's queue too.
+        nonisolated(unsafe) let notification = Notification(name: name, object: object)
+        let observers = self.observers.withLock { $0[name] ?? [] }
+        observers.forEach({ observer in
+            if let object, let observedObject = observer.object, observedObject != ObjectIdentifier(object) { return }
+            if observer.queue == .main && !isMainThread {
+                Task { @MainActor in observer.callback(notification) }
+            } else {
+                observer.callback(notification)
+            }
         })
     }
 }
 
-@MainActor
-public class NotificationCenterObserver {
-    weak private(set) internal var object: AnyObject?
+public final class NotificationCenterObserver: Sendable {
+    let object: ObjectIdentifier?
     let callback: (@Sendable (Notification) -> Void)
     let queue: OperationQueue?
 
     fileprivate init(object: AnyObject?, queue: OperationQueue?, callback: @escaping (@Sendable (Notification) -> Void)) {
         self.callback = callback
-        self.object = object
+        self.object = object.map(ObjectIdentifier.init)
         self.queue = queue
     }
 }

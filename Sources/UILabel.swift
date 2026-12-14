@@ -1,4 +1,4 @@
-public enum NSTextAlignment: Int {
+public enum NSTextAlignment: Int, Sendable {
     case center
     case left
     case right
@@ -12,7 +12,7 @@ public enum NSTextAlignment: Int {
     }
 }
 
-public enum NSLineBreakMode: Int {
+public enum NSLineBreakMode: Int, Sendable {
     case byTruncatingTail
 }
 

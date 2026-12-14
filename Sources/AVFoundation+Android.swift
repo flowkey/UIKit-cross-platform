@@ -51,7 +51,7 @@ public enum AVMediaType: Sendable {
 
 /// A property of an asset that loads asynchronously, as `AVAsset.load(_:)` takes it.
 public struct AVAsyncProperty<Root, Value>: Sendable {
-    fileprivate let load: @Sendable (AVAsset) async throws -> Value
+    fileprivate let load: nonisolated(nonsending) @Sendable (AVAsset) async throws -> Value
 }
 
 extension AVAsyncProperty where Root == AVAsset, Value == [AVAssetTrack] {
@@ -60,7 +60,7 @@ extension AVAsyncProperty where Root == AVAsset, Value == [AVAssetTrack] {
     }
 }
 
-public final class AVAssetTrack: Sendable {
+public final class AVAssetTrack {
     public let mediaType: AVMediaType
     public let timeRange: CMTimeRange
 
@@ -70,14 +70,15 @@ public final class AVAssetTrack: Sendable {
     }
 }
 
-/// The class is `@unchecked Sendable` because it has no stored properties, and its subclass `AVURLAsset` only `let`s of
-/// `Sendable` types. It can't be checked, as a class that isn't final can't be.
-public class AVAsset: @unchecked Sendable {
-    public func load<Value>(_ property: AVAsyncProperty<AVAsset, Value>) async throws -> Value {
+public class AVAsset {
+    public func load<Value>(
+        _ property: AVAsyncProperty<AVAsset, Value>,
+        isolation: isolated (any Actor)? = #isolation
+    ) async throws -> Value {
         try await property.load(self)
     }
 
-    func loadTracks() async throws -> [AVAssetTrack] { [] }
+    nonisolated(nonsending) func loadTracks() async throws -> [AVAssetTrack] { [] }
 }
 
 public enum AVAssetError: Error {
@@ -85,10 +86,11 @@ public enum AVAssetError: Error {
 }
 
 /// A media file at a URL (http, https or a file path), read through the shared disk cache.
+///
+/// `@unchecked` like Apple's, as its superclass isn't `Sendable`; it has only `let`s of `Sendable` types.
 public final class AVURLAsset: AVAsset, @unchecked Sendable {
     public let url: URL
 
-    @MainActor
     public init(url: URL) {
         self.url = url
     }
@@ -98,24 +100,24 @@ public final class AVURLAsset: AVAsset, @unchecked Sendable {
         try? MediaReader(url: url)
     }
 
-    override func loadTracks() async throws -> [AVAssetTrack] {
+    nonisolated(nonsending) override func loadTracks() async throws -> [AVAssetTrack] {
         guard let reader = await makeReader() else {
             throw AVAssetError.unreadable(url: url)
         }
 
-        return try await Task.detached {
+        let tracks = try await Task.detached {
             guard let extractor = MediaExtractor(source: reader.source) else {
                 throw AVAssetError.unreadable(url: reader.url)
             }
 
             return extractor.tracks.map { track in
                 let duration = CMTime(microseconds: track.durationMicroseconds)
-                return AVAssetTrack(
-                    mediaType: AVURLAsset.mediaType(of: track),
-                    timeRange: CMTimeRange(start: .zero, duration: duration)
-                )
+                let timeRange = CMTimeRange(start: .zero, duration: duration)
+                return (mediaType: AVURLAsset.mediaType(of: track), timeRange: timeRange)
             }
         }.value
+
+        return tracks.map { AVAssetTrack(mediaType: $0.mediaType, timeRange: $0.timeRange) }
     }
 
     private static func mediaType(of track: MediaExtractor.Track) -> AVMediaType {

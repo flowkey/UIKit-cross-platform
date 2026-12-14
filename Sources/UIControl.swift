@@ -6,14 +6,14 @@
 //  Copyright © 2017 flowkey. All rights reserved.
 //
 
-public enum UIControlContentHorizontalAlignment {
+public enum UIControlContentHorizontalAlignment: Sendable {
     case center
     case left
     case right
     // missing fill and leading (BETA) and trailing (BETA) from iOS UIKIt
 }
 
-public enum UIControlContentVerticalAlignment {
+public enum UIControlContentVerticalAlignment: Sendable {
     case center
     case top
     case bottom

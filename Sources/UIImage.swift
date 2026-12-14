@@ -7,8 +7,7 @@ import RegexBuilder
 import _StringProcessing
 #endif
 
-@MainActor // UIImage is MainActor but CGImage is not
-public class UIImage {
+public final class UIImage: Sendable {
     public let cgImage: CGImage
     public let size: CGSize
     public let scale: CGFloat
@@ -23,6 +22,7 @@ public class UIImage {
     }
 
     /// As on iOS: if no file extension is provided, assume `.png`.
+    @MainActor
     public convenience init?(named name: String) {
         let (pathWithoutExtension, fileExtension) = name.pathAndExtension()
 
@@ -45,15 +45,18 @@ public class UIImage {
         return nil
     }
 
+    @MainActor
     public convenience init?(path: String) {
         guard let data = Data._fromPathCrossPlatform(path) else { return nil }
         self.init(data: data, scale: path.extractImageScale())
     }
 
+    @MainActor
     public convenience init?(data: Data) {
         self.init(data: data, scale: 1.0) // matches iOS
     }
 
+    @MainActor
     private convenience init?(data: Data, scale: CGFloat) {
         guard let cgImage = CGImage(data) else {
             return nil
@@ -66,10 +69,11 @@ public class UIImage {
         return self
     }
 
-    public enum RenderingMode {
+    public enum RenderingMode: Sendable {
         case automatic, alwaysOriginal, alwaysTemplate
     }
 
+    @MainActor
     public func withTintColor(_ color: UIColor) -> UIImage {
         withTintColor(color, renderingMode: .automatic)
     }

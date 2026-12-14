@@ -2,6 +2,7 @@
 import JNI
 import Synchronization
 
+@MainActor
 public protocol AVAudioPlayerDelegate: AnyObject {
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool)
 }
@@ -9,7 +10,12 @@ public protocol AVAudioPlayerDelegate: AnyObject {
 public final class AVAudioPlayer: JNIObject {
     public override static var className: String { "org.uikit.AVAudioPlayer" }
 
-    @MainActor public weak var delegate: AVAudioPlayerDelegate?
+    private let weakDelegate = Mutex(WeakDelegate())
+
+    public var delegate: AVAudioPlayerDelegate? {
+        get { weakDelegate.withLock { $0.delegate } }
+        set { weakDelegate.withLock { $0.delegate = newValue } }
+    }
 
     private let volumeBits = Atomic<UInt32>(Float(1).bitPattern)
 
@@ -21,7 +27,6 @@ public final class AVAudioPlayer: JNIObject {
         }
     }
 
-    @MainActor
     public convenience init(contentsOf url: URL) throws {
         try self.init(arguments: JavaSDLView(getSDLView()), url)
         try? call("setSwiftInstancePtr", arguments: [swiftInstancePtr])
@@ -56,6 +61,11 @@ public func nativeOnAudioPlayerCompletion(
 ) {
     guard let player = AVAudioPlayer.from(swiftInstancePtr: swiftInstancePtr) else { return }
     Task { @MainActor in player.delegate?.audioPlayerDidFinishPlaying(player, successfully: success != 0) }
+}
+
+private struct WeakDelegate: Sendable {
+    // Only accessed under `AVAudioPlayer.weakDelegate`'s lock, like Apple's `@unchecked Sendable` AVAudioPlayer's.
+    nonisolated(unsafe) weak var delegate: AVAudioPlayerDelegate?
 }
 
 extension AVAudioPlayer {

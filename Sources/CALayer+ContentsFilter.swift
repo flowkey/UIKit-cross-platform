@@ -1,4 +1,4 @@
-public enum CALayerContentsFilter {
+public enum CALayerContentsFilter: Sendable {
     case linear
     case trilinear
 }

@@ -6,6 +6,6 @@
 //  Copyright © 2018 flowkey. All rights reserved.
 //
 
-public enum UIModalPresentationStyle {
+public enum UIModalPresentationStyle: Sendable {
     case popover, formSheet
 }

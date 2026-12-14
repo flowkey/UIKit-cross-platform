@@ -6,6 +6,7 @@
 //  Copyright © 2017 flowkey. All rights reserved.
 //
 
+@MainActor
 public class UIVisualEffect {}
 
 public class UIBlurEffect: UIVisualEffect {
@@ -16,7 +17,7 @@ public class UIBlurEffect: UIVisualEffect {
     }
 }
 
-public enum UIBlurEffectStyle {
+public enum UIBlurEffectStyle: Sendable {
     case extraLight
     case light
     case dark

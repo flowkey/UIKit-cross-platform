@@ -1,5 +1,5 @@
 open class UIActivityIndicatorView: UIView {
-    public enum Style {
+    public enum Style: Sendable {
         case white
         case gray
         case medium

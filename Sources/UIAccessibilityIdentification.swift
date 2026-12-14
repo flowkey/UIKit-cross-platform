@@ -1,4 +1,3 @@
-@MainActor
 public protocol UIAccessibilityIdentification {
-    var accessibilityIdentifier: String? { get set }
+    @MainActor var accessibilityIdentifier: String? { get set }
 }

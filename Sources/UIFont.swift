@@ -1,10 +1,10 @@
 @MainActor
 open class UIFont {
-    public let fontName: String
+    nonisolated public let fontName: String
     public var familyName: String? {
         return renderer?.getFontFamilyName()
     }
-    public var pointSize: CGFloat
+    nonisolated public let pointSize: CGFloat
     public var lineHeight: CGFloat {
         return CGFloat(renderer?.getLineHeight() ?? 0) / UIScreen.main.scale
     }
@@ -34,7 +34,7 @@ open class UIFont {
         return UIFont(name: systemFontFamilyName + "-" + weight.toString(), size: size)!
     }
 
-    public init?(name: String, size: CGFloat) {
+    nonisolated public init?(name: String, size: CGFloat) {
         self.fontName = name.lowercased()
         self.pointSize = size
         self.cascadeList = []
@@ -46,7 +46,7 @@ open class UIFont {
         self.cascadeList = descriptor.cascadeList
     }
 
-    public var fontDescriptor: UIFontDescriptor {
+    nonisolated public var fontDescriptor: UIFontDescriptor {
         UIFontDescriptor(fontAttributes: [
             .name: fontName,
             .size: pointSize,
@@ -132,8 +132,8 @@ extension UIFont {
     }
 }
 
-extension UIFont: @MainActor Equatable {
-    public static func == (lhs: UIFont, rhs: UIFont) -> Bool {
+extension UIFont: Equatable {
+    nonisolated public static func == (lhs: UIFont, rhs: UIFont) -> Bool {
         return lhs.fontName == rhs.fontName && lhs.pointSize == rhs.pointSize
     }
 }

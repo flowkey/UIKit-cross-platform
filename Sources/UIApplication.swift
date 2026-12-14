@@ -77,7 +77,7 @@ extension UIApplication {
     }
 }
 
-public enum UIStatusBarStyle {
+public enum UIStatusBarStyle: Sendable {
     case `default`, lightContent
 }
 

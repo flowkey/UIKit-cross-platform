@@ -6,7 +6,7 @@
 //  Copyright © 2017 flowkey. All rights reserved.
 //
 
-public enum UIAlertControllerStyle {
+public enum UIAlertControllerStyle: Sendable {
     case actionSheet
     case alert
 }
