@@ -10,16 +10,23 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct VideoFrameImportTests {
-    /// With MediaTek's `libgpu_aux`, playback crashes when a buffer is imported while an earlier import of it lives.
-    @Test func noBufferIsImportedWhileAnEarlierImportOfItLives() async throws {
-        let (imports, reachedEnd) = try await importFrames()
+    /// The decoder hands out a buffer again only once its image is back, which is only once its import is released.
+    /// Were imports not released, the decoder would run out of the reader's few buffers before the end.
+    @Test func everyImportIsReleasedOnceItsFramesHaveFinished() async throws {
+        let (importer, frameCount, reachedEnd) = try await importFrames()
         #expect(reachedEnd)
-        #expect(imports.ofRecurringBuffers > 0)
-        #expect(imports.ofBuffersStillImported == 0)
+        #expect(frameCount > 6)
+
+        let deadline = DispatchTime.now() + 2
+        while await importer.importCount > 0, DispatchTime.now() < deadline {
+            try await Task.sleep(nanoseconds: 1_000_000)
+        }
+
+        #expect(await importer.importCount == 0)
     }
 
     /// Decodes with the software decoder, as the tests running in parallel can take all of a device's hardware ones.
-    private func importFrames() async throws -> (Imports, reachedEnd: Bool) {
+    private func importFrames() async throws -> (VideoFrameImporter, frameCount: Int, reachedEnd: Bool) {
         let extractor = try #require(MediaExtractor(source: try testMediaSource(named: "video.mp4", onRelease: {})))
         let track = try #require(extractor.tracks.first(where: { $0.isVideo }))
         let width = try #require(mediaFormatInteger(track.format, AMEDIAFORMAT_KEY_WIDTH))
@@ -36,17 +43,16 @@ struct VideoFrameImportTests {
         let device = try #require(GPU.device)
         let converter = try #require(VideoFrameConverter(device: device))
         let target = try #require(device.makeTexture(targetDescriptor(width: width, height: height)))
-        let textures = VideoFrameTextures()
-        let imports = Imports()
+        let importer = VideoFrameImporter(reader: reader, context: device.context)
+        var frameCount = 0
         var inputEnded = false
         var reachedEnd = false
         var imageIsAwaited = false
-        var importedBuffer: OpaquePointer?
         let deadline = DispatchTime.now() + 10
         while !reachedEnd, DispatchTime.now() < deadline {
             inputEnded = inputEnded || feed(codec, from: extractor)
             // The decoder renders the next image once the last is imported and drawn, so none is skipped.
-            if !textures.importIsPending, textures.undrawnFrame == nil, !imageIsAwaited {
+            if !imageIsAwaited {
                 switch renderNextOutput(of: codec) {
                 case .nothing: break
                 case .frame: imageIsAwaited = true
@@ -55,39 +61,23 @@ struct VideoFrameImportTests {
             }
 
             try await Task.sleep(nanoseconds: 16_000_000)
-            var newestImage: OpaquePointer?
-            if
-                !textures.importIsPending,
-                textures.undrawnFrame == nil,
-                AImageReader_acquireLatestImage(reader.reader, &newestImage) == AMEDIA_OK,
-                let newestImage
-            {
-                let image = AcquiredImage(image: newestImage, reader: reader)
-                importedBuffer = buffer(of: image)
+            switch await importer.importNewestImage(color: VideoColor(), samplers: converter.samplers) {
+            case .frame(let frame):
                 imageIsAwaited = false
-                // The queue is serial, so this runs right before the import.
-                if let importedBuffer {
-                    VideoFrame.queue.async { imports.noteStart(ofImportOf: importedBuffer) }
-                }
-
-                textures.startImport(of: image, color: VideoColor(), converter: converter)
+                frameCount += 1
+                try device.beginFrame()
+                converter.draw(frame, into: target)
+                try device.endFrame()
+                device.afterSubmittedFrames { withExtendedLifetime(frame) {} }
+            case .needsSampler(let format):
+                _ = try #require(converter.pipeline(for: format))
+            case .noImage, .failed:
+                break
             }
-
-            guard let frame = textures.undrawnFrame, let buffer = importedBuffer else {
-                continue
-            }
-
-            VideoFrame.queue.sync { imports.note(frame.texture, of: buffer) }
-            try device.beginFrame()
-            converter.draw(frame, into: target)
-            try device.endFrame()
-            device.afterSubmittedFrames { withExtendedLifetime(frame) {} }
-            textures.undrawnFrame = nil
         }
 
         device.waitUntilIdle()
-        VideoFrame.queue.sync {}
-        return (imports, reachedEnd)
+        return (importer, frameCount, reachedEnd)
     }
 
     private func feed(_ codec: OpaquePointer, from extractor: MediaExtractor) -> Bool {
@@ -122,11 +112,6 @@ struct VideoFrameImportTests {
         return isEnd ? .end : .frame
     }
 
-    private func buffer(of image: AcquiredImage) -> OpaquePointer? {
-        var buffer: OpaquePointer?
-        return AImage_getHardwareBuffer(image.image, &buffer) == AMEDIA_OK ? buffer : nil
-    }
-
     private func targetDescriptor(width: Int, height: Int) -> GPUTextureDescriptor {
         GPUTextureDescriptor(
             width: width,
@@ -141,40 +126,5 @@ struct VideoFrameImportTests {
 
 private enum DecoderOutput {
     case nothing, frame, end
-}
-
-/// The imports of decoder buffers, and whether an earlier import of the same buffer lived when each began.
-///
-/// Its counts change only on `VideoFrame.queue`.
-private final class Imports: @unchecked Sendable {
-    private(set) var ofRecurringBuffers = 0
-    private(set) var ofBuffersStillImported = 0
-    private var texturesByBuffer: [OpaquePointer: [WeakTexture]] = [:]
-
-    func noteStart(ofImportOf buffer: OpaquePointer) {
-        guard let textures = texturesByBuffer[buffer] else {
-            // Held so that no other buffer takes its address, which would count as a recurring buffer.
-            AHardwareBuffer_acquire(buffer)
-            texturesByBuffer[buffer] = []
-            return
-        }
-
-        ofRecurringBuffers += 1
-        ofBuffersStillImported += textures.contains { $0.texture != nil } ? 1 : 0
-    }
-
-    func note(_ texture: VulkanTexture, of buffer: OpaquePointer) {
-        texturesByBuffer[buffer, default: []].append(WeakTexture(texture: texture))
-    }
-
-    deinit {
-        for buffer in texturesByBuffer.keys {
-            AHardwareBuffer_release(buffer)
-        }
-    }
-}
-
-private struct WeakTexture {
-    weak var texture: VulkanTexture?
 }
 #endif

@@ -1,33 +1,31 @@
 #if os(Android)
-import Dispatch
 internal import GPUCoreVulkan
 
-/// The decoder's images as frames to draw, imported on `VideoFrame.queue` one at a time.
+/// The decoder's images as frames to draw, imported by a `VideoFrameImporter` one at a time.
 @MainActor
 final class VideoFrameTextures {
     /// The newest imported frame, until a pass draws it or a newer frame replaces it.
     var undrawnFrame: VideoFrame?
     /// Whether an image is being imported. No newer image is taken meanwhile, so the next import takes the newest.
     private(set) var importIsPending = false
-    /// The pipeline of the last import, for the next image, whose buffer almost always has the same format.
-    private var pipeline: VideoFrameConverter.Pipeline?
+    private var importer: VideoFrameImporter?
 
-    /// Imports `image` on the queue, and has the layer tree drawn again once the import has finished.
-    func startImport(of image: AcquiredImage, color: VideoColor, converter: VideoFrameConverter) {
+    /// Imports the newest image of `reader`, and has the layer tree drawn again once the import has given a frame.
+    func startImport(from reader: VideoImageReader, color: VideoColor, converter: VideoFrameConverter) {
+        let importer = importer.flatMap { $0.reader === reader ? $0 : nil }
+            ?? VideoFrameImporter(reader: reader, context: converter.device.context)
+        self.importer = importer
         importIsPending = true
-        let pipeline = pipeline
-        let device = converter.device
-        VideoFrame.queue.async { [weak self] in
-            let result = VideoFrame.importing(image, color: color, pipeline: pipeline, device: device)
-            Task { @MainActor in
-                self?.finishImport(of: image, with: result, color: color, converter: converter)
-            }
+        let samplers = converter.samplers
+        Task { [weak self] in
+            let result = await importer.importNewestImage(color: color, samplers: samplers)
+            self?.finishImport(with: result, from: reader, color: color, converter: converter)
         }
     }
 
     private func finishImport(
-        of image: AcquiredImage,
-        with result: VideoFrame.Import,
+        with result: sending VideoFrameImporter.Import,
+        from reader: VideoImageReader,
         color: VideoColor,
         converter: VideoFrameConverter
     ) {
@@ -35,12 +33,14 @@ final class VideoFrameTextures {
         switch result {
         case .frame(let frame):
             undrawnFrame = frame
-        case .needsPipeline(let format):
-            if let newPipeline = converter.pipeline(for: format) {
-                pipeline = newPipeline
-                startImport(of: image, color: color, converter: converter)
-                return
+        case .needsSampler(let format):
+            if converter.pipeline(for: format) != nil {
+                startImport(from: reader, color: color, converter: converter)
             }
+
+            return
+        case .noImage:
+            return
         case .failed:
             break
         }

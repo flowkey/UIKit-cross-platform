@@ -7,6 +7,9 @@ import Synchronization
 /// An `AImageReader` the video decoder renders into.
 ///
 /// It is deleted once the decoder and every image taken from it are gone.
+///
+/// The class is `@unchecked Sendable` because every stored property is set once in `init`, and `AImageReader` locks
+/// internally, so any thread may take its images.
 final class VideoImageReader: @unchecked Sendable {
     let reader: OpaquePointer
     let window: OpaquePointer

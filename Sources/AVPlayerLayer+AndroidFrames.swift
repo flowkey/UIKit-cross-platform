@@ -41,7 +41,7 @@ extension AVPlayerLayer {
         return target
     }
 
-    /// Starts importing the decoder's newest image, unless an import is pending or there is no new image.
+    /// Starts importing the decoder's newest image, unless an import is pending.
     func importNewestImage() {
         guard
             !frameTextures.importIsPending,
@@ -52,13 +52,7 @@ extension AVPlayerLayer {
             return
         }
 
-        var newestImage: OpaquePointer?
-        guard AImageReader_acquireLatestImage(imageReader.reader, &newestImage) == AMEDIA_OK, let newestImage else {
-            return
-        }
-
-        let image = AcquiredImage(image: newestImage, reader: imageReader)
-        frameTextures.startImport(of: image, color: playback.videoColor, converter: converter)
+        frameTextures.startImport(from: imageReader, color: playback.videoColor, converter: converter)
     }
 
     /// The layer's converter, made on the screen's device the first time a frame is shown.
@@ -88,22 +82,6 @@ extension AVPlayerLayer {
         }
 
         return targets.isEmpty ? nil : targets[nextTargetIndex]
-    }
-}
-
-/// An image taken from the decoder's reader, given back when the last reference goes.
-final class AcquiredImage: @unchecked Sendable {
-    let image: OpaquePointer
-    /// Kept so the reader outlives its image.
-    private let reader: VideoImageReader
-
-    init(image: OpaquePointer, reader: VideoImageReader) {
-        self.image = image
-        self.reader = reader
-    }
-
-    deinit {
-        AImage_delete(image)
     }
 }
 #endif
