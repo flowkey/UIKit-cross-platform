@@ -32,7 +32,7 @@ struct VideoFrameImportTests {
         let videoFormat = try #require(extractor.format(of: track))
         let width = try #require(videoFormat.withFormat { mediaFormatInteger($0, MediaFormatKey.width) })
         let height = try #require(videoFormat.withFormat { mediaFormatInteger($0, MediaFormatKey.height) })
-        let reader = try #require(VideoImageReader(width: width, height: height, onImage: {}))
+        let reader = try #require(VideoImageReader(width: width, height: height, onImage: { @Sendable in }))
         let codec = try #require(AMediaCodec_createCodecByName("c2.android.avc.decoder"))
         defer { AMediaCodec_delete(codec) }
 
