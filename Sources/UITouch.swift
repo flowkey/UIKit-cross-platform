@@ -113,7 +113,7 @@ extension UITouch: Hashable {
     }
 }
 
-public enum UITouchPhase: Int, Sendable {
+public enum UITouchPhase: Int {
     case began, moved, stationary, ended, cancelled
 }
 

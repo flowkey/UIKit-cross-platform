@@ -12,7 +12,7 @@ import AVFoundation
 
 public typealias AVPlayer = AVFoundation.AVPlayer
 
-public enum AVLayerVideoGravity: Sendable {
+public enum AVLayerVideoGravity {
     case resizeAspectFill, resizeAspect, resize
 }
 

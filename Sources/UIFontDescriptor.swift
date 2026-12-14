@@ -3,8 +3,8 @@
 //  UIKit
 //
 
-// Like Apple's, it is immutable but holds its attributes as `Any`, which can't be checked for `Sendable`.
-open class UIFontDescriptor: @unchecked Sendable {
+@MainActor
+open class UIFontDescriptor {
     public struct AttributeName: RawRepresentable, Hashable, Sendable {
         public let rawValue: String
         public init(rawValue: String) { self.rawValue = rawValue }

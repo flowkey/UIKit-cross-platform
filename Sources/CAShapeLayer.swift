@@ -3,7 +3,7 @@
 import Foundation
 #endif
 
-public enum CAShapeLayerLineCap: String, Sendable {
+public enum CAShapeLayerLineCap: String {
     case butt, round, square
 }
 

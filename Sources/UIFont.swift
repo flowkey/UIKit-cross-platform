@@ -34,7 +34,7 @@ open class UIFont {
         return UIFont(name: systemFontFamilyName + "-" + weight.toString(), size: size)!
     }
 
-    nonisolated public init?(name: String, size: CGFloat) {
+    public init?(name: String, size: CGFloat) {
         self.fontName = name.lowercased()
         self.pointSize = size
         self.cascadeList = []
@@ -46,7 +46,7 @@ open class UIFont {
         self.cascadeList = descriptor.cascadeList
     }
 
-    nonisolated public var fontDescriptor: UIFontDescriptor {
+    public var fontDescriptor: UIFontDescriptor {
         UIFontDescriptor(fontAttributes: [
             .name: fontName,
             .size: pointSize,

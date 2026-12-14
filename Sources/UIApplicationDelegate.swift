@@ -1,5 +1,5 @@
 public extension UIApplication {
-    struct LaunchOptionsKey: RawRepresentable, Hashable, Sendable {
+    struct LaunchOptionsKey: RawRepresentable, Hashable {
         public var rawValue: String
         public init(rawValue: String) {
             self.rawValue = rawValue

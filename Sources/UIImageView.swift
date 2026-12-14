@@ -57,7 +57,7 @@ open class UIImageView: UIView {
     }
 }
 
-public enum UIContentMode: Sendable {
+public enum UIContentMode {
     case left, right, top, bottom // Not implemented!
     case center
     case scaleToFill // resize / stretch

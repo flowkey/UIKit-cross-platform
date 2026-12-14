@@ -7,19 +7,19 @@
 //
 
 extension UIApplication {
-    nonisolated public class var didEnterBackgroundNotification: Notification.Name {
+    public class var didEnterBackgroundNotification: Notification.Name {
         return Notification.Name.UIApplicationDidEnterBackground
     }
 
-    nonisolated public class var willEnterForegroundNotification: Notification.Name {
+    public class var willEnterForegroundNotification: Notification.Name {
         return Notification.Name.UIApplicationWillEnterForeground
     }
 
-    nonisolated public class var didBecomeActiveNotification: Notification.Name {
+    public class var didBecomeActiveNotification: Notification.Name {
         return Notification.Name.UIApplicationDidBecomeActive
     }
 
-    nonisolated public class var willResignActiveNotification: Notification.Name {
+    public class var willResignActiveNotification: Notification.Name {
         return Notification.Name.UIApplicationWillResignActive
     }
 }

@@ -186,7 +186,7 @@ public extension UIScrollViewDelegate {
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {}
 }
 
-public enum UIScrollViewIndicatorStyle: Sendable {
+public enum UIScrollViewIndicatorStyle {
     case `default`
     case black
     case white

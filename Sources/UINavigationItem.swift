@@ -1,4 +1,3 @@
-@MainActor
 open class UINavigationItem {
     open var title: String?
     open var rightBarButtonItem: UIBarButtonItemWithClosure?
@@ -33,6 +32,6 @@ open class UIBarButtonItemWithClosure {
     }
 }
 
-public enum UIBarButtonSystemItem: Sendable {
+public enum UIBarButtonSystemItem {
     case done
 }

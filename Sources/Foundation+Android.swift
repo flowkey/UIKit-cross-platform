@@ -1,5 +1,5 @@
 #if os(Android)
-public struct NSNumber: ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral, Sendable {
+public struct NSNumber: ExpressibleByFloatLiteral, ExpressibleByIntegerLiteral {
     internal enum Storage {
         case int(Int)
         case double(Double)

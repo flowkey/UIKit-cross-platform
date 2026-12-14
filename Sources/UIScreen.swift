@@ -33,7 +33,7 @@ public final class UIScreen {
     private let window: OpaquePointer?
 
     public var bounds: CGRect
-    public let scale: CGFloat
+    nonisolated public let scale: CGFloat
 
     /// The largest texture side the GPU takes. Callers rastering their own images have to respect it themselves.
     nonisolated public let maxTextureSize: CGFloat

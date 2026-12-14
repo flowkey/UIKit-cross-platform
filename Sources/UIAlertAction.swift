@@ -6,13 +6,12 @@
 //  Copyright © 2017 flowkey. All rights reserved.
 //
 
-public enum UIAlertActionStyle: Sendable {
+public enum UIAlertActionStyle {
     case `default`
     case cancel
     case destructive
 }
 
-@MainActor
 public class UIAlertAction {
     public let title: String?
     public let style: UIAlertActionStyle
