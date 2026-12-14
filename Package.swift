@@ -10,7 +10,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/SwiftAndroid/swift-jni", from: "3.0.0"),
         .package(path: "./SDL"),
-        .package(url: "https://github.com/flowkey/GPUCore.git", revision: "b15d2f49b15cff8da533e3a284ecddfd731b4e1c"),
+        .package(url: "https://github.com/flowkey/GPUCore.git", from: "0.1.0"),
     ],
     targets: [
         .target(
