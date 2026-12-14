@@ -10,6 +10,11 @@ public protocol AVAudioPlayerDelegate: AnyObject {
 public final class AVAudioPlayer: JNIObject {
     public override static var className: String { "org.uikit.AVAudioPlayer" }
 
+    private struct WeakDelegate {
+        // Only accessed under `weakDelegate`'s lock.
+        nonisolated(unsafe) weak var delegate: AVAudioPlayerDelegate?
+    }
+
     private let weakDelegate = Mutex(WeakDelegate())
 
     public var delegate: AVAudioPlayerDelegate? {
@@ -61,11 +66,6 @@ public func nativeOnAudioPlayerCompletion(
 ) {
     guard let player = AVAudioPlayer.from(swiftInstancePtr: swiftInstancePtr) else { return }
     Task { @MainActor in player.delegate?.audioPlayerDidFinishPlaying(player, successfully: success != 0) }
-}
-
-private struct WeakDelegate: Sendable {
-    // Only accessed under `AVAudioPlayer.weakDelegate`'s lock, like Apple's `@unchecked Sendable` AVAudioPlayer's.
-    nonisolated(unsafe) weak var delegate: AVAudioPlayerDelegate?
 }
 
 extension AVAudioPlayer {
