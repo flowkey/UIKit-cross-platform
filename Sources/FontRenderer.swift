@@ -36,7 +36,7 @@ public class FontRenderer {
         ([rawPointer] + fallbackFonts).first { FT_Get_Char_Index($0.pointee.face, FT_ULong(code)) != 0 }
     }
 
-    deinit {
+    isolated deinit {
         _fallbackFonts?.forEach { TTF_CloseFont($0) }
         TTF_CloseFont(rawPointer)
     }
@@ -301,7 +301,7 @@ private let lineSpacing: Int32 = 2
 // *used* (via `fontRenderer`) in `tokenize`, which runs on the main actor; holding the reference here
 // needs no isolation. The default font is resolved lazily there to avoid a `@MainActor` call in init.
 public class NSAttributedString {
-    public struct Key: Hashable {
+    public struct Key: Hashable, Sendable {
         public let rawValue: String
         public init(rawValue: String) { self.rawValue = rawValue }
 

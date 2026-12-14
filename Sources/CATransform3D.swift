@@ -1,4 +1,4 @@
-public struct CATransform3D {
+public struct CATransform3D: Sendable {
     public init(
         m11: Float, m12: Float, m13: Float, m14: Float,
         m21: Float, m22: Float, m23: Float, m24: Float,

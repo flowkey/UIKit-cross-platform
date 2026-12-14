@@ -212,8 +212,8 @@ extension UIEvent {
     }
 }
 
-extension UIEvent: CustomStringConvertible {
-    @MainActor public var description: String {
+extension UIEvent: @MainActor CustomStringConvertible {
+    public var description: String {
         let text = "Event with touches: "
         guard let allTouches = self.allTouches else {
             return text + "none"
@@ -223,7 +223,7 @@ extension UIEvent: CustomStringConvertible {
     }
 }
 
-extension UITouch: CustomStringConvertible {
+extension UITouch: @MainActor CustomStringConvertible {
     public var description: String {
         return "TouchID: \(self.touchId), timestamp: \(self.timestamp)"
     }

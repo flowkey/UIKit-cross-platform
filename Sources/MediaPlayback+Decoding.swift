@@ -15,17 +15,16 @@ extension MediaPlayback {
             }
         }
 
-        let (videoFormat, audioFormat, imageReader, extractor) = shared.withLock { state in
-            defer { state.extractor = nil }
-            return (state.videoFormat, state.audioFormat, state.imageReader, state.extractor)
+        let (videoFormat, audioFormat, imageReader, durationMicroseconds) = shared.withLock { state in
+            (state.videoFormat, state.audioFormat, state.imageReader, state.durationMicroseconds)
         }
 
         var decoding = DecodingState(
-            durationMicroseconds: extractor?.tracks.lazy.map { $0.durationMicroseconds }.max() ?? 0,
+            durationMicroseconds: durationMicroseconds,
             videoFormat: videoFormat,
             imageReader: imageReader,
-            video: videoFormat.flatMap { makeDecoder($0, imageReader?.window) },
-            audio: audioFormat.flatMap { makeDecoder($0, nil) }
+            video: videoFormat.flatMap { $0.withFormat { makeDecoder($0, imageReader?.window) } },
+            audio: audioFormat.flatMap { $0.withFormat { makeDecoder($0, nil) } }
         )
 
         let videoIsReady = videoFormat == nil || decoding.video != nil
@@ -42,7 +41,6 @@ extension MediaPlayback {
             decoding.video = nil
             decoding.audio = nil
             audioOutput.withLock { $0 = nil }
-            withExtendedLifetime(extractor) {}
         }
 
         while decodeTurn(&decoding) {}

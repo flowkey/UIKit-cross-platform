@@ -132,14 +132,14 @@ extension UIFont {
     }
 }
 
-extension UIFont: Equatable {
+extension UIFont: @MainActor Equatable {
     public static func == (lhs: UIFont, rhs: UIFont) -> Bool {
         return lhs.fontName == rhs.fontName && lhs.pointSize == rhs.pointSize
     }
 }
 
 extension UIFont {
-    public struct Weight: RawRepresentable {
+    public struct Weight: RawRepresentable, Sendable {
         public typealias RawValue = CGFloat
         public let rawValue: CGFloat
 

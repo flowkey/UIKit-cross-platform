@@ -29,14 +29,15 @@ struct VideoFrameImportTests {
     private func importFrames() async throws -> (VideoFrameImporter, frameCount: Int, reachedEnd: Bool) {
         let extractor = try #require(MediaExtractor(source: try testMediaSource(named: "video.mp4", onRelease: {})))
         let track = try #require(extractor.tracks.first(where: { $0.isVideo }))
-        let width = try #require(mediaFormatInteger(track.format, AMEDIAFORMAT_KEY_WIDTH))
-        let height = try #require(mediaFormatInteger(track.format, AMEDIAFORMAT_KEY_HEIGHT))
+        let videoFormat = try #require(extractor.format(of: track))
+        let width = try #require(videoFormat.withFormat { mediaFormatInteger($0, MediaFormatKey.width) })
+        let height = try #require(videoFormat.withFormat { mediaFormatInteger($0, MediaFormatKey.height) })
         let reader = try #require(VideoImageReader(width: width, height: height, onImage: {}))
         let codec = try #require(AMediaCodec_createCodecByName("c2.android.avc.decoder"))
         defer { AMediaCodec_delete(codec) }
 
         _ = AMediaExtractor_selectTrack(extractor.extractor, track.index)
-        try #require(AMediaCodec_configure(codec, track.format, reader.window, nil, 0) == AMEDIA_OK)
+        try #require(videoFormat.withFormat { AMediaCodec_configure(codec, $0, reader.window, nil, 0) } == AMEDIA_OK)
         try #require(AMediaCodec_start(codec) == AMEDIA_OK)
         defer { _ = AMediaCodec_stop(codec) }
 

@@ -425,7 +425,7 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
     open var accessibilityIdentifier: String?
 }
 
-extension UIView: CustomStringConvertible {
+extension UIView: @MainActor CustomStringConvertible {
     public var description: String {
         return """
             \(type(of: self))

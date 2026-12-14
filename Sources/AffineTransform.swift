@@ -20,7 +20,7 @@
 /// [ m21  m22  0 ]
 /// [  tX   tY  1 ]
 /// ```
-public struct AffineTransform {
+public struct AffineTransform: Sendable {
     public var m11: CGFloat
     public var m12: CGFloat
     public var m21: CGFloat

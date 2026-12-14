@@ -79,7 +79,7 @@ extension UIView {
 }
 
 public extension UIView {
-    struct AnimationOptions: RawRepresentable, OptionSet {
+    struct AnimationOptions: RawRepresentable, OptionSet, Sendable {
         public let rawValue: UInt
         public init(rawValue: UInt) {
             self.rawValue = rawValue

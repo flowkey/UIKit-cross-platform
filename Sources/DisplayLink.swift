@@ -6,6 +6,7 @@
 //  Copyright © 2017 flowkey. All rights reserved.
 //
 
+@MainActor
 open class DisplayLink {
     static var activeDisplayLinks: Set<DisplayLink> = []
 

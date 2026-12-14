@@ -1,12 +1,4 @@
-#if os(Android)
-import var JNI.isMainThread
-#elseif canImport(Darwin)
-import class Foundation.Thread
-private var isMainThread: Bool {
-    return Thread.isMainThread
-}
-#endif
-
+@MainActor
 public class NotificationCenter {
     public static let `default` = NotificationCenter()
 
@@ -41,19 +33,12 @@ public class NotificationCenter {
         let notification = Notification(name: name, object: object)
         observers[name]?.forEach({ observer in
             if let object = object, observer.object !== object { return }
-            if observer.queue == .main {
-                if isMainThread {
-                    observer.callback(notification)
-                } else {
-                    Task { @MainActor in observer.callback(notification) }
-                }
-            } else {
-                observer.callback(notification)
-            }
+            observer.callback(notification)
         })
     }
 }
 
+@MainActor
 public class NotificationCenterObserver {
     weak private(set) internal var object: AnyObject?
     let callback: (@Sendable (Notification) -> Void)
@@ -66,7 +51,7 @@ public class NotificationCenterObserver {
     }
 }
 
-public struct OperationQueue: Equatable {
+public struct OperationQueue: Equatable, Sendable {
     private var id: String
     public static let main = OperationQueue(id: "main")
 }

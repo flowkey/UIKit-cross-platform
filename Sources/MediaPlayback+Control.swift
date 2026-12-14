@@ -102,7 +102,7 @@ extension MediaPlayback {
             return presented ?? state.anchorMicroseconds
         }
 
-        let hasAudio = shared.withLock { $0.audioFormat != nil }
+        let hasAudio = shared.withLock { $0.hasAudio }
         if hasAudio {
             return state.anchorMicroseconds
         }
@@ -119,7 +119,7 @@ extension MediaPlayback {
         return Int64(time.tv_sec).saturatingMultiplied(by: 1_000_000_000).saturatingAdding(Int64(time.tv_nsec))
     }
 
-    func onMain(_ body: @escaping @MainActor (MediaPlayback) -> Void) {
+    func onMain(_ body: @escaping @Sendable @MainActor (MediaPlayback) -> Void) {
         Task { @MainActor [self] in body(self) }
     }
 }

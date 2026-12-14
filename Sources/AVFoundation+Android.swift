@@ -70,6 +70,8 @@ public final class AVAssetTrack: Sendable {
     }
 }
 
+/// The class is `@unchecked Sendable` because it has no stored properties, and its subclass `AVURLAsset` only `let`s of
+/// `Sendable` types. It can't be checked, as a class that isn't final can't be.
 public class AVAsset: @unchecked Sendable {
     public func load<Value>(_ property: AVAsyncProperty<AVAsset, Value>) async throws -> Value {
         try await property.load(self)
