@@ -2,15 +2,13 @@
 import CAndroidMedia
 internal import GPUCoreVulkan
 
-/// Takes the decoder's images from `reader` and imports their hardware buffers as textures, which it owns and destroys.
+/// Takes the decoder's images from `reader` and imports their hardware buffers as textures, which it owns and destroys,
+/// or copies their planes where the reader's images are read on the CPU.
 ///
-/// Drivers that import hardware buffers through MediaTek's `libgpu_aux` crash when imports and destructions overlap on
-/// several threads, or when a buffer is imported while an earlier import of it lives. A similar crash in an import:
-/// https://github.com/flutter/flutter/issues/176779
-///
-/// So every import and destruction runs in this actor, and an imported texture never leaves it: a frame samples a
+/// Every import and destruction runs in this actor, and an imported texture never leaves it: a frame samples a
 /// borrowed texture instead. The import is destroyed before its image goes back to the decoder, which hands the buffer
-/// out again only after that.
+/// out again only after that. Drivers differ in what they let overlap, and this way no driver sees a buffer imported
+/// twice, or an import and a destruction at once.
 actor VideoFrameImporter {
     nonisolated let reader: VideoImageReader
     private let context: VulkanContext
@@ -43,17 +41,13 @@ actor VideoFrameImporter {
             return .noImage
         }
 
-        var buffer: OpaquePointer?
         var width: Int32 = 0
         var height: Int32 = 0
         guard
-            AImage_getHardwareBuffer(image.image, &buffer) == AMEDIA_OK,
-            let buffer,
             AImage_getWidth(image.image, &width) == AMEDIA_OK,
             AImage_getHeight(image.image, &height) == AMEDIA_OK,
             width > 0,
-            height > 0,
-            let properties = VulkanHardwareBufferProperties(of: buffer, context: context)
+            height > 0
         else {
             return .failed
         }
@@ -62,6 +56,24 @@ actor VideoFrameImporter {
         let hasCrop = AImage_getCropRect(image.image, &crop) == AMEDIA_OK
         let decoderCrop = CropRect(left: crop.left, top: crop.top, right: crop.right, bottom: crop.bottom)
         let picture = CropRect.picture(croppedTo: hasCrop ? decoderCrop : nil, width: width, height: height)
+        if reader.imagesAreReadOnCPU {
+            guard let planes = VideoPlanes(copying: image.image, width: Int(width), height: Int(height)) else {
+                return .failed
+            }
+
+            let pixels = VideoFrame.Pixels.planes(planes, color: color)
+            return .frame(VideoFrame(pixels: pixels, picture: picture, width: width, height: height))
+        }
+
+        var buffer: OpaquePointer?
+        guard
+            AImage_getHardwareBuffer(image.image, &buffer) == AMEDIA_OK,
+            let buffer,
+            let properties = VulkanHardwareBufferProperties(of: buffer, context: context)
+        else {
+            return .failed
+        }
+
         let format = VideoFrameConverter.format(
             of: buffer,
             properties: properties,
@@ -95,10 +107,7 @@ actor VideoFrameImporter {
         imports[id] = ImportedImage(texture: texture, image: image)
         return .frame(
             VideoFrame(
-                id: id,
-                importer: self,
-                texture: borrowedTexture,
-                sampler: sampler,
+                pixels: .imported(borrowedTexture, sampler: sampler, release: (self, id)),
                 picture: picture,
                 width: width,
                 height: height
@@ -159,37 +168,36 @@ private final class ImportedImage {
     }
 }
 
-/// An imported image for frames to draw, through a texture borrowed from its import.
+/// A decoded image for frames to draw, through a texture borrowed from its import, or from planes the CPU copied.
 ///
-/// The GPU may sample the texture until every frame that drew it has finished, so the frame is kept that long, and
-/// its import is released only once the frame is gone.
+/// The GPU may sample an imported texture until every frame that drew it has finished, so the frame is kept that
+/// long, and its import is released only once the frame is gone.
 final class VideoFrame {
     struct ID: Hashable, Sendable {
         let value: Int
     }
 
-    let texture: VulkanTexture
-    let sampler: VulkanSampler
+    enum Pixels {
+        /// A texture borrowed from an import, sampled through `sampler`, which converts the decoder's YCbCr. The
+        /// import is released once the frame is gone.
+        case imported(VulkanTexture, sampler: VulkanSampler, release: (importer: VideoFrameImporter, id: ID))
+        /// Planes copied from an image the CPU read, in the decoder's `color`.
+        case planes(VideoPlanes, color: VideoColor)
+    }
+
+    let pixels: Pixels
     /// The picture's origin and size in texture coordinates.
     let crop: SIMD4<Float>
     let pictureWidth: Int
     let pictureHeight: Int
-    private let id: ID
-    private let importer: VideoFrameImporter
 
     fileprivate init(
-        id: ID,
-        importer: VideoFrameImporter,
-        texture: VulkanTexture,
-        sampler: VulkanSampler,
+        pixels: Pixels,
         picture: CropRect,
         width: Int32,
         height: Int32
     ) {
-        self.id = id
-        self.importer = importer
-        self.texture = texture
-        self.sampler = sampler
+        self.pixels = pixels
         pictureWidth = Int(picture.right - picture.left)
         pictureHeight = Int(picture.bottom - picture.top)
         crop = SIMD4<Float>(
@@ -201,7 +209,11 @@ final class VideoFrame {
     }
 
     deinit {
-        Task { [importer, id] in
+        guard case .imported(_, _, let (importer, id)) = pixels else {
+            return
+        }
+
+        Task {
             await importer.release(id)
         }
     }

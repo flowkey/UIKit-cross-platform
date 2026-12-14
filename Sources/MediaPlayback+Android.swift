@@ -13,14 +13,39 @@ import Synchronization
 final class VideoImageReader: @unchecked Sendable {
     let reader: OpaquePointer
     let window: OpaquePointer
+    let imagesAreReadOnCPU: Bool
     /// Called on a thread of the reader's once an image the decoder rendered is in the reader.
     private let onImage: @Sendable () -> Void
 
-    init?(width: Int, height: Int, onImage: @escaping @Sendable () -> Void) {
+    /// Whether the GPU driver imports hardware buffers through MediaTek's `libgpu_aux`.
+    ///
+    /// Its conversion of decoder buffers crashes in `gralloc_extra_query` during imports and in a double `close` when
+    /// they are destroyed, whichever thread runs them and however rarely a buffer is reimported. Flutter's importer
+    /// crashes there too: https://github.com/flutter/flutter/issues/176779. So its readers' images are read on the CPU.
+    static let gpuImportsGoThroughLibgpuAux: Bool = {
+        let paths: [String] = ["/vendor/lib64/libgpu_aux.so", "/vendor/lib/libgpu_aux.so"]
+        let isPresent = paths.contains { access($0, F_OK) == 0 }
+        if isPresent {
+            print("Video frames: the GPU driver imports through libgpu_aux, so frames are copied on the CPU")
+        }
+
+        return isPresent
+    }()
+
+    init?(
+        width: Int,
+        height: Int,
+        imagesAreReadOnCPU: Bool = gpuImportsGoThroughLibgpuAux,
+        onImage: @escaping @Sendable () -> Void
+    ) {
         // Images the layer holds while the GPU reads them, plus the decoder's own.
         let maxImages: Int32 = 6
-        let format = Int32(AIMAGE_FORMAT_PRIVATE.rawValue)
-        let usage = UInt64(AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE.rawValue)
+        let format = Int32(imagesAreReadOnCPU ? AIMAGE_FORMAT_YUV_420_888.rawValue : AIMAGE_FORMAT_PRIVATE.rawValue)
+        let usage = UInt64(
+            imagesAreReadOnCPU
+                ? AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN.rawValue
+                : AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE.rawValue
+        )
 
         var reader: OpaquePointer?
         guard
@@ -40,6 +65,7 @@ final class VideoImageReader: @unchecked Sendable {
 
         self.reader = reader
         self.window = window
+        self.imagesAreReadOnCPU = imagesAreReadOnCPU
         self.onImage = onImage
 
         var listener = AImageReader_ImageListener()

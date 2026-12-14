@@ -13,26 +13,57 @@ struct VideoFrameImportTests {
     /// The decoder hands out a buffer again only once its image is back, which is only once its import is released.
     /// Were imports not released, the decoder would run out of the reader's few buffers before the end.
     @Test func everyImportIsReleasedOnceItsFramesHaveFinished() async throws {
-        let (importer, frameCount, reachedEnd) = try await importFrames()
-        #expect(reachedEnd)
-        #expect(frameCount > 6)
+        let clip = try await importFrames(imagesAreReadOnCPU: false)
+        #expect(clip.reachedEnd)
+        #expect(clip.frameCount > 6)
+        #expect(clip.copiedFrameCount == 0)
 
         let deadline = DispatchTime.now() + 2
-        while await importer.importCount > 0, DispatchTime.now() < deadline {
+        while await clip.importer.importCount > 0, DispatchTime.now() < deadline {
             try await Task.sleep(nanoseconds: 1_000_000)
         }
 
-        #expect(await importer.importCount == 0)
+        #expect(await clip.importer.importCount == 0)
+    }
+
+    /// Images the CPU reads are copied rather than imported, and go back to the decoder at once.
+    @Test func copiedFramesReachTheEndWithoutImports() async throws {
+        let clip = try await importFrames(imagesAreReadOnCPU: true)
+        #expect(clip.reachedEnd)
+        #expect(clip.frameCount > 6)
+        #expect(clip.copiedFrameCount == clip.frameCount)
+        #expect(await clip.importer.importCount == 0)
+    }
+
+    /// Converting copied planes gives the picture the sampler's conversion of an import gives.
+    @Test func copiedPlanesShowTheImportedPicture() async throws {
+        let importedFrames = try await importFrames(imagesAreReadOnCPU: false)
+        let copiedFrames = try await importFrames(imagesAreReadOnCPU: true)
+        let imported = try #require(importedFrames.firstPicture)
+        let copied = try #require(copiedFrames.firstPicture)
+        #expect(imported.count == copied.count)
+
+        let difference = zip(imported, copied).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        #expect(difference / imported.count < 3)
     }
 
     /// Decodes with the software decoder, as the tests running in parallel can take all of a device's hardware ones.
-    private func importFrames() async throws -> (VideoFrameImporter, frameCount: Int, reachedEnd: Bool) {
+    ///
+    /// Also returns the RGBA pixels the first frame was drawn as.
+    private func importFrames(imagesAreReadOnCPU: Bool) async throws -> DecodedClip {
         let extractor = try #require(MediaExtractor(source: try testMediaSource(named: "video.mp4", onRelease: {})))
         let track = try #require(extractor.tracks.first(where: { $0.isVideo }))
         let videoFormat = try #require(extractor.format(of: track))
         let width = try #require(videoFormat.withFormat { mediaFormatInteger($0, MediaFormatKey.width) })
         let height = try #require(videoFormat.withFormat { mediaFormatInteger($0, MediaFormatKey.height) })
-        let reader = try #require(VideoImageReader(width: width, height: height, onImage: { @Sendable in }))
+        let reader = try #require(
+            VideoImageReader(
+                width: width,
+                height: height,
+                imagesAreReadOnCPU: imagesAreReadOnCPU,
+                onImage: { @Sendable in }
+            )
+        )
         let codec = try #require(AMediaCodec_createCodecByName("c2.android.avc.decoder"))
         defer { AMediaCodec_delete(codec) }
 
@@ -46,9 +77,11 @@ struct VideoFrameImportTests {
         let target = try #require(device.makeTexture(targetDescriptor(width: width, height: height)))
         let importer = VideoFrameImporter(reader: reader, context: device.context)
         var frameCount = 0
+        var copiedFrameCount = 0
         var inputEnded = false
         var reachedEnd = false
         var imageIsAwaited = false
+        var firstPicture: [UInt8]?
         let deadline = DispatchTime.now() + 10
         while !reachedEnd, DispatchTime.now() < deadline {
             inputEnded = inputEnded || feed(codec, from: extractor)
@@ -66,10 +99,18 @@ struct VideoFrameImportTests {
             case .frame(let frame):
                 imageIsAwaited = false
                 frameCount += 1
+                if case .planes = frame.pixels {
+                    copiedFrameCount += 1
+                }
+
                 try device.beginFrame()
                 converter.draw(frame, into: target)
                 try device.endFrame()
                 device.afterSubmittedFrames { withExtendedLifetime(frame) {} }
+                if firstPicture == nil {
+                    device.waitUntilIdle()
+                    firstPicture = device.readPixels(of: target)
+                }
             case .needsSampler(let format):
                 _ = try #require(converter.pipeline(for: format))
             case .noImage, .failed:
@@ -78,7 +119,13 @@ struct VideoFrameImportTests {
         }
 
         device.waitUntilIdle()
-        return (importer, frameCount, reachedEnd)
+        return DecodedClip(
+            importer: importer,
+            frameCount: frameCount,
+            copiedFrameCount: copiedFrameCount,
+            reachedEnd: reachedEnd,
+            firstPicture: firstPicture
+        )
     }
 
     private func feed(_ codec: OpaquePointer, from extractor: MediaExtractor) -> Bool {
@@ -123,6 +170,15 @@ struct VideoFrameImportTests {
             usage: [.sampled, .renderTarget]
         )
     }
+}
+
+private struct DecodedClip {
+    let importer: VideoFrameImporter
+    let frameCount: Int
+    /// The frames whose planes were copied rather than imported.
+    let copiedFrameCount: Int
+    let reachedEnd: Bool
+    let firstPicture: [UInt8]?
 }
 
 private enum DecoderOutput {
