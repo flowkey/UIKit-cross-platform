@@ -6,20 +6,25 @@ import Android
 import Darwin.C
 #endif
 
-public struct XCUIApplication {
+public struct XCUIApplication: Sendable {
     public init() {}
-    public var buttons: XCUIElementQuery { XCUIElementQuery() }
-    public var otherElements: XCUIElementQuery { XCUIElementQuery() }
-    public var navigationBars: XCUIElementQuery { XCUIElementQuery() }
+    public var buttons: XCUIElementQuery { XCUIElementQuery(isInNavigationBar: false) }
+    public var otherElements: XCUIElementQuery { XCUIElementQuery(isInNavigationBar: false) }
+    public var navigationBars: XCUIElementQuery { XCUIElementQuery(isInNavigationBar: true) }
 }
 
-/// Matches by identifier or label only, the element type of the query is ignored.
-public struct XCUIElementQuery {
-    public subscript(_ identifier: String) -> XCUIElement { XCUIElement(identifier: identifier) }
+/// Matches by identifier or label on any view type, except that a navigation bar's has to be inside a `UINavigationBar`.
+public struct XCUIElementQuery: Sendable {
+    let isInNavigationBar: Bool
+
+    public subscript(_ identifier: String) -> XCUIElement {
+        XCUIElement(identifier: identifier, isInNavigationBar: isInNavigationBar)
+    }
 }
 
-public struct XCUIElement {
+public struct XCUIElement: Sendable {
     let identifier: String
+    let isInNavigationBar: Bool
 
     public var exists: Bool { onMain { resolvedView() != nil } }
 
@@ -76,9 +81,12 @@ public struct XCUIElement {
     }
 
     @MainActor private func resolvedView() -> UIView? {
-        guard let window = UIApplication.shared?.keyWindow else { return nil }
-        return window.firstVisibleDescendant { $0.accessibilityIdentifier == identifier || $0.accessibilityLabel == identifier }
-            ?? window.firstVisibleDescendant { ($0 as? UILabel)?.text == identifier }
+        guard
+            let window = UIApplication.shared?.keyWindow,
+            let container = isInNavigationBar ? window.firstVisibleDescendant(where: { $0 is UINavigationBar }) : window
+        else { return nil }
+        return container.firstVisibleDescendant { $0.accessibilityIdentifier == identifier || $0.accessibilityLabel == identifier }
+            ?? container.firstVisibleDescendant { ($0 as? UILabel)?.text == identifier }
     }
 
     @MainActor fileprivate func windowFrame() -> CGRect? {
@@ -86,7 +94,7 @@ public struct XCUIElement {
     }
 }
 
-public struct XCUICoordinate {
+public struct XCUICoordinate: Sendable {
     let element: XCUIElement
     let normalizedOffset: CGVector
 
@@ -121,8 +129,10 @@ private func linePath(from start: CGPoint, to end: CGPoint, stepCount: Int) -> [
 private let frameDuration = 1.0 / 60
 
 /// UIKit runs on the main thread, the tests on their own one, so the app keeps drawing while a test waits.
-private func onMain<T>(_ body: @MainActor () -> T) -> T {
-    DispatchQueue.main.sync { MainActor.assumeIsolated(body) }
+/// XCUITest's API is synchronous, so a blocking hop is the only way onto the main actor.
+func onMain<T: Sendable>(_ body: @MainActor () -> T) -> T {
+    dispatchPrecondition(condition: .notOnQueue(.main))
+    return DispatchQueue.main.sync { MainActor.assumeIsolated(body) }
 }
 
 private func sleep(seconds: Double) {
@@ -138,29 +148,44 @@ private var secondsSinceClockStart: Double {
 
 /// One path per finger, all of the same length.
 private func touch(along fingerPaths: [[CGPoint]], holdingFor holdDuration: Double = 0) {
-    let (event, touches) = onMain {
-        let touches = fingerPaths.enumerated().map { index, path in
-            UITouch(touchId: syntheticTouchId - index, at: path[0], timestamp: secondsSinceClockStart)
-        }
-        let event = UIEvent(touch: touches[0])
-        UIApplication.shared?.sendEvent(event)
-        for (touch, path) in zip(touches, fingerPaths).dropFirst() {
-            event.allTouches?.insert(touch)
-            event.send(touch, .began, at: path[0])
-        }
-        return (event, touches)
-    }
+    let fingers = onMain { SyntheticFingers(startingAt: fingerPaths.map { $0[0] }) }
     sleep(seconds: holdDuration)
     for step in 1..<fingerPaths[0].count {
         sleep(seconds: frameDuration)
-        onMain {
-            for (touch, path) in zip(touches, fingerPaths) { event.send(touch, .moved, at: path[step]) }
+        onMain { fingers.send(.moved, at: fingerPaths.map { $0[step] }) }
+    }
+    onMain { fingers.send(.ended, at: fingerPaths.map { $0.last! }) }
+    waitForAnimationsToFinish()
+}
+
+@MainActor
+private final class SyntheticFingers {
+    private let event: UIEvent
+    private let touches: [UITouch]
+
+    init(startingAt points: [CGPoint]) {
+        touches = points.enumerated().map { index, point in
+            UITouch(touchId: syntheticTouchId - index, at: point, timestamp: secondsSinceClockStart)
+        }
+        event = UIEvent(touch: touches[0])
+        UIApplication.shared?.sendEvent(event)
+        for (touch, point) in zip(touches, points).dropFirst() {
+            event.allTouches?.insert(touch)
+            send(touch, .began, at: point)
         }
     }
-    onMain {
-        for (touch, path) in zip(touches, fingerPaths) { event.send(touch, .ended, at: path.last!) }
+
+    func send(_ phase: UITouchPhase, at points: [CGPoint]) {
+        for (touch, point) in zip(touches, points) { send(touch, phase, at: point) }
     }
-    waitForAnimationsToFinish()
+
+    private func send(_ touch: UITouch, _ phase: UITouchPhase, at point: CGPoint) {
+        event.changedTouch = touch
+        touch.updateAbsoluteLocation(point)
+        touch.timestamp = secondsSinceClockStart
+        touch.phase = phase
+        UIApplication.shared?.sendEvent(event)
+    }
 }
 
 /// The macOS mouse moves any active touch with id 0 (UIApplication+handleSDLEvents.swift), even on hover.
@@ -168,7 +193,10 @@ private let syntheticTouchId = -1
 
 /// `hitTest` skips views that are animating, and XCUITest waits for animations before and after each action too.
 private func waitForAnimationsToFinish() {
-    wait(timeout: 10) { onMain { !UIView.animationsAreRunning } }
+    let timeout = 10.0
+    if !wait(timeout: timeout, until: { onMain { !UIView.animationsAreRunning } }) {
+        XCTFail("Animations were still running after \(timeout) s")
+    }
 }
 
 @discardableResult
@@ -179,17 +207,6 @@ private func wait(timeout: Double, until condition: () -> Bool) -> Bool {
         sleep(seconds: frameDuration)
     }
     return true
-}
-
-@MainActor
-private extension UIEvent {
-    func send(_ touch: UITouch, _ phase: UITouchPhase, at point: CGPoint) {
-        changedTouch = touch
-        touch.updateAbsoluteLocation(point)
-        touch.timestamp = secondsSinceClockStart
-        touch.phase = phase
-        UIApplication.shared?.sendEvent(self)
-    }
 }
 
 @MainActor

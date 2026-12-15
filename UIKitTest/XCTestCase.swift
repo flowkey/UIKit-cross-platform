@@ -5,10 +5,11 @@ open class XCTestCase {
     open func tearDown() {}
 }
 
-private var failures: [String] = []
+@MainActor private var failures: [String] = []
 
 private func recordFailure(_ description: String, _ message: String, file: StaticString, line: UInt) {
-    failures.append("\(file):\(line): \(description)" + (message.isEmpty ? "" : " - \(message)"))
+    let failure = "\(file):\(line): \(description)" + (message.isEmpty ? "" : " - \(message)")
+    onMain { failures.append(failure) }
 }
 
 public func XCTFail(_ message: String = "", file: StaticString = #filePath, line: UInt = #line) {
@@ -70,10 +71,10 @@ public func runSingleTest<T: XCTestCase>(
         return "unknown test '\(name)' in suite \(suiteName)"
     }
 
-    failures = []
+    onMain { failures = [] }
     let testCase = T()
     testCase.setUp()
-    do { try test(testCase)() } catch { failures.append("failed: caught error: \"\(error)\"") }
+    do { try test(testCase)() } catch { XCTFail("caught error: \"\(error)\"") }
     testCase.tearDown()
-    return failures.isEmpty ? nil : failures.joined(separator: "; ")
+    return onMain { failures.isEmpty ? nil : failures.joined(separator: "; ") }
 }

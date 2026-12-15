@@ -26,6 +26,8 @@ public func nativeInit(env: UnsafeMutablePointer<JNIEnv>, view: JavaObject) -> J
     SDL_SetMainReady()
 
     if UIApplication.shared == nil {
+        // A quit sent after the previous app was gone stays queued and would end this one.
+        SDL_FlushEvents(SDL_QUIT.rawValue, SDL_APP_TERMINATING.rawValue)
         return JavaInt(
             UIApplicationMain(UIKitAndroid.UIApplicationClass, UIKitAndroid.UIApplicationDelegateClass)
         )
