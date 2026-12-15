@@ -43,6 +43,9 @@ extension MediaPlayback {
 
                 if Self.videoFramesAreCopied {
                     video.copiedLayout = VideoPlanes.Layout(of: format)
+                    if video.copiedLayout == nil {
+                        print("Video frames: the decoder's output format has no 8-bit YUV 4:2:0 layout to copy")
+                    }
                 }
 
                 AMediaFormat_delete(format)

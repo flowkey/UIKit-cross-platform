@@ -185,7 +185,7 @@ final class VideoFrame {
         )
     }
 
-    init(pixels: Pixels, picture: CropRect, width: Int32, height: Int32) {
+    fileprivate init(pixels: Pixels, picture: CropRect, width: Int32, height: Int32) {
         self.pixels = pixels
         pictureWidth = Int(picture.right - picture.left)
         pictureHeight = Int(picture.bottom - picture.top)

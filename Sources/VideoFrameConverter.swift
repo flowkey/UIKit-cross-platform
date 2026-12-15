@@ -96,7 +96,6 @@ final class VideoFrameConverter {
                 return
             }
 
-            // The shader's chroma order: Cb and Cr planes, Cb, Cr pairs, or Cr, Cb pairs. Pairs fill both chroma slots.
             let chromaOrder: Float = switch planes.chroma {
             case .planar: 0
             case .interleaved(_, crIsFirst: false): 1

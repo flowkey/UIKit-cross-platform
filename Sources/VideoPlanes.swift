@@ -102,7 +102,8 @@ struct VideoPlanes: Sendable {
             }
         }
 
-        /// The planes of an 8-bit YUV `MediaImage2`, as frameworks/native's `media/hardware/VideoAPI.h` lays it out.
+        /// The planes of an 8-bit YUV 4:2:0 `MediaImage2`, as frameworks/native's `media/hardware/VideoAPI.h` lays it
+        /// out.
         private static func planes(
             ofMediaImage image: UnsafeRawBufferPointer
         ) -> (PlaneLayout, PlaneLayout, PlaneLayout)? {
@@ -117,6 +118,22 @@ struct VideoPlanes: Sendable {
             let planeCount = image.loadUnaligned(fromByteOffset: 4, as: UInt32.self)
             let bitDepth = image.loadUnaligned(fromByteOffset: 16, as: UInt32.self)
             guard type == yuvType, planeCount == 3, bitDepth == 8 else {
+                return nil
+            }
+
+            func subsampling(ofPlane index: Int) -> (horizontal: UInt32, vertical: UInt32) {
+                let start = planeStart + index * planeSize
+                return (
+                    image.loadUnaligned(fromByteOffset: start + 12, as: UInt32.self),
+                    image.loadUnaligned(fromByteOffset: start + 16, as: UInt32.self)
+                )
+            }
+
+            guard
+                subsampling(ofPlane: 0) == (1, 1),
+                subsampling(ofPlane: 1) == (2, 2),
+                subsampling(ofPlane: 2) == (2, 2)
+            else {
                 return nil
             }
 
