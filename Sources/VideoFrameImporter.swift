@@ -2,13 +2,15 @@
 import CAndroidMedia
 internal import GPUCoreVulkan
 
-/// Takes the decoder's images from `reader` and imports their hardware buffers as textures, which it owns and destroys,
-/// or copies their planes where the reader's images are read on the CPU.
+/// Takes the decoder's images from `reader` and imports their hardware buffers as textures, which it owns and destroys.
 ///
-/// Every import and destruction runs in this actor, and an imported texture never leaves it: a frame samples a
+/// Drivers that import hardware buffers through MediaTek's `libgpu_aux` crash when imports and destructions overlap on
+/// several threads, or when a buffer is imported while an earlier import of it lives. A similar crash in an import:
+/// https://github.com/flutter/flutter/issues/176779
+///
+/// So every import and destruction runs in this actor, and an imported texture never leaves it: a frame samples a
 /// borrowed texture instead. The import is destroyed before its image goes back to the decoder, which hands the buffer
-/// out again only after that. Drivers differ in what they let overlap, and this way no driver sees a buffer imported
-/// twice, or an import and a destruction at once.
+/// out again only after that.
 actor VideoFrameImporter {
     nonisolated let reader: VideoImageReader
     private let context: VulkanContext
@@ -16,8 +18,6 @@ actor VideoFrameImporter {
     private var lastID = 0
     /// An image taken while no sampler fit its format, imported before any newer one.
     private var imageAwaitingSampler: AcquiredImage?
-    /// Whether a failure to take or copy an image was logged. Only the first is, as every later frame fails alike.
-    private var failureIsLogged = false
 
     init(reader: VideoImageReader, context: VulkanContext) {
         self.reader = reader
@@ -43,13 +43,17 @@ actor VideoFrameImporter {
             return .noImage
         }
 
+        var buffer: OpaquePointer?
         var width: Int32 = 0
         var height: Int32 = 0
         guard
+            AImage_getHardwareBuffer(image.image, &buffer) == AMEDIA_OK,
+            let buffer,
             AImage_getWidth(image.image, &width) == AMEDIA_OK,
             AImage_getHeight(image.image, &height) == AMEDIA_OK,
             width > 0,
-            height > 0
+            height > 0,
+            let properties = VulkanHardwareBufferProperties(of: buffer, context: context)
         else {
             return .failed
         }
@@ -58,27 +62,6 @@ actor VideoFrameImporter {
         let hasCrop = AImage_getCropRect(image.image, &crop) == AMEDIA_OK
         let decoderCrop = CropRect(left: crop.left, top: crop.top, right: crop.right, bottom: crop.bottom)
         let picture = CropRect.picture(croppedTo: hasCrop ? decoderCrop : nil, width: width, height: height)
-        if reader.imagesAreReadOnCPU {
-            guard let planes = VideoPlanes(copying: image.image, width: Int(width), height: Int(height)) else {
-                var format: Int32 = 0
-                _ = AImage_getFormat(image.image, &format)
-                logFirstFailure("the planes of a \(width)x\(height) image of format \(format) couldn't be copied")
-                return .failed
-            }
-
-            let pixels = VideoFrame.Pixels.planes(planes, color: color)
-            return .frame(VideoFrame(pixels: pixels, picture: picture, width: width, height: height))
-        }
-
-        var buffer: OpaquePointer?
-        guard
-            AImage_getHardwareBuffer(image.image, &buffer) == AMEDIA_OK,
-            let buffer,
-            let properties = VulkanHardwareBufferProperties(of: buffer, context: context)
-        else {
-            return .failed
-        }
-
         let format = VideoFrameConverter.format(
             of: buffer,
             properties: properties,
@@ -132,23 +115,11 @@ actor VideoFrameImporter {
 
     private func acquireNewestImage() -> AcquiredImage? {
         var newestImage: OpaquePointer?
-        let status = AImageReader_acquireLatestImage(reader.reader, &newestImage)
-        guard status == AMEDIA_OK, let newestImage else {
-            if status != AMEDIA_IMGREADER_NO_BUFFER_AVAILABLE {
-                logFirstFailure("taking an image failed with status \(status.rawValue)")
-            }
-
+        guard AImageReader_acquireLatestImage(reader.reader, &newestImage) == AMEDIA_OK, let newestImage else {
             return nil
         }
 
         return AcquiredImage(image: newestImage, reader: reader)
-    }
-
-    private func logFirstFailure(_ message: String) {
-        if !failureIsLogged {
-            failureIsLogged = true
-            print("Video frames: \(message)")
-        }
     }
 }
 
@@ -185,10 +156,10 @@ private final class ImportedImage {
     }
 }
 
-/// A decoded image for frames to draw, through a texture borrowed from its import, or from planes the CPU copied.
+/// An imported image for frames to draw, through a texture borrowed from its import.
 ///
-/// The GPU may sample an imported texture until every frame that drew it has finished, so the frame is kept that
-/// long, and its import is released only once the frame is gone.
+/// The GPU may sample the texture until every frame that drew it has finished, so the frame is kept that long, and
+/// its import is released only once the frame is gone.
 final class VideoFrame {
     struct ID: Hashable, Sendable {
         let value: Int
@@ -198,7 +169,7 @@ final class VideoFrame {
         /// A texture borrowed from an import, sampled through `sampler`, which converts the decoder's YCbCr. The
         /// import is released once the frame is gone.
         case imported(VulkanTexture, sampler: VulkanSampler, release: (importer: VideoFrameImporter, id: ID))
-        /// Planes copied from an image the CPU read, in the decoder's `color`.
+        /// Planes copied from the decoder's output, in its `color`.
         case planes(VideoPlanes, color: VideoColor)
     }
 
@@ -208,12 +179,7 @@ final class VideoFrame {
     let pictureWidth: Int
     let pictureHeight: Int
 
-    fileprivate init(
-        pixels: Pixels,
-        picture: CropRect,
-        width: Int32,
-        height: Int32
-    ) {
+    init(pixels: Pixels, picture: CropRect, width: Int32, height: Int32) {
         self.pixels = pixels
         pictureWidth = Int(picture.right - picture.left)
         pictureHeight = Int(picture.bottom - picture.top)

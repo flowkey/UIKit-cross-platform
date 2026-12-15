@@ -5,15 +5,16 @@ internal import GPUCoreVulkan
 /// Draws decoded video frames into textures as opaque RGB.
 ///
 /// Imported frames are hardware buffers in a decoder's YCbCr format. The format's conversion is a sampler fixed into
-/// the pipeline, so each format has its own pipeline. Copied frames are uploaded into a luma and a chroma texture,
-/// which one pipeline converts with the stream's matrix.
+/// the pipeline, so each format has its own pipeline. Copied frames are uploaded into a texture for each plane, which
+/// one pipeline converts with the stream's matrix.
 @MainActor
 final class VideoFrameConverter {
     let device: VulkanDevice
     private let library: VulkanShaderLibrary
     private var pipelines: [Pipeline] = []
     private var madePlanesPipeline: VulkanPipeline?
-    private var planeTextures: (luma: VulkanTexture, chroma: VulkanTexture)?
+    /// The textures copied planes are uploaded into: luma, then interleaved chroma or Cb and Cr.
+    private var planeTextures: [VulkanTexture] = []
 
     /// The pipeline converting frames of `format`, and the sampler fixed into it.
     struct Pipeline {
@@ -95,12 +96,15 @@ final class VideoFrameConverter {
                 return
             }
 
+            // Interleaved chroma fills both chroma slots, and the shader reads Cb from its red channel.
+            let chromaIsInterleaved = textures.count == 2
+            let chromaTextures = chromaIsInterleaved ? [textures[1], textures[1]] : [textures[1], textures[2]]
             let conversion = color.ycbcrToRGB(pictureHeight: frame.pictureHeight)
             draw(
                 into: target,
                 with: pipeline,
-                textures: [textures.luma, textures.chroma],
-                uniforms: [frame.crop] + conversion
+                textures: [textures[0]] + chromaTextures,
+                uniforms: [frame.crop] + conversion + [SIMD4(chromaIsInterleaved ? 1 : 0, 0, 0, 0)]
             )
         }
     }
@@ -158,7 +162,7 @@ final class VideoFrameConverter {
             vertexFunction: "main",
             fragmentFunction: "main",
             vertexBuffers: [],
-            textureSlots: [GPUTextureSlot(fixedSampler: sampler), GPUTextureSlot(fixedSampler: sampler)],
+            textureSlots: Array(repeating: GPUTextureSlot(fixedSampler: sampler), count: 3),
             colorFormat: .bgra8Unorm,
             sampleCount: 1,
             colorOutput: .replace,
@@ -169,43 +173,50 @@ final class VideoFrameConverter {
         return madePlanesPipeline
     }
 
-    /// Uploads `planes` into the plane textures, made again when the planes' size changes.
-    private func upload(_ planes: VideoPlanes) -> (luma: VulkanTexture, chroma: VulkanTexture)? {
-        if planeTextures?.luma.width != planes.width || planeTextures?.luma.height != planes.height {
-            planeTextures = nil
-            let luma = GPUTextureDescriptor(
-                width: planes.width,
-                height: planes.height,
-                format: .alpha8Unorm,
-                isMipmapped: false,
-                sampleCount: 1,
-                usage: .sampled
-            )
+    /// Uploads `planes` into the plane textures, made again when the planes' sizes or layout change.
+    private func upload(_ planes: VideoPlanes) -> [VulkanTexture]? {
+        let uploads: [(pixels: [UInt8], width: Int, height: Int, format: GPUTextureFormat)] = switch planes.chroma {
+        case .interleaved(let pairs):
+            [
+                (planes.luma, planes.width, planes.height, .alpha8Unorm),
+                (pairs, planes.chromaWidth, planes.chromaHeight, .luminanceAlpha8Unorm),
+            ]
+        case .planar(let cb, let cr):
+            [
+                (planes.luma, planes.width, planes.height, .alpha8Unorm),
+                (cb, planes.chromaWidth, planes.chromaHeight, .alpha8Unorm),
+                (cr, planes.chromaWidth, planes.chromaHeight, .alpha8Unorm),
+            ]
+        }
 
-            let chroma = GPUTextureDescriptor(
-                width: planes.chromaWidth,
-                height: planes.chromaHeight,
-                format: .luminanceAlpha8Unorm,
-                isMipmapped: false,
-                sampleCount: 1,
-                usage: .sampled
-            )
+        let texturesFit = planeTextures.count == uploads.count && zip(planeTextures, uploads).allSatisfy {
+            $0.width == $1.width && $0.height == $1.height && $0.format == $1.format
+        }
 
-            if let luma = device.makeTexture(luma), let chroma = device.makeTexture(chroma) {
-                planeTextures = (luma, chroma)
+        if !texturesFit {
+            planeTextures = uploads.compactMap { upload in
+                let descriptor = GPUTextureDescriptor(
+                    width: upload.width,
+                    height: upload.height,
+                    format: upload.format,
+                    isMipmapped: false,
+                    sampleCount: 1,
+                    usage: .sampled
+                )
+
+                return device.makeTexture(descriptor)
             }
         }
 
-        guard let planeTextures else {
+        guard planeTextures.count == uploads.count else {
+            planeTextures = []
             return nil
         }
 
-        planes.luma.withUnsafeBytes {
-            device.replacePixels(of: planeTextures.luma, with: $0, bytesPerRow: planes.width)
-        }
-
-        planes.chroma.withUnsafeBytes {
-            device.replacePixels(of: planeTextures.chroma, with: $0, bytesPerRow: planes.chromaWidth * 2)
+        for (texture, upload) in zip(planeTextures, uploads) {
+            upload.pixels.withUnsafeBytes {
+                device.replacePixels(of: texture, with: $0, bytesPerRow: upload.width * upload.format.bytesPerPixel)
+            }
         }
 
         return planeTextures

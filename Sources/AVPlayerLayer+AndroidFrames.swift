@@ -41,18 +41,28 @@ extension AVPlayerLayer {
         return target
     }
 
-    /// Starts importing the decoder's newest image, unless an import is pending.
+    /// Takes the decoder's newest copied frame, or starts importing its newest image, unless an import is pending.
     func importNewestImage() {
         guard
             !frameTextures.importIsPending,
             let playback = player?.playback,
-            let imageReader = playback.imageReader,
             let converter = videoFrameConverter()
         else {
             return
         }
 
-        frameTextures.startImport(from: imageReader, color: playback.videoColor, converter: converter)
+        if let planes = playback.takeCopiedFrame() {
+            frameTextures.undrawnFrame = VideoFrame(
+                pixels: .planes(planes, color: playback.videoColor),
+                picture: planes.picture,
+                width: Int32(planes.width),
+                height: Int32(planes.height)
+            )
+
+            CALayer.layerTreeIsDirty = true
+        } else if let imageReader = playback.imageReader {
+            frameTextures.startImport(from: imageReader, color: playback.videoColor, converter: converter)
+        }
     }
 
     /// The layer's converter, made on the screen's device the first time a frame is shown.

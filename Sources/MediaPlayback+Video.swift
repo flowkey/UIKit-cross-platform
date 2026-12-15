@@ -25,7 +25,7 @@ extension MediaPlayback {
                     video.outputEnded = true
                     _ = AMediaCodec_releaseOutputBuffer(video.codec, Int(index), false)
                 } else {
-                    video.pendingOutput = (Int(index), bufferInfo.presentationTimeUs)
+                    video.pendingOutput = (Int(index), bufferInfo.presentationTimeUs, Int(bufferInfo.offset))
                     video.decodedUpTo = max(video.decodedUpTo, bufferInfo.presentationTimeUs)
                 }
 
@@ -40,6 +40,10 @@ extension MediaPlayback {
                     isFullRange: mediaFormatInteger(format, MediaFormatKey.colorRange) == fullRange,
                     matrixCoefficients: standard.flatMap(matrixCoefficients(ofStandard:))
                 )
+
+                if !video.rendersToWindow {
+                    video.copiedLayout = VideoPlanes.Layout(of: format)
+                }
 
                 AMediaFormat_delete(format)
                 video.hasOutput = true
@@ -57,7 +61,7 @@ extension MediaPlayback {
                     tolerance: target.tolerance
                 )
 
-                _ = AMediaCodec_releaseOutputBuffer(video.codec, pending.index, use != .drop)
+                releaseOutput(pending, of: video, shows: use != .drop)
                 video.pendingOutput = nil
                 if use != .drop {
                     shownFrame = pending.microseconds
@@ -74,7 +78,7 @@ extension MediaPlayback {
                 if pending.microseconds <= now.saturatingAdding(4_000) {
                     // A frame more than a few frames late is dropped instead of shown.
                     let isLate = pending.microseconds < now.saturatingSubtracting(70_000)
-                    _ = AMediaCodec_releaseOutputBuffer(video.codec, pending.index, !isLate)
+                    releaseOutput(pending, of: video, shows: !isLate)
                     video.pendingOutput = nil
                     if !isLate {
                         shownFrame = pending.microseconds
@@ -91,6 +95,39 @@ extension MediaPlayback {
         }
 
         return progressed
+    }
+
+    /// Releases a pending output buffer, showing its frame when `shows`: rendered to the image reader, or copied for
+    /// the layer where the decoder has no surface.
+    private func releaseOutput(
+        _ output: (index: Int, microseconds: Int64, byteOffset: Int),
+        of video: Decoder,
+        shows: Bool
+    ) {
+        if shows, !video.rendersToWindow, let frame = copyFrame(output, of: video) {
+            shared.withLock { $0.copiedFrame = frame }
+            onMain { $0.onFrame?() }
+        }
+
+        _ = AMediaCodec_releaseOutputBuffer(video.codec, output.index, shows && video.rendersToWindow)
+    }
+
+    private func copyFrame(
+        _ output: (index: Int, microseconds: Int64, byteOffset: Int),
+        of video: Decoder
+    ) -> VideoPlanes? {
+        var capacity = 0
+        guard
+            let layout = video.copiedLayout,
+            let buffer = AMediaCodec_getOutputBuffer(video.codec, output.index, &capacity),
+            output.byteOffset >= 0,
+            output.byteOffset <= capacity
+        else {
+            return nil
+        }
+
+        let data = UnsafeBufferPointer(start: buffer + output.byteOffset, count: capacity - output.byteOffset)
+        return VideoPlanes(copying: data, layout: layout)
     }
 }
 #endif

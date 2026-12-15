@@ -21,18 +21,20 @@ extension MediaPlayback {
 
         let durationMicroseconds = extractor.tracks.lazy.map { $0.durationMicroseconds }.max() ?? 0
         let videoSize = videoTrack.flatMap { extractor.format(of: $0) }.flatMap { self.videoSize(of: $0) }
-        let imageReader = videoSize.flatMap { makeImageReader(width: $0.width, height: $0.height) }
+        let videoFramesAreCopied = Self.videoFramesAreCopied && videoSize != nil
+        let imageReader = videoFramesAreCopied
+            ? nil
+            : videoSize.flatMap { makeImageReader(width: $0.width, height: $0.height) }
         if let videoSize {
             let size = CGSize(width: CGFloat(videoSize.width), height: CGFloat(videoSize.height))
             onMain { $0.onVideoSize?(size) }
         }
 
-        let videoFormat = imageReader == nil ? nil : videoTrack.flatMap { extractor.format(of: $0) }
-        if imageReader?.imagesAreReadOnCPU == true {
-            // A decoder rendering to a surface otherwise outputs IMPLEMENTATION_DEFINED buffers, which a YUV reader
-            // rejects, so no image arrives. Android's CTS ImageReaderDecoderTest asks for flexible YUV the same way.
+        let decodesVideo = imageReader != nil || videoFramesAreCopied
+        let videoFormat = decodesVideo ? videoTrack.flatMap { extractor.format(of: $0) } : nil
+        if videoFramesAreCopied {
             videoFormat?.withFormat {
-                AMediaFormat_setInt32($0, MediaFormatKey.colorFormat, VideoImageReader.flexibleYUVColorFormat)
+                AMediaFormat_setInt32($0, MediaFormatKey.colorFormat, Self.flexibleYUVColorFormat)
             }
         }
 

@@ -13,42 +13,14 @@ import Synchronization
 final class VideoImageReader: @unchecked Sendable {
     let reader: OpaquePointer
     let window: OpaquePointer
-    let imagesAreReadOnCPU: Bool
     /// Called on a thread of the reader's once an image the decoder rendered is in the reader.
     private let onImage: @Sendable () -> Void
 
-    /// Whether the GPU driver imports hardware buffers through MediaTek's `libgpu_aux`.
-    ///
-    /// Its conversion of decoder buffers crashes in `gralloc_extra_query` during imports and in a double `close` when
-    /// they are destroyed, whichever thread runs them and however rarely a buffer is reimported. Flutter's importer
-    /// crashes there too: https://github.com/flutter/flutter/issues/176779. So its readers' images are read on the CPU.
-    static let gpuImportsGoThroughLibgpuAux: Bool = {
-        let paths: [String] = ["/vendor/lib64/libgpu_aux.so", "/vendor/lib/libgpu_aux.so"]
-        let isPresent = paths.contains { access($0, F_OK) == 0 }
-        if isPresent {
-            print("Video frames: the GPU driver imports through libgpu_aux, so frames are copied on the CPU")
-        }
-
-        return isPresent
-    }()
-
-    /// `MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible`, the decoder output a CPU-read reader takes.
-    static let flexibleYUVColorFormat: Int32 = 0x7F42_0888
-
-    init?(
-        width: Int,
-        height: Int,
-        imagesAreReadOnCPU: Bool = gpuImportsGoThroughLibgpuAux,
-        onImage: @escaping @Sendable () -> Void
-    ) {
+    init?(width: Int, height: Int, onImage: @escaping @Sendable () -> Void) {
         // Images the layer holds while the GPU reads them, plus the decoder's own.
         let maxImages: Int32 = 6
-        let format = Int32(imagesAreReadOnCPU ? AIMAGE_FORMAT_YUV_420_888.rawValue : AIMAGE_FORMAT_PRIVATE.rawValue)
-        let usage = UInt64(
-            imagesAreReadOnCPU
-                ? AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN.rawValue
-                : AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE.rawValue
-        )
+        let format = Int32(AIMAGE_FORMAT_PRIVATE.rawValue)
+        let usage = UInt64(AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE.rawValue)
 
         var reader: OpaquePointer?
         guard
@@ -68,7 +40,6 @@ final class VideoImageReader: @unchecked Sendable {
 
         self.reader = reader
         self.window = window
-        self.imagesAreReadOnCPU = imagesAreReadOnCPU
         self.onImage = onImage
 
         var listener = AImageReader_ImageListener()
@@ -150,6 +121,8 @@ final class MediaPlayback: Sendable {
 
         var imageReader: VideoImageReader?
         var videoColor = VideoColor()
+        /// The newest frame copied from the video decoder's output, until the layer takes it.
+        var copiedFrame: VideoPlanes?
     }
 
     struct Clock {
@@ -198,6 +171,30 @@ final class MediaPlayback: Sendable {
     }
 
     var imageReader: VideoImageReader? { shared.withLock { $0.imageReader } }
+
+    /// Takes the newest frame copied from the video decoder's output, if one came since the last was taken.
+    func takeCopiedFrame() -> VideoPlanes? {
+        shared.withLock { $0.copiedFrame.take() }
+    }
+
+    /// Whether the GPU driver imports hardware buffers through MediaTek's `libgpu_aux`.
+    ///
+    /// On these drivers, decoder buffers shared with the GPU crash in the driver: in `gralloc_extra_query` during an
+    /// import, and in a double `close` when an import is destroyed or the decoder's buffer queue frees a buffer.
+    /// Flutter's importer crashes there too: https://github.com/flutter/flutter/issues/176779. So their decoders
+    /// render no surface, and their frames are copied from the decoder's output buffers instead.
+    static let videoFramesAreCopied: Bool = {
+        let paths: [String] = ["/vendor/lib64/libgpu_aux.so", "/vendor/lib/libgpu_aux.so"]
+        let isPresent = paths.contains { access($0, F_OK) == 0 }
+        if isPresent {
+            print("Video frames: the GPU driver imports through libgpu_aux, so frames are copied from the decoder")
+        }
+
+        return isPresent
+    }()
+
+    /// `MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible`, which every video decoder gives as buffers.
+    static let flexibleYUVColorFormat: Int32 = 0x7F42_0888
 
     /// The color signaling of the decoded video.
     var videoColor: VideoColor { shared.withLock { $0.videoColor } }

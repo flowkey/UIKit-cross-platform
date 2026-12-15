@@ -9,8 +9,12 @@ extension MediaPlayback {
         let codec: OpaquePointer
         var inputEnded = false
         var outputEnded = false
-        /// A dequeued output buffer waiting for its presentation time.
-        var pendingOutput: (index: Int, microseconds: Int64)?
+        /// A dequeued output buffer waiting for its presentation time, and where its data starts.
+        var pendingOutput: (index: Int, microseconds: Int64, byteOffset: Int)?
+        /// Whether the decoder renders its frames to a surface. A video decoder without one has its frames copied.
+        let rendersToWindow: Bool
+        /// How the video decoder's output buffers hold a picture, once its output format is known.
+        var copiedLayout: VideoPlanes.Layout?
         /// Microseconds past which the decoder's output goes on, for deciding whether a seek can decode forward.
         ///
         /// It is the last frame's time, a skipped frame's time plus one, or a restart's target until the first packet.
@@ -46,6 +50,7 @@ extension MediaPlayback {
             }
 
             self.codec = codec
+            rendersToWindow = window != nil
         }
 
         func flush() {
