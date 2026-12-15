@@ -9,8 +9,9 @@ extension MediaPlayback {
         let codec: OpaquePointer
         var inputEnded = false
         var outputEnded = false
-        /// A dequeued output buffer waiting for its presentation time, and where its data starts.
-        var pendingOutput: (index: Int, microseconds: Int64, byteOffset: Int)?
+        /// A dequeued output waiting for its presentation time: its buffer, or where frames are copied, its frame,
+        /// whose buffer went back to the decoder once copied.
+        var pendingOutput: (index: Int?, microseconds: Int64, copiedFrame: VideoPlanes?)?
         /// How the video decoder's output buffers hold a picture, once its output format is known, where frames are
         /// copied.
         var copiedLayout: VideoPlanes.Layout?

@@ -13,6 +13,7 @@ extension AVPlayerLayer {
         importNewestImage()
         if let playback = player?.playback, let planes = playback.takeCopiedFrame() {
             frameTextures.undrawnFrame = videoFrameConverter()?.frame(uploading: planes, color: playback.videoColor)
+            playback.recycle(planes)
         }
 
         guard
@@ -47,7 +48,7 @@ extension AVPlayerLayer {
 
     /// Starts importing the decoder's newest image, unless an import is pending.
     ///
-    /// A copied frame only asks for a redraw, as it is uploaded when a frame is drawn, so none pile up while nothing is.
+    /// A copied frame only asks for a redraw. It is uploaded when a frame is drawn, so none pile up while nothing is.
     func importNewestImage() {
         guard !frameTextures.importIsPending, let playback = player?.playback else {
             return

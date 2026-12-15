@@ -123,6 +123,8 @@ final class MediaPlayback: Sendable {
         var videoColor = VideoColor()
         /// The newest frame copied from the video decoder's output, until the layer takes it.
         var copiedFrame: VideoPlanes?
+        /// The pixels of a frame the layer has uploaded, which the next copy reuses.
+        var recycledPixels: [UInt8]?
     }
 
     struct Clock {
@@ -175,6 +177,11 @@ final class MediaPlayback: Sendable {
     /// Takes the newest frame copied from the video decoder's output, if one came since the last was taken.
     func takeCopiedFrame() -> VideoPlanes? {
         shared.withLock { $0.copiedFrame.take() }
+    }
+
+    /// Hands the pixels of a copied frame back once the layer has uploaded them, so the next copy allocates nothing.
+    func recycle(_ frame: VideoPlanes) {
+        shared.withLock { $0.recycledPixels = frame.pixels }
     }
 
     /// Whether the GPU driver imports hardware buffers through MediaTek's `libgpu_aux`.

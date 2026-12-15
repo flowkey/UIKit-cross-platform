@@ -154,8 +154,9 @@ struct VideoPlanes: Sendable {
         let pixelStride: Int
     }
 
-    /// The planes of the decoder's output buffer `index`, whose data starts `byteOffset` bytes in.
-    init?(output index: Int, of codec: OpaquePointer, byteOffset: Int, layout: Layout) {
+    /// The planes of the decoder's output buffer `index`, whose data starts `byteOffset` bytes in, copied into the
+    /// storage of `pixels`.
+    init?(output index: Int, of codec: OpaquePointer, byteOffset: Int, layout: Layout, reusing pixels: [UInt8] = []) {
         var capacity = 0
         guard
             let buffer = AMediaCodec_getOutputBuffer(codec, index, &capacity),
@@ -166,11 +167,12 @@ struct VideoPlanes: Sendable {
         }
 
         let data = UnsafeBufferPointer(start: buffer + byteOffset, count: capacity - byteOffset)
-        self.init(copying: data, layout: layout)
+        self.init(copying: data, layout: layout, reusing: pixels)
     }
 
-    /// The planes of `buffer`, laid out as `layout` says. Nil when it has fewer bytes than that.
-    init?(copying buffer: UnsafeBufferPointer<UInt8>, layout: Layout) {
+    /// The planes of `buffer`, laid out as `layout` says, copied into the storage of `pixels`. Nil when `buffer` has
+    /// fewer bytes than the layout needs.
+    init?(copying buffer: UnsafeBufferPointer<UInt8>, layout: Layout, reusing pixels: [UInt8] = []) {
         let chromaWidth = layout.chromaWidth
         let chromaHeight = layout.chromaHeight
         let lumaPlane = Plane(buffer: buffer, layout: layout.luma)
@@ -188,7 +190,8 @@ struct VideoPlanes: Sendable {
         }
 
         self.layout = layout
-        var pixels: [UInt8] = []
+        var pixels = pixels
+        pixels.removeAll(keepingCapacity: true)
         pixels.reserveCapacity(layout.width * layout.height + 2 * chromaWidth * chromaHeight)
         lumaPlane.append(width: layout.width, height: layout.height, to: &pixels)
         if let interleaved = layout.interleavedChroma {

@@ -24,8 +24,23 @@ extension MediaPlayback {
                 if bufferInfo.flags & UInt32(AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) != 0 {
                     video.outputEnded = true
                     _ = AMediaCodec_releaseOutputBuffer(video.codec, Int(index), false)
+                } else if Self.videoFramesAreCopied {
+                    // Copied as it is dequeued rather than when it is due, so the copy doesn't make it late.
+                    let frame = video.copiedLayout.flatMap { layout in
+                        VideoPlanes(
+                            output: Int(index),
+                            of: video.codec,
+                            byteOffset: Int(bufferInfo.offset),
+                            layout: layout,
+                            reusing: shared.withLock { $0.recycledPixels.take() } ?? []
+                        )
+                    }
+
+                    _ = AMediaCodec_releaseOutputBuffer(video.codec, Int(index), false)
+                    video.pendingOutput = (nil, bufferInfo.presentationTimeUs, frame)
+                    video.decodedUpTo = max(video.decodedUpTo, bufferInfo.presentationTimeUs)
                 } else {
-                    video.pendingOutput = (Int(index), bufferInfo.presentationTimeUs, Int(bufferInfo.offset))
+                    video.pendingOutput = (Int(index), bufferInfo.presentationTimeUs, nil)
                     video.decodedUpTo = max(video.decodedUpTo, bufferInfo.presentationTimeUs)
                 }
 
@@ -98,23 +113,20 @@ extension MediaPlayback {
         return progressed
     }
 
-    /// Releases the pending output buffer, showing its frame when `shows`: rendered to the image reader, or copied for
-    /// the layer where frames are copied.
+    /// Releases the pending output, showing its frame when `shows`: rendered to the image reader, or handed to the
+    /// layer where frames are copied.
     private func releasePendingOutput(of video: Decoder, shows: Bool) {
         guard let output = video.pendingOutput else {
             return
         }
 
         video.pendingOutput = nil
-        let copies = Self.videoFramesAreCopied
-        if shows, copies, let layout = video.copiedLayout,
-           let frame = VideoPlanes(output: output.index, of: video.codec, byteOffset: output.byteOffset, layout: layout)
-        {
+        if let index = output.index {
+            _ = AMediaCodec_releaseOutputBuffer(video.codec, index, shows)
+        } else if shows, let frame = output.copiedFrame {
             shared.withLock { $0.copiedFrame = frame }
             onMain { $0.onFrame?() }
         }
-
-        _ = AMediaCodec_releaseOutputBuffer(video.codec, output.index, shows && !copies)
     }
 }
 #endif
