@@ -11,6 +11,10 @@ extension AVPlayerLayer {
     func takeLatestFrame(into renderer: GPURenderer) -> VulkanTexture? {
         // The decoder may have reported images while an import was pending.
         takeNewestFrame()
+        if let playback = player?.playback, let planes = playback.takeCopiedFrame() {
+            frameTextures.undrawnFrame = converter?.frame(uploading: planes, color: playback.videoColor)
+        }
+
         guard
             let converter,
             let frame = frameTextures.undrawnFrame,
@@ -41,7 +45,9 @@ extension AVPlayerLayer {
         return target
     }
 
-    /// Takes the decoder's newest copied frame, or starts importing its newest image, unless an import is pending.
+    /// Starts importing the decoder's newest image, unless an import is pending.
+    ///
+    /// A copied frame only asks for a redraw, as it is uploaded when a frame is drawn, so none pile up while nothing is.
     func takeNewestFrame() {
         guard
             !frameTextures.importIsPending,
@@ -51,11 +57,10 @@ extension AVPlayerLayer {
             return
         }
 
-        if let planes = playback.takeCopiedFrame() {
-            frameTextures.undrawnFrame = converter.frame(uploading: planes, color: playback.videoColor)
-            CALayer.layerTreeIsDirty = true
-        } else if let imageReader = playback.imageReader {
+        if let imageReader = playback.imageReader {
             frameTextures.startImport(from: imageReader, color: playback.videoColor, converter: converter)
+        } else {
+            CALayer.layerTreeIsDirty = true
         }
     }
 
