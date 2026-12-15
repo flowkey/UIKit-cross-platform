@@ -27,8 +27,17 @@ extension MediaPlayback {
             onMain { $0.onVideoSize?(size) }
         }
 
+        let videoFormat = imageReader == nil ? nil : videoTrack.flatMap { extractor.format(of: $0) }
+        if imageReader?.imagesAreReadOnCPU == true {
+            // A decoder rendering to a surface otherwise outputs IMPLEMENTATION_DEFINED buffers, which a YUV reader
+            // rejects, so no image arrives. Android's CTS ImageReaderDecoderTest asks for flexible YUV the same way.
+            videoFormat?.withFormat {
+                AMediaFormat_setInt32($0, MediaFormatKey.colorFormat, VideoImageReader.flexibleYUVColorFormat)
+            }
+        }
+
         shared.withLock {
-            $0.videoFormat = imageReader == nil ? nil : videoTrack.flatMap { extractor.format(of: $0) }
+            $0.videoFormat = videoFormat
             $0.audioFormat = audioTrack.flatMap { extractor.format(of: $0) }
             $0.hasAudio = $0.audioFormat != nil
             $0.durationMicroseconds = durationMicroseconds

@@ -16,6 +16,8 @@ actor VideoFrameImporter {
     private var lastID = 0
     /// An image taken while no sampler fit its format, imported before any newer one.
     private var imageAwaitingSampler: AcquiredImage?
+    /// Whether a failure to take or copy an image was logged. Only the first is, as every later frame fails alike.
+    private var failureIsLogged = false
 
     init(reader: VideoImageReader, context: VulkanContext) {
         self.reader = reader
@@ -58,6 +60,9 @@ actor VideoFrameImporter {
         let picture = CropRect.picture(croppedTo: hasCrop ? decoderCrop : nil, width: width, height: height)
         if reader.imagesAreReadOnCPU {
             guard let planes = VideoPlanes(copying: image.image, width: Int(width), height: Int(height)) else {
+                var format: Int32 = 0
+                _ = AImage_getFormat(image.image, &format)
+                logFirstFailure("the planes of a \(width)x\(height) image of format \(format) couldn't be copied")
                 return .failed
             }
 
@@ -127,11 +132,23 @@ actor VideoFrameImporter {
 
     private func acquireNewestImage() -> AcquiredImage? {
         var newestImage: OpaquePointer?
-        guard AImageReader_acquireLatestImage(reader.reader, &newestImage) == AMEDIA_OK, let newestImage else {
+        let status = AImageReader_acquireLatestImage(reader.reader, &newestImage)
+        guard status == AMEDIA_OK, let newestImage else {
+            if status != AMEDIA_IMGREADER_NO_BUFFER_AVAILABLE {
+                logFirstFailure("taking an image failed with status \(status.rawValue)")
+            }
+
             return nil
         }
 
         return AcquiredImage(image: newestImage, reader: reader)
+    }
+
+    private func logFirstFailure(_ message: String) {
+        if !failureIsLogged {
+            failureIsLogged = true
+            print("Video frames: \(message)")
+        }
     }
 }
 

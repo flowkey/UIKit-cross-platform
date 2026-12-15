@@ -68,6 +68,12 @@ struct VideoFrameImportTests {
         defer { AMediaCodec_delete(codec) }
 
         _ = AMediaExtractor_selectTrack(extractor.extractor, track.index)
+        if imagesAreReadOnCPU {
+            videoFormat.withFormat {
+                AMediaFormat_setInt32($0, MediaFormatKey.colorFormat, VideoImageReader.flexibleYUVColorFormat)
+            }
+        }
+
         try #require(videoFormat.withFormat { AMediaCodec_configure(codec, $0, reader.window, nil, 0) } == AMEDIA_OK)
         try #require(AMediaCodec_start(codec) == AMEDIA_OK)
         defer { _ = AMediaCodec_stop(codec) }

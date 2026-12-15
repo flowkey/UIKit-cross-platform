@@ -32,6 +32,9 @@ final class VideoImageReader: @unchecked Sendable {
         return isPresent
     }()
 
+    /// `MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible`, the decoder output a CPU-read reader takes.
+    static let flexibleYUVColorFormat: Int32 = 0x7F42_0888
+
     init?(
         width: Int,
         height: Int,

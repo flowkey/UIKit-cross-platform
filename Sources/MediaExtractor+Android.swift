@@ -248,6 +248,7 @@ enum MediaFormatKey {
     static let pcmEncoding = "pcm-encoding"
     static let colorStandard = "color-standard"
     static let colorRange = "color-range"
+    static let colorFormat = "color-format"
 }
 
 /// The 32-bit integer `key` of `format` (an `AMediaFormat *`), if it has one.
