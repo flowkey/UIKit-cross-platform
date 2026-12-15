@@ -13,7 +13,7 @@ struct VideoFrameImportTests {
     /// The decoder hands out a buffer again only once its image is back, which is only once its import is released.
     /// Were imports not released, the decoder would run out of the reader's few buffers before the end.
     @Test func everyImportIsReleasedOnceItsFramesHaveFinished() async throws {
-        let (importer, frameCount, reachedEnd) = try await importFrames()
+        let (importer, frameCount, reachedEnd, _) = try await importFrames()
         #expect(reachedEnd)
         #expect(frameCount > 6)
 
@@ -25,8 +25,31 @@ struct VideoFrameImportTests {
         #expect(await importer.importCount == 0)
     }
 
+    /// A decoder without a surface gives flexible YUV buffers, whose layout its output format describes. Converting
+    /// their copied planes gives the picture the sampler's conversion of an import gives.
+    @Test func copiedFramesShowTheImportedPicture() async throws {
+        let (frameCount, reachedEnd, copiedPicture) = try copyFrames()
+        #expect(reachedEnd)
+        #expect(frameCount > 6)
+
+        let importedPicture = try await importFrames().firstPicture
+        let imported = try #require(importedPicture)
+        let copied = try #require(copiedPicture)
+        #expect(imported.count == copied.count)
+
+        let difference = zip(imported, copied).reduce(0) { $0 + abs(Int($1.0) - Int($1.1)) }
+        #expect(difference / imported.count < 3)
+    }
+
     /// Decodes with the software decoder, as the tests running in parallel can take all of a device's hardware ones.
-    private func importFrames() async throws -> (VideoFrameImporter, frameCount: Int, reachedEnd: Bool) {
+    ///
+    /// Also returns the RGBA pixels the first frame was drawn as.
+    private func importFrames() async throws -> (
+        VideoFrameImporter,
+        frameCount: Int,
+        reachedEnd: Bool,
+        firstPicture: [UInt8]?
+    ) {
         let extractor = try #require(MediaExtractor(source: try testMediaSource(named: "video.mp4", onRelease: {})))
         let track = try #require(extractor.tracks.first(where: { $0.isVideo }))
         let videoFormat = try #require(extractor.format(of: track))
@@ -49,6 +72,7 @@ struct VideoFrameImportTests {
         var inputEnded = false
         var reachedEnd = false
         var imageIsAwaited = false
+        var firstPicture: [UInt8]?
         let deadline = DispatchTime.now() + 10
         while !reachedEnd, DispatchTime.now() < deadline {
             inputEnded = inputEnded || feed(codec, from: extractor)
@@ -70,6 +94,10 @@ struct VideoFrameImportTests {
                 converter.draw(frame, into: target)
                 try device.endFrame()
                 device.afterSubmittedFrames { withExtendedLifetime(frame) {} }
+                if firstPicture == nil {
+                    device.waitUntilIdle()
+                    firstPicture = device.readPixels(of: target)
+                }
             case .needsSampler(let format):
                 _ = try #require(converter.pipeline(for: format))
             case .noImage, .failed:
@@ -78,7 +106,78 @@ struct VideoFrameImportTests {
         }
 
         device.waitUntilIdle()
-        return (importer, frameCount, reachedEnd)
+        return (importer, frameCount, reachedEnd, firstPicture)
+    }
+
+    /// Decodes into the decoder's own buffers, as on devices whose frames are copied, and draws each copied frame.
+    ///
+    /// Also returns the RGBA pixels the first frame was drawn as.
+    private func copyFrames() throws -> (frameCount: Int, reachedEnd: Bool, firstPicture: [UInt8]?) {
+        let extractor = try #require(MediaExtractor(source: try testMediaSource(named: "video.mp4", onRelease: {})))
+        let track = try #require(extractor.tracks.first(where: { $0.isVideo }))
+        let videoFormat = try #require(extractor.format(of: track))
+        let width = try #require(videoFormat.withFormat { mediaFormatInteger($0, MediaFormatKey.width) })
+        let height = try #require(videoFormat.withFormat { mediaFormatInteger($0, MediaFormatKey.height) })
+        let codec = try #require(AMediaCodec_createCodecByName("c2.android.avc.decoder"))
+        defer { AMediaCodec_delete(codec) }
+
+        _ = AMediaExtractor_selectTrack(extractor.extractor, track.index)
+        let configured = videoFormat.withFormat {
+            AMediaFormat_setInt32($0, MediaFormatKey.colorFormat, ColorFormat.flexibleYUV)
+            return AMediaCodec_configure(codec, $0, nil, nil, 0)
+        }
+
+        try #require(configured == AMEDIA_OK)
+        try #require(AMediaCodec_start(codec) == AMEDIA_OK)
+        defer { _ = AMediaCodec_stop(codec) }
+
+        let device = try #require(GPU.device)
+        let converter = try #require(VideoFrameConverter(device: device))
+        let target = try #require(device.makeTexture(targetDescriptor(width: width, height: height)))
+        var layout: VideoPlanes.Layout?
+        var frameCount = 0
+        var inputEnded = false
+        var reachedEnd = false
+        var firstPicture: [UInt8]?
+        let deadline = DispatchTime.now() + 10
+        while !reachedEnd, DispatchTime.now() < deadline {
+            inputEnded = inputEnded || feed(codec, from: extractor)
+            var bufferInfo = AMediaCodecBufferInfo()
+            let index = AMediaCodec_dequeueOutputBuffer(codec, &bufferInfo, 1000)
+            if index == Int(AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED), let format = AMediaCodec_getOutputFormat(codec) {
+                layout = VideoPlanes.Layout(of: format)
+                AMediaFormat_delete(format)
+                continue
+            }
+
+            guard index >= 0 else {
+                continue
+            }
+
+            defer { _ = AMediaCodec_releaseOutputBuffer(codec, Int(index), false) }
+            if bufferInfo.flags & UInt32(AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) != 0 {
+                reachedEnd = true
+                continue
+            }
+
+            let currentLayout = try #require(layout)
+            let byteOffset = Int(bufferInfo.offset)
+            let planes = VideoPlanes(output: Int(index), of: codec, byteOffset: byteOffset, layout: currentLayout)
+            let copiedPlanes = try #require(planes)
+            let frame = try #require(converter.frame(uploading: copiedPlanes, color: VideoColor()))
+
+            frameCount += 1
+            try device.beginFrame()
+            converter.draw(frame, into: target)
+            try device.endFrame()
+            if firstPicture == nil {
+                device.waitUntilIdle()
+                firstPicture = device.readPixels(of: target)
+            }
+        }
+
+        device.waitUntilIdle()
+        return (frameCount, reachedEnd, firstPicture)
     }
 
     private func feed(_ codec: OpaquePointer, from extractor: MediaExtractor) -> Bool {

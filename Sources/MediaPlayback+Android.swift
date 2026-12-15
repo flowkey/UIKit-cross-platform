@@ -121,6 +121,10 @@ final class MediaPlayback: Sendable {
 
         var imageReader: VideoImageReader?
         var videoColor = VideoColor()
+        /// The newest frame copied from the video decoder's output, until the layer takes it.
+        var copiedFrame: VideoPlanes?
+        /// The pixels of a frame the layer has uploaded, which the next copy reuses.
+        var recycledPixels: [UInt8]?
     }
 
     struct Clock {
@@ -169,6 +173,32 @@ final class MediaPlayback: Sendable {
     }
 
     var imageReader: VideoImageReader? { shared.withLock { $0.imageReader } }
+
+    /// Takes the newest frame copied from the video decoder's output, if one came since the last was taken.
+    func takeCopiedFrame() -> VideoPlanes? {
+        shared.withLock { $0.copiedFrame.take() }
+    }
+
+    /// Hands the pixels of a copied frame back once the layer has uploaded them, so the next copy allocates nothing.
+    func recycle(_ frame: VideoPlanes) {
+        shared.withLock { $0.recycledPixels = frame.pixels }
+    }
+
+    /// Whether the GPU driver imports hardware buffers through MediaTek's `libgpu_aux`.
+    ///
+    /// On these drivers, decoder buffers shared with the GPU crash in the driver: in `gralloc_extra_query` during an
+    /// import, and in a double `close` when an import is destroyed or the decoder's buffer queue frees a buffer.
+    /// Flutter's importer crashes there too: https://github.com/flutter/flutter/issues/176779. So their decoders
+    /// render no surface, and their frames are copied from the decoder's output buffers instead.
+    static let videoFramesAreCopied: Bool = {
+        let paths: [String] = ["/vendor/lib64/libgpu_aux.so", "/vendor/lib/libgpu_aux.so"]
+        let isPresent = paths.contains { access($0, F_OK) == 0 }
+        if isPresent {
+            print("Video frames: the GPU driver imports through libgpu_aux, so frames are copied from the decoder")
+        }
+
+        return isPresent
+    }()
 
     /// The color signaling of the decoded video.
     var videoColor: VideoColor { shared.withLock { $0.videoColor } }

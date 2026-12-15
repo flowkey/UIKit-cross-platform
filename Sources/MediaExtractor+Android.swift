@@ -248,6 +248,11 @@ enum MediaFormatKey {
     static let pcmEncoding = "pcm-encoding"
     static let colorStandard = "color-standard"
     static let colorRange = "color-range"
+    static let colorFormat = "color-format"
+    static let stride = "stride"
+    static let sliceHeight = "slice-height"
+    static let crop = "crop"
+    static let imageData = "image-data"
 }
 
 /// The 32-bit integer `key` of `format` (an `AMediaFormat *`), if it has one.

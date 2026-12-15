@@ -4,13 +4,16 @@ internal import GPUCoreVulkan
 
 /// Draws decoded video frames into textures as opaque RGB.
 ///
-/// The frames are hardware buffers in a decoder's YCbCr format. The format's conversion is a sampler fixed into the
-/// pipeline, so each format has its own pipeline.
+/// The frames are hardware buffers in a decoder's YCbCr format, or planes copied from the decoder and uploaded to a
+/// texture of a standard YCbCr format. The format's conversion is a sampler fixed into the pipeline, so each format has
+/// its own pipeline.
 @MainActor
 final class VideoFrameConverter {
     let device: VulkanDevice
     private let library: VulkanShaderLibrary
     private var pipelines: [Pipeline] = []
+    /// The texture copied planes are uploaded to, and the sampler it was made for.
+    private var planesTexture: (texture: VulkanTexture, sampler: VulkanSampler)?
 
     /// The pipeline converting frames of `format`, and the sampler fixed into it.
     struct Pipeline {
@@ -106,6 +109,40 @@ final class VideoFrameConverter {
 
         // One triangle covering the target, made in the vertex shader.
         device.draw(vertexCount: 3, instanceCount: 1, firstVertex: 0, firstInstance: 0)
+    }
+
+    /// A frame of `planes` uploaded to the planes texture, which is made again when the size or the sampler changes.
+    ///
+    /// Nil when the device cannot sample uploaded planes.
+    func frame(uploading planes: VideoPlanes, color: VideoColor) -> VideoFrame? {
+        let layout = planes.layout
+        let pictureHeight = Int(layout.picture.bottom - layout.picture.top)
+        let format = Self.format(ofPlanes: layout, color: color, pictureHeight: pictureHeight, context: device.context)
+        guard let format, let sampler = pipeline(for: format)?.sampler else {
+            return nil
+        }
+
+        let textureFits = planesTexture.map {
+            $0.sampler === sampler && $0.texture.width == layout.width && $0.texture.height == layout.height
+        } ?? false
+
+        if !textureFits {
+            let texture = device.makeTexture(planesWidth: layout.width, height: layout.height, sampler: sampler)
+            planesTexture = texture.map { ($0, sampler) }
+        }
+
+        guard let texture = planesTexture?.texture else {
+            return nil
+        }
+
+        planes.pixels.withUnsafeBytes { device.replacePlanes(of: texture, with: $0) }
+        return VideoFrame(
+            texture: texture,
+            sampler: sampler,
+            picture: layout.picture,
+            width: Int32(layout.width),
+            height: Int32(layout.height)
+        )
     }
 }
 #endif

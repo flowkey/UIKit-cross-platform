@@ -95,13 +95,12 @@ actor VideoFrameImporter {
         imports[id] = ImportedImage(texture: texture, image: image)
         return .frame(
             VideoFrame(
-                id: id,
-                importer: self,
                 texture: borrowedTexture,
                 sampler: sampler,
                 picture: picture,
                 width: width,
-                height: height
+                height: height,
+                importID: (self, id)
             )
         )
     }
@@ -159,10 +158,10 @@ private final class ImportedImage {
     }
 }
 
-/// An imported image for frames to draw, through a texture borrowed from its import.
+/// A decoded image for frames to draw, through a texture borrowed from its import or planes uploaded to a texture.
 ///
-/// The GPU may sample the texture until every frame that drew it has finished, so the frame is kept that long, and
-/// its import is released only once the frame is gone.
+/// The GPU may sample an imported texture until every frame that drew it has finished, so the frame is kept that long,
+/// and its import is released only once the frame is gone.
 final class VideoFrame {
     struct ID: Hashable, Sendable {
         let value: Int
@@ -174,20 +173,18 @@ final class VideoFrame {
     let crop: SIMD4<Float>
     let pictureWidth: Int
     let pictureHeight: Int
-    private let id: ID
-    private let importer: VideoFrameImporter
+    /// The import to release once the frame is gone, or nil for uploaded planes.
+    private let importID: (importer: VideoFrameImporter, id: ID)?
 
-    fileprivate init(
-        id: ID,
-        importer: VideoFrameImporter,
+    init(
         texture: VulkanTexture,
         sampler: VulkanSampler,
         picture: CropRect,
         width: Int32,
-        height: Int32
+        height: Int32,
+        importID: (importer: VideoFrameImporter, id: ID)? = nil
     ) {
-        self.id = id
-        self.importer = importer
+        self.importID = importID
         self.texture = texture
         self.sampler = sampler
         pictureWidth = Int(picture.right - picture.left)
@@ -201,7 +198,11 @@ final class VideoFrame {
     }
 
     deinit {
-        Task { [importer, id] in
+        guard let (importer, id) = importID else {
+            return
+        }
+
+        Task {
             await importer.release(id)
         }
     }

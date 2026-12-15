@@ -1,10 +1,10 @@
 #if os(Android)
 internal import GPUCoreVulkan
 
-/// The decoder's images as frames to draw, imported by a `VideoFrameImporter` one at a time.
+/// The decoder's images as frames to draw, imported by a `VideoFrameImporter` one at a time, or copied from it.
 @MainActor
 final class VideoFrameTextures {
-    /// The newest imported frame, until a pass draws it or a newer frame replaces it.
+    /// The newest imported or copied frame, until a pass draws it or a newer frame replaces it.
     var undrawnFrame: VideoFrame?
     /// Whether an image is being imported. No newer image is taken meanwhile, so the next import takes the newest.
     private(set) var importIsPending = false

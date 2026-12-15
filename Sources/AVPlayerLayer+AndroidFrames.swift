@@ -4,13 +4,18 @@ internal import GPUCoreVulkan
 import CAndroidMedia
 
 extension AVPlayerLayer {
-    /// Has `renderer`'s frame draw the decoder's newest imported image into the next texture, if no frame has drawn it.
+    /// Has `renderer`'s frame draw the decoder's newest frame into the next texture, if no frame has drawn it.
     ///
     /// Returns that texture, which the frame's layer passes can show. Nil when there is no image to draw.
     /// An image stays undrawn until a frame's pass draws it, so a frame that is never drawn doesn't lose it.
     func takeLatestFrame(into renderer: GPURenderer) -> VulkanTexture? {
         // The decoder may have reported images while an import was pending.
         importNewestImage()
+        if let playback = player?.playback, let planes = playback.takeCopiedFrame() {
+            frameTextures.undrawnFrame = videoFrameConverter()?.frame(uploading: planes, color: playback.videoColor)
+            playback.recycle(planes)
+        }
+
         guard
             let converter,
             let frame = frameTextures.undrawnFrame,
@@ -42,13 +47,19 @@ extension AVPlayerLayer {
     }
 
     /// Starts importing the decoder's newest image, unless an import is pending.
+    ///
+    /// A copied frame only asks for a redraw. It is uploaded when a frame is drawn, so none pile up while nothing is.
     func importNewestImage() {
-        guard
-            !frameTextures.importIsPending,
-            let playback = player?.playback,
-            let imageReader = playback.imageReader,
-            let converter = videoFrameConverter()
-        else {
+        guard !frameTextures.importIsPending, let playback = player?.playback else {
+            return
+        }
+
+        guard let imageReader = playback.imageReader else {
+            CALayer.layerTreeIsDirty = true
+            return
+        }
+
+        guard let converter = videoFrameConverter() else {
             return
         }
 

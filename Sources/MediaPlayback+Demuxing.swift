@@ -21,14 +21,25 @@ extension MediaPlayback {
 
         let durationMicroseconds = extractor.tracks.lazy.map { $0.durationMicroseconds }.max() ?? 0
         let videoSize = videoTrack.flatMap { extractor.format(of: $0) }.flatMap { self.videoSize(of: $0) }
-        let imageReader = videoSize.flatMap { makeImageReader(width: $0.width, height: $0.height) }
+        let copiesVideoFrames = Self.videoFramesAreCopied && videoSize != nil
+        let imageReader = copiesVideoFrames
+            ? nil
+            : videoSize.flatMap { makeImageReader(width: $0.width, height: $0.height) }
         if let videoSize {
             let size = CGSize(width: CGFloat(videoSize.width), height: CGFloat(videoSize.height))
             onMain { $0.onVideoSize?(size) }
         }
 
+        let decodesVideo = imageReader != nil || copiesVideoFrames
+        let videoFormat = decodesVideo ? videoTrack.flatMap { extractor.format(of: $0) } : nil
+        if copiesVideoFrames {
+            videoFormat?.withFormat {
+                AMediaFormat_setInt32($0, MediaFormatKey.colorFormat, ColorFormat.flexibleYUV)
+            }
+        }
+
         shared.withLock {
-            $0.videoFormat = imageReader == nil ? nil : videoTrack.flatMap { extractor.format(of: $0) }
+            $0.videoFormat = videoFormat
             $0.audioFormat = audioTrack.flatMap { extractor.format(of: $0) }
             $0.hasAudio = $0.audioFormat != nil
             $0.durationMicroseconds = durationMicroseconds
