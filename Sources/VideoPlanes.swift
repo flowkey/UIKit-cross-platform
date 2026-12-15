@@ -4,16 +4,9 @@ import CAndroidMedia
 /// A decoded YUV 4:2:0 picture copied from a decoder's output buffer.
 struct VideoPlanes: Sendable {
     let layout: Layout
-    let luma: [UInt8]
-    let chroma: Chroma
-
-    /// The chroma as the decoder laid it out, so each plane is copied a row at a time.
-    enum Chroma: Sendable {
-        /// Cb, Cr pairs as NV12 holds them, or Cr, Cb pairs as NV21 does.
-        case interleaved([UInt8], crIsFirst: Bool)
-        /// Cb, then Cr, each a plane of its own, as I420 holds them.
-        case planar(cb: [UInt8], cr: [UInt8])
-    }
+    /// The planes packed back to back, each copied a row at a time: the luma, then the chroma pairs where the decoder
+    /// interleaves chroma, else Cb and then Cr.
+    let pixels: [UInt8]
 
     /// Where a decoder's output buffer holds the image and each of its planes, from the decoder's output format.
     struct Layout: Sendable {
@@ -25,8 +18,11 @@ struct VideoPlanes: Sendable {
         let cb: PlaneLayout
         let cr: PlaneLayout
 
-        var chromaWidth: Int { (width + 1) / 2 }
-        var chromaHeight: Int { (height + 1) / 2 }
+        var chromaWidth: Int { width / 2 }
+        var chromaHeight: Int { height / 2 }
+
+        /// Whether interleaved chroma pairs hold Cr first, as NV21 does.
+        var crIsFirst: Bool { cr.offset < cb.offset }
 
         /// The first chroma plane, when Cb and Cr alternate in one plane, whichever comes first.
         var interleavedChroma: PlaneLayout? {
@@ -41,11 +37,13 @@ struct VideoPlanes: Sendable {
                 : nil
         }
 
-        /// Nil unless the format describes an 8-bit YUV 4:2:0 buffer.
+        /// Nil unless the format describes an 8-bit YUV 4:2:0 buffer of even size, as 4:2:0 textures need.
         init?(of format: OpaquePointer) {
             guard
                 let width = mediaFormatInteger(format, MediaFormatKey.width),
                 let height = mediaFormatInteger(format, MediaFormatKey.height),
+                width.isMultiple(of: 2),
+                height.isMultiple(of: 2),
                 let planes = Self.planes(describedBy: format, width: width, height: height)
             else {
                 return nil
@@ -190,16 +188,17 @@ struct VideoPlanes: Sendable {
         }
 
         self.layout = layout
-        luma = lumaPlane.copy(width: layout.width, height: layout.height)
+        var pixels: [UInt8] = []
+        pixels.reserveCapacity(layout.width * layout.height + 2 * chromaWidth * chromaHeight)
+        lumaPlane.append(width: layout.width, height: layout.height, to: &pixels)
         if let interleaved = layout.interleavedChroma {
-            let pairs = Plane(buffer: buffer, layout: interleaved).copy(width: chromaWidth * 2, height: chromaHeight)
-            chroma = .interleaved(pairs, crIsFirst: layout.cr.offset < layout.cb.offset)
+            Plane(buffer: buffer, layout: interleaved).append(width: chromaWidth * 2, height: chromaHeight, to: &pixels)
         } else {
-            chroma = .planar(
-                cb: cbPlane.copy(width: chromaWidth, height: chromaHeight),
-                cr: crPlane.copy(width: chromaWidth, height: chromaHeight)
-            )
+            cbPlane.append(width: chromaWidth, height: chromaHeight, to: &pixels)
+            crPlane.append(width: chromaWidth, height: chromaHeight, to: &pixels)
         }
+
+        self.pixels = pixels
     }
 }
 
@@ -224,10 +223,8 @@ private struct Plane {
             && layout.offset + (height - 1) * layout.rowStride + (width - 1) * layout.pixelStride < buffer.count
     }
 
-    /// The plane's `width` x `height` pixels, packed. Rows are copied whole where the pixels are adjacent.
-    func copy(width: Int, height: Int) -> [UInt8] {
-        var pixels: [UInt8] = []
-        pixels.reserveCapacity(width * height)
+    /// Appends the plane's `width` x `height` pixels, packed. Rows are copied whole where the pixels are adjacent.
+    func append(width: Int, height: Int, to pixels: inout [UInt8]) {
         for row in 0 ..< height {
             let rowStart = layout.offset + row * layout.rowStride
             if layout.pixelStride == 1 {
@@ -238,8 +235,6 @@ private struct Plane {
                 }
             }
         }
-
-        return pixels
     }
 }
 #endif

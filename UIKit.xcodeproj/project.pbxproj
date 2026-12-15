@@ -24,7 +24,6 @@
 		5EEF0A0E1B2C3D4E5F60A107 /* H264SamplesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EEF0A0E1B2C3D4E5F60A108 /* H264SamplesTests.swift */; };
 		62237AF81EE4FC6621880FA6 /* ChunkedReadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331357015E0587F529BF21BC /* ChunkedReadingTests.swift */; };
 		C7BB0F19EC95894A5AE8C501 /* MatrixCoefficientsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E64E9072192589634141B0F /* MatrixCoefficientsTests.swift */; };
-		5B0579FFD66EB60195241A54 /* YCbCrToRGBTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 296FCB752289BAC5EA676F7E /* YCbCrToRGBTests.swift */; };
 		9027CF5824BFAE891859B895 /* GPURendererTests+OffscreenGroups.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1057ED1E45EE0D113446FD4A /* GPURendererTests+OffscreenGroups.swift */; };
 		132ADFBA59AB75BE6F06D704 /* GPURendererTests+Drawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 942E80B4C510EBE05513E975 /* GPURendererTests+Drawing.swift */; };
 		EE2B5A483390D47DCCDC60A4 /* GPURendererTests+Encoding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1A7C0371F5FD125FBD939D /* GPURendererTests+Encoding.swift */; };
@@ -293,7 +292,6 @@
 		5EEF0A0E1B2C3D4E5F60A108 /* H264SamplesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = H264SamplesTests.swift; sourceTree = "<group>"; };
 		331357015E0587F529BF21BC /* ChunkedReadingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChunkedReadingTests.swift; sourceTree = "<group>"; };
 		1E64E9072192589634141B0F /* MatrixCoefficientsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MatrixCoefficientsTests.swift; sourceTree = "<group>"; };
-		296FCB752289BAC5EA676F7E /* YCbCrToRGBTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = YCbCrToRGBTests.swift; sourceTree = "<group>"; };
 		1057ED1E45EE0D113446FD4A /* GPURendererTests+OffscreenGroups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURendererTests+OffscreenGroups.swift"; sourceTree = "<group>"; };
 		942E80B4C510EBE05513E975 /* GPURendererTests+Drawing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURendererTests+Drawing.swift"; sourceTree = "<group>"; };
 		5A1A7C0371F5FD125FBD939D /* GPURendererTests+Encoding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GPURendererTests+Encoding.swift"; sourceTree = "<group>"; };
@@ -763,7 +761,6 @@
 				5EEF0A0E1B2C3D4E5F60A108 /* H264SamplesTests.swift */,
 				331357015E0587F529BF21BC /* ChunkedReadingTests.swift */,
 				1E64E9072192589634141B0F /* MatrixCoefficientsTests.swift */,
-				296FCB752289BAC5EA676F7E /* YCbCrToRGBTests.swift */,
 				1057ED1E45EE0D113446FD4A /* GPURendererTests+OffscreenGroups.swift */,
 				942E80B4C510EBE05513E975 /* GPURendererTests+Drawing.swift */,
 				5A1A7C0371F5FD125FBD939D /* GPURendererTests+Encoding.swift */,
@@ -1286,7 +1283,6 @@
 				5EEF0A0E1B2C3D4E5F60A107 /* H264SamplesTests.swift in Sources */,
 				62237AF81EE4FC6621880FA6 /* ChunkedReadingTests.swift in Sources */,
 				C7BB0F19EC95894A5AE8C501 /* MatrixCoefficientsTests.swift in Sources */,
-				5B0579FFD66EB60195241A54 /* YCbCrToRGBTests.swift in Sources */,
 				9027CF5824BFAE891859B895 /* GPURendererTests+OffscreenGroups.swift in Sources */,
 				132ADFBA59AB75BE6F06D704 /* GPURendererTests+Drawing.swift in Sources */,
 				EE2B5A483390D47DCCDC60A4 /* GPURendererTests+Encoding.swift in Sources */,

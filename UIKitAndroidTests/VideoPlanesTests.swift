@@ -17,14 +17,9 @@ struct VideoPlanesTests {
         })
 
         let planes = try #require(copy(buffer, layout: layout))
-        #expect(planes.luma == [1, 2, 3, 4, 5, 6, 7, 8])
-        guard case .interleaved(let pairs, let crIsFirst) = planes.chroma else {
-            Issue.record("The chroma is not interleaved")
-            return
-        }
-
-        #expect(pairs == [10, 20, 11, 21])
-        #expect(!crIsFirst)
+        #expect(planes.pixels == [1, 2, 3, 4, 5, 6, 7, 8, 10, 20, 11, 21])
+        #expect(layout.interleavedChroma != nil)
+        #expect(!layout.crIsFirst)
     }
 
     @Test func planarChromaIsCopiedAsTwoPlanes() throws {
@@ -34,14 +29,8 @@ struct VideoPlanesTests {
         })
 
         let planes = try #require(copy(buffer, layout: layout))
-        #expect(planes.luma == [1, 2, 3, 4, 5, 6, 7, 8])
-        guard case .planar(let cb, let cr) = planes.chroma else {
-            Issue.record("The chroma is not planar")
-            return
-        }
-
-        #expect(cb == [10, 11])
-        #expect(cr == [20, 21])
+        #expect(planes.pixels == buffer)
+        #expect(layout.interleavedChroma == nil)
     }
 
     @Test func crCbPairsFromImageDataAreCopiedWhole() throws {
@@ -54,13 +43,9 @@ struct VideoPlanesTests {
         let image = mediaImage(width: 4, height: 2, planes: [(0, 1, 6, 1, 1), (13, 2, 6, 2, 2), (12, 2, 6, 2, 2)])
         let layout = try #require(layout(width: 4, height: 2, image: image))
         let planes = try #require(copy(buffer, layout: layout))
-        guard case .interleaved(let pairs, let crIsFirst) = planes.chroma else {
-            Issue.record("The chroma is not interleaved")
-            return
-        }
-
-        #expect(pairs == [20, 10, 21, 11])
-        #expect(crIsFirst)
+        #expect(planes.pixels == [1, 2, 3, 4, 5, 6, 7, 8, 20, 10, 21, 11])
+        #expect(layout.interleavedChroma != nil)
+        #expect(layout.crIsFirst)
     }
 
     @Test func chromaSubsampledOtherThanByTwoHasNoLayout() {

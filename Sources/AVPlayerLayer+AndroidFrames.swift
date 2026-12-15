@@ -52,7 +52,7 @@ extension AVPlayerLayer {
         }
 
         if let planes = playback.takeCopiedFrame() {
-            frameTextures.undrawnFrame = VideoFrame(planes: planes, color: playback.videoColor)
+            frameTextures.undrawnFrame = converter.frame(uploading: planes, color: playback.videoColor)
             CALayer.layerTreeIsDirty = true
         } else if let imageReader = playback.imageReader {
             frameTextures.startImport(from: imageReader, color: playback.videoColor, converter: converter)

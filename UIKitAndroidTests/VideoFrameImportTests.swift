@@ -163,7 +163,8 @@ struct VideoFrameImportTests {
             let currentLayout = try #require(layout)
             let byteOffset = Int(bufferInfo.offset)
             let planes = VideoPlanes(output: Int(index), of: codec, byteOffset: byteOffset, layout: currentLayout)
-            let frame = VideoFrame(planes: try #require(planes), color: VideoColor())
+            let copiedPlanes = try #require(planes)
+            let frame = try #require(converter.frame(uploading: copiedPlanes, color: VideoColor()))
 
             frameCount += 1
             try device.beginFrame()

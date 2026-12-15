@@ -51,38 +51,4 @@ struct VideoColor: Equatable, Sendable {
         case .unspecified, nil: pictureHeight >= 720 ? .bt709 : .bt601
         }
     }
-
-    /// The columns of the matrix taking (Y, Cb, Cr, 1), each in 0...1, to RGB, for a picture `pictureHeight` pixels
-    /// high.
-    ///
-    /// Narrow range puts luma in 16...235 and chroma in 16...240 of 255, as ITU-R BT.601, BT.709 and BT.2020 define.
-    func ycbcrToRGB(pictureHeight: Int) -> [SIMD4<Float>] {
-        let (redWeight, blueWeight): (Float, Float) = switch model(pictureHeight: pictureHeight) {
-        case .bt601: (0.299, 0.114)
-        case .bt709: (0.2126, 0.0722)
-        case .bt2020: (0.2627, 0.0593)
-        }
-
-        let greenWeight = 1 - redWeight - blueWeight
-        let crToRed = 2 * (1 - redWeight)
-        let cbToBlue = 2 * (1 - blueWeight)
-        let cbToGreen = cbToBlue * blueWeight / greenWeight
-        let crToGreen = crToRed * redWeight / greenWeight
-
-        let lumaScale: Float = isFullRange ? 1 : 255 / 219
-        let lumaOffset: Float = isFullRange ? 0 : -16 / 219
-        let chromaScale: Float = isFullRange ? 1 : 255 / 224
-        let chromaOffset: Float = -128 / 255 * chromaScale
-        return [
-            SIMD4(lumaScale, lumaScale, lumaScale, 0),
-            SIMD4(0, -cbToGreen * chromaScale, cbToBlue * chromaScale, 0),
-            SIMD4(crToRed * chromaScale, -crToGreen * chromaScale, 0, 0),
-            SIMD4(
-                lumaOffset + crToRed * chromaOffset,
-                lumaOffset - (cbToGreen + crToGreen) * chromaOffset,
-                lumaOffset + cbToBlue * chromaOffset,
-                1
-            ),
-        ]
-    }
 }
