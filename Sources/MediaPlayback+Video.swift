@@ -41,7 +41,7 @@ extension MediaPlayback {
                     matrixCoefficients: standard.flatMap(matrixCoefficients(ofStandard:))
                 )
 
-                if !video.rendersToWindow {
+                if Self.videoFramesAreCopied {
                     video.copiedLayout = VideoPlanes.Layout(of: format)
                 }
 
@@ -61,8 +61,7 @@ extension MediaPlayback {
                     tolerance: target.tolerance
                 )
 
-                releaseOutput(pending, of: video, shows: use != .drop)
-                video.pendingOutput = nil
+                releasePendingOutput(of: video, shows: use != .drop)
                 if use != .drop {
                     shownFrame = pending.microseconds
                 }
@@ -78,8 +77,7 @@ extension MediaPlayback {
                 if pending.microseconds <= now.saturatingAdding(4_000) {
                     // A frame more than a few frames late is dropped instead of shown.
                     let isLate = pending.microseconds < now.saturatingSubtracting(70_000)
-                    releaseOutput(pending, of: video, shows: !isLate)
-                    video.pendingOutput = nil
+                    releasePendingOutput(of: video, shows: !isLate)
                     if !isLate {
                         shownFrame = pending.microseconds
                     }
@@ -97,37 +95,23 @@ extension MediaPlayback {
         return progressed
     }
 
-    /// Releases a pending output buffer, showing its frame when `shows`: rendered to the image reader, or copied for
-    /// the layer where the decoder has no surface.
-    private func releaseOutput(
-        _ output: (index: Int, microseconds: Int64, byteOffset: Int),
-        of video: Decoder,
-        shows: Bool
-    ) {
-        if shows, !video.rendersToWindow, let frame = copyFrame(output, of: video) {
+    /// Releases the pending output buffer, showing its frame when `shows`: rendered to the image reader, or copied for
+    /// the layer where frames are copied.
+    private func releasePendingOutput(of video: Decoder, shows: Bool) {
+        guard let output = video.pendingOutput else {
+            return
+        }
+
+        video.pendingOutput = nil
+        let copies = Self.videoFramesAreCopied
+        if shows, copies, let layout = video.copiedLayout,
+           let frame = VideoPlanes(output: output.index, of: video.codec, byteOffset: output.byteOffset, layout: layout)
+        {
             shared.withLock { $0.copiedFrame = frame }
             onMain { $0.onFrame?() }
         }
 
-        _ = AMediaCodec_releaseOutputBuffer(video.codec, output.index, shows && video.rendersToWindow)
-    }
-
-    private func copyFrame(
-        _ output: (index: Int, microseconds: Int64, byteOffset: Int),
-        of video: Decoder
-    ) -> VideoPlanes? {
-        var capacity = 0
-        guard
-            let layout = video.copiedLayout,
-            let buffer = AMediaCodec_getOutputBuffer(video.codec, output.index, &capacity),
-            output.byteOffset >= 0,
-            output.byteOffset <= capacity
-        else {
-            return nil
-        }
-
-        let data = UnsafeBufferPointer(start: buffer + output.byteOffset, count: capacity - output.byteOffset)
-        return VideoPlanes(copying: data, layout: layout)
+        _ = AMediaCodec_releaseOutputBuffer(video.codec, output.index, shows && !copies)
     }
 }
 #endif

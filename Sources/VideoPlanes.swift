@@ -3,19 +3,14 @@ import CAndroidMedia
 
 /// A decoded YUV 4:2:0 picture copied from a decoder's output buffer.
 struct VideoPlanes: Sendable {
-    let width: Int
-    let height: Int
-    let chromaWidth: Int
-    let chromaHeight: Int
-    /// The visible part of the `width` x `height` image.
-    let picture: CropRect
+    let layout: Layout
     let luma: [UInt8]
     let chroma: Chroma
 
     /// The chroma as the decoder laid it out, so each plane is copied a row at a time.
     enum Chroma: Sendable {
-        /// Cb, Cr pairs, as NV12 holds them.
-        case interleaved([UInt8])
+        /// Cb, Cr pairs as NV12 holds them, or Cr, Cb pairs as NV21 does.
+        case interleaved([UInt8], crIsFirst: Bool)
         /// Cb, then Cr, each a plane of its own, as I420 holds them.
         case planar(cb: [UInt8], cr: [UInt8])
     }
@@ -24,9 +19,27 @@ struct VideoPlanes: Sendable {
     struct Layout: Sendable {
         let width: Int
         let height: Int
+        /// The visible part of the `width` x `height` image.
         let picture: CropRect
-        /// Luma, Cb and Cr.
-        let planes: [PlaneLayout]
+        let luma: PlaneLayout
+        let cb: PlaneLayout
+        let cr: PlaneLayout
+
+        var chromaWidth: Int { (width + 1) / 2 }
+        var chromaHeight: Int { (height + 1) / 2 }
+
+        /// The first chroma plane, when Cb and Cr alternate in one plane, whichever comes first.
+        var interleavedChroma: PlaneLayout? {
+            guard cb.pixelStride == 2, cr.pixelStride == 2, cb.rowStride == cr.rowStride else {
+                return nil
+            }
+
+            let first = cb.offset < cr.offset ? cb : cr
+            let second = cb.offset < cr.offset ? cr : cb
+            return second.offset == first.offset + 1
+                ? PlaneLayout(offset: first.offset, rowStride: first.rowStride, pixelStride: 1)
+                : nil
+        }
 
         /// Nil unless the format describes an 8-bit YUV 4:2:0 buffer.
         init?(of format: OpaquePointer) {
@@ -40,7 +53,7 @@ struct VideoPlanes: Sendable {
 
             self.width = width
             self.height = height
-            self.planes = planes
+            (luma, cb, cr) = planes
 
             // The format's crop is inclusive.
             var left: Int32 = 0
@@ -54,7 +67,11 @@ struct VideoPlanes: Sendable {
 
         /// The planes `MediaImage2` describes in the format's image data, or the planes of a planar or semi-planar
         /// color format with the format's stride and slice height.
-        private static func planes(describedBy format: OpaquePointer, width: Int, height: Int) -> [PlaneLayout]? {
+        private static func planes(
+            describedBy format: OpaquePointer,
+            width: Int,
+            height: Int
+        ) -> (PlaneLayout, PlaneLayout, PlaneLayout)? {
             var data: UnsafeMutableRawPointer?
             var size = 0
             if AMediaFormat_getBuffer(format, MediaFormatKey.imageData, &data, &size), let data {
@@ -64,28 +81,31 @@ struct VideoPlanes: Sendable {
             let stride = mediaFormatInteger(format, MediaFormatKey.stride) ?? width
             let sliceHeight = mediaFormatInteger(format, MediaFormatKey.sliceHeight) ?? height
             let chromaStart = stride * sliceHeight
+            let luma = PlaneLayout(offset: 0, rowStride: stride, pixelStride: 1)
             switch mediaFormatInteger(format, MediaFormatKey.colorFormat) {
-            case semiPlanarColorFormat:
-                return [
-                    PlaneLayout(offset: 0, rowStride: stride, pixelStride: 1),
+            case ColorFormat.semiPlanar:
+                return (
+                    luma,
                     PlaneLayout(offset: chromaStart, rowStride: stride, pixelStride: 2),
-                    PlaneLayout(offset: chromaStart + 1, rowStride: stride, pixelStride: 2),
-                ]
-            case planarColorFormat:
+                    PlaneLayout(offset: chromaStart + 1, rowStride: stride, pixelStride: 2)
+                )
+            case ColorFormat.planar:
                 let chromaStride = stride / 2
                 let crStart = chromaStart + chromaStride * (sliceHeight / 2)
-                return [
-                    PlaneLayout(offset: 0, rowStride: stride, pixelStride: 1),
+                return (
+                    luma,
                     PlaneLayout(offset: chromaStart, rowStride: chromaStride, pixelStride: 1),
-                    PlaneLayout(offset: crStart, rowStride: chromaStride, pixelStride: 1),
-                ]
+                    PlaneLayout(offset: crStart, rowStride: chromaStride, pixelStride: 1)
+                )
             default:
                 return nil
             }
         }
 
         /// The planes of an 8-bit YUV `MediaImage2`, as frameworks/native's `media/hardware/VideoAPI.h` lays it out.
-        private static func planes(ofMediaImage image: UnsafeRawBufferPointer) -> [PlaneLayout]? {
+        private static func planes(
+            ofMediaImage image: UnsafeRawBufferPointer
+        ) -> (PlaneLayout, PlaneLayout, PlaneLayout)? {
             let planeStart = 24
             let planeSize = 20
             guard image.count >= planeStart + 3 * planeSize else {
@@ -100,14 +120,16 @@ struct VideoPlanes: Sendable {
                 return nil
             }
 
-            return (0 ..< 3).map { plane in
-                let start = planeStart + plane * planeSize
+            func plane(_ index: Int) -> PlaneLayout {
+                let start = planeStart + index * planeSize
                 return PlaneLayout(
                     offset: Int(image.loadUnaligned(fromByteOffset: start, as: UInt32.self)),
                     rowStride: Int(image.loadUnaligned(fromByteOffset: start + 8, as: Int32.self)),
                     pixelStride: Int(image.loadUnaligned(fromByteOffset: start + 4, as: Int32.self))
                 )
             }
+
+            return (plane(0), plane(1), plane(2))
         }
     }
 
@@ -117,42 +139,44 @@ struct VideoPlanes: Sendable {
         let pixelStride: Int
     }
 
-    /// The planes of `buffer`, a decoder's output laid out as `layout` says. Nil when it has fewer bytes than that.
-    init?(copying buffer: UnsafeBufferPointer<UInt8>, layout: Layout) {
-        width = layout.width
-        height = layout.height
-        chromaWidth = (width + 1) / 2
-        chromaHeight = (height + 1) / 2
-        picture = layout.picture
-
-        let lumaPlane = Plane(of: buffer, layout: layout.planes[0])
-        let cbPlane = Plane(of: buffer, layout: layout.planes[1])
-        let crPlane = Plane(of: buffer, layout: layout.planes[2])
+    /// The planes of the decoder's output buffer `index`, whose data starts `byteOffset` bytes in.
+    init?(output index: Int, of codec: OpaquePointer, byteOffset: Int, layout: Layout) {
+        var capacity = 0
         guard
-            width > 0,
-            height > 0,
-            lumaPlane.layout.pixelStride == 1,
-            lumaPlane.holds(width: width, height: height),
+            let buffer = AMediaCodec_getOutputBuffer(codec, index, &capacity),
+            byteOffset >= 0,
+            byteOffset <= capacity
+        else {
+            return nil
+        }
+
+        let data = UnsafeBufferPointer(start: buffer + byteOffset, count: capacity - byteOffset)
+        self.init(copying: data, layout: layout)
+    }
+
+    /// The planes of `buffer`, laid out as `layout` says. Nil when it has fewer bytes than that.
+    init?(copying buffer: UnsafeBufferPointer<UInt8>, layout: Layout) {
+        let chromaWidth = layout.chromaWidth
+        let chromaHeight = layout.chromaHeight
+        let lumaPlane = Plane(buffer: buffer, layout: layout.luma)
+        let cbPlane = Plane(buffer: buffer, layout: layout.cb)
+        let crPlane = Plane(buffer: buffer, layout: layout.cr)
+        guard
+            layout.width > 0,
+            layout.height > 0,
+            layout.luma.pixelStride == 1,
+            lumaPlane.holds(width: layout.width, height: layout.height),
             cbPlane.holds(width: chromaWidth, height: chromaHeight),
             crPlane.holds(width: chromaWidth, height: chromaHeight)
         else {
             return nil
         }
 
-        luma = lumaPlane.copy(width: width, height: height)
-        let cb = cbPlane.layout
-        let cr = crPlane.layout
-        let isInterleavedInCbCrOrder = cb.pixelStride == 2 && cr.pixelStride == 2 && cr.offset == cb.offset + 1
-            && cr.rowStride == cb.rowStride
-        if isInterleavedInCbCrOrder {
-            let pairsLayout = PlaneLayout(
-                offset: cbPlane.layout.offset,
-                rowStride: cbPlane.layout.rowStride,
-                pixelStride: 1
-            )
-
-            let pairs = Plane(of: buffer, layout: pairsLayout)
-            chroma = .interleaved(pairs.copy(width: chromaWidth * 2, height: chromaHeight))
+        self.layout = layout
+        luma = lumaPlane.copy(width: layout.width, height: layout.height)
+        if let interleaved = layout.interleavedChroma {
+            let pairs = Plane(buffer: buffer, layout: interleaved).copy(width: chromaWidth * 2, height: chromaHeight)
+            chroma = .interleaved(pairs, crIsFirst: layout.cr.offset < layout.cb.offset)
         } else {
             chroma = .planar(
                 cb: cbPlane.copy(width: chromaWidth, height: chromaHeight),
@@ -162,20 +186,20 @@ struct VideoPlanes: Sendable {
     }
 }
 
-/// `MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar`, I420.
-private let planarColorFormat = 19
-/// `MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar`, NV12.
-private let semiPlanarColorFormat = 21
+/// The `MediaCodecInfo.CodecCapabilities` color formats of raw video buffers.
+enum ColorFormat {
+    /// `COLOR_FormatYUV420Flexible`, which every video decoder gives as buffers.
+    static let flexibleYUV: Int32 = 0x7F42_0888
+    /// `COLOR_FormatYUV420Planar`, I420.
+    static let planar = 19
+    /// `COLOR_FormatYUV420SemiPlanar`, NV12.
+    static let semiPlanar = 21
+}
 
 /// One plane of a decoder's output buffer, valid while the buffer is.
 private struct Plane {
     let buffer: UnsafeBufferPointer<UInt8>
     let layout: VideoPlanes.PlaneLayout
-
-    init(of buffer: UnsafeBufferPointer<UInt8>, layout: VideoPlanes.PlaneLayout) {
-        self.buffer = buffer
-        self.layout = layout
-    }
 
     /// Whether the buffer has a byte for every pixel of a `width` x `height` plane.
     func holds(width: Int, height: Int) -> Bool {

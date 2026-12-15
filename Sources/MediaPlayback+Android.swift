@@ -193,9 +193,6 @@ final class MediaPlayback: Sendable {
         return isPresent
     }()
 
-    /// `MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible`, which every video decoder gives as buffers.
-    static let flexibleYUVColorFormat: Int32 = 0x7F42_0888
-
     /// The color signaling of the decoded video.
     var videoColor: VideoColor { shared.withLock { $0.videoColor } }
 }

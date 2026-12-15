@@ -1,5 +1,5 @@
 #version 450
-// One triangle covering the target.
+// One triangle covering the target. A copy of video.vert, as shaders compile in vertex and fragment pairs.
 // The texture coordinates span the decoded frame's crop rectangle.
 
 layout(push_constant) uniform Crop {

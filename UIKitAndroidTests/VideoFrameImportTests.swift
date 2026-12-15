@@ -25,17 +25,14 @@ struct VideoFrameImportTests {
         #expect(await importer.importCount == 0)
     }
 
-    /// A decoder without a surface gives flexible YUV buffers, whose layout its output format describes.
-    @Test func copiedFramesReachTheEnd() throws {
-        let (frameCount, reachedEnd, _) = try copyFrames()
+    /// A decoder without a surface gives flexible YUV buffers, whose layout its output format describes. Converting
+    /// their copied planes gives the picture the sampler's conversion of an import gives.
+    @Test func copiedFramesShowTheImportedPicture() async throws {
+        let (frameCount, reachedEnd, copiedPicture) = try copyFrames()
         #expect(reachedEnd)
         #expect(frameCount > 6)
-    }
 
-    /// Converting copied planes gives the picture the sampler's conversion of an import gives.
-    @Test func copiedPlanesShowTheImportedPicture() async throws {
         let importedPicture = try await importFrames().firstPicture
-        let copiedPicture = try copyFrames().firstPicture
         let imported = try #require(importedPicture)
         let copied = try #require(copiedPicture)
         #expect(imported.count == copied.count)
@@ -126,7 +123,7 @@ struct VideoFrameImportTests {
 
         _ = AMediaExtractor_selectTrack(extractor.extractor, track.index)
         let configured = videoFormat.withFormat {
-            AMediaFormat_setInt32($0, MediaFormatKey.colorFormat, MediaPlayback.flexibleYUVColorFormat)
+            AMediaFormat_setInt32($0, MediaFormatKey.colorFormat, ColorFormat.flexibleYUV)
             return AMediaCodec_configure(codec, $0, nil, nil, 0)
         }
 
@@ -163,18 +160,10 @@ struct VideoFrameImportTests {
                 continue
             }
 
-            var capacity = 0
-            let buffer = try #require(AMediaCodec_getOutputBuffer(codec, Int(index), &capacity))
-            let byteOffset = Int(bufferInfo.offset)
-            let data = UnsafeBufferPointer(start: buffer + byteOffset, count: capacity - byteOffset)
             let currentLayout = try #require(layout)
-            let planes = try #require(VideoPlanes(copying: data, layout: currentLayout))
-            let frame = VideoFrame(
-                pixels: .planes(planes, color: VideoColor()),
-                picture: planes.picture,
-                width: Int32(planes.width),
-                height: Int32(planes.height)
-            )
+            let byteOffset = Int(bufferInfo.offset)
+            let planes = VideoPlanes(output: Int(index), of: codec, byteOffset: byteOffset, layout: currentLayout)
+            let frame = VideoFrame(planes: try #require(planes), color: VideoColor())
 
             frameCount += 1
             try device.beginFrame()

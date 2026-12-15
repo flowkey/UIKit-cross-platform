@@ -96,15 +96,19 @@ final class VideoFrameConverter {
                 return
             }
 
-            // Interleaved chroma fills both chroma slots, and the shader reads Cb from its red channel.
-            let chromaIsInterleaved = textures.count == 2
-            let chromaTextures = chromaIsInterleaved ? [textures[1], textures[1]] : [textures[1], textures[2]]
+            // The shader's chroma order: Cb and Cr planes, Cb, Cr pairs, or Cr, Cb pairs. Pairs fill both chroma slots.
+            let chromaOrder: Float = switch planes.chroma {
+            case .planar: 0
+            case .interleaved(_, crIsFirst: false): 1
+            case .interleaved(_, crIsFirst: true): 2
+            }
+
             let conversion = color.ycbcrToRGB(pictureHeight: frame.pictureHeight)
             draw(
                 into: target,
                 with: pipeline,
-                textures: [textures[0]] + chromaTextures,
-                uniforms: [frame.crop] + conversion + [SIMD4(chromaIsInterleaved ? 1 : 0, 0, 0, 0)]
+                textures: [textures[0], textures[1], textures[textures.count - 1]],
+                uniforms: [frame.crop] + conversion + [SIMD4(chromaOrder, 0, 0, 0)]
             )
         }
     }
@@ -175,17 +179,18 @@ final class VideoFrameConverter {
 
     /// Uploads `planes` into the plane textures, made again when the planes' sizes or layout change.
     private func upload(_ planes: VideoPlanes) -> [VulkanTexture]? {
+        let layout = planes.layout
         let uploads: [(pixels: [UInt8], width: Int, height: Int, format: GPUTextureFormat)] = switch planes.chroma {
-        case .interleaved(let pairs):
+        case .interleaved(let pairs, _):
             [
-                (planes.luma, planes.width, planes.height, .alpha8Unorm),
-                (pairs, planes.chromaWidth, planes.chromaHeight, .luminanceAlpha8Unorm),
+                (planes.luma, layout.width, layout.height, .alpha8Unorm),
+                (pairs, layout.chromaWidth, layout.chromaHeight, .luminanceAlpha8Unorm),
             ]
         case .planar(let cb, let cr):
             [
-                (planes.luma, planes.width, planes.height, .alpha8Unorm),
-                (cb, planes.chromaWidth, planes.chromaHeight, .alpha8Unorm),
-                (cr, planes.chromaWidth, planes.chromaHeight, .alpha8Unorm),
+                (planes.luma, layout.width, layout.height, .alpha8Unorm),
+                (cb, layout.chromaWidth, layout.chromaHeight, .alpha8Unorm),
+                (cr, layout.chromaWidth, layout.chromaHeight, .alpha8Unorm),
             ]
         }
 

@@ -4,11 +4,7 @@ internal import GPUCoreVulkan
 
 /// Takes the decoder's images from `reader` and imports their hardware buffers as textures, which it owns and destroys.
 ///
-/// Drivers that import hardware buffers through MediaTek's `libgpu_aux` crash when imports and destructions overlap on
-/// several threads, or when a buffer is imported while an earlier import of it lives. A similar crash in an import:
-/// https://github.com/flutter/flutter/issues/176779
-///
-/// So every import and destruction runs in this actor, and an imported texture never leaves it: a frame samples a
+/// Every import and destruction runs in this actor, and an imported texture never leaves it: a frame samples a
 /// borrowed texture instead. The import is destroyed before its image goes back to the decoder, which hands the buffer
 /// out again only after that.
 actor VideoFrameImporter {
@@ -156,10 +152,11 @@ private final class ImportedImage {
     }
 }
 
-/// An imported image for frames to draw, through a texture borrowed from its import.
+/// A decoded image for frames to draw, through a texture borrowed from its import, or from planes copied from the
+/// decoder.
 ///
-/// The GPU may sample the texture until every frame that drew it has finished, so the frame is kept that long, and
-/// its import is released only once the frame is gone.
+/// The GPU may sample an imported texture until every frame that drew it has finished, so the frame is kept that
+/// long, and its import is released only once the frame is gone.
 final class VideoFrame {
     struct ID: Hashable, Sendable {
         let value: Int
@@ -178,6 +175,15 @@ final class VideoFrame {
     let crop: SIMD4<Float>
     let pictureWidth: Int
     let pictureHeight: Int
+
+    convenience init(planes: VideoPlanes, color: VideoColor) {
+        self.init(
+            pixels: .planes(planes, color: color),
+            picture: planes.layout.picture,
+            width: Int32(planes.layout.width),
+            height: Int32(planes.layout.height)
+        )
+    }
 
     init(pixels: Pixels, picture: CropRect, width: Int32, height: Int32) {
         self.pixels = pixels

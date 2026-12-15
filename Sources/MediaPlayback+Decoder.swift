@@ -11,9 +11,8 @@ extension MediaPlayback {
         var outputEnded = false
         /// A dequeued output buffer waiting for its presentation time, and where its data starts.
         var pendingOutput: (index: Int, microseconds: Int64, byteOffset: Int)?
-        /// Whether the decoder renders its frames to a surface. A video decoder without one has its frames copied.
-        let rendersToWindow: Bool
-        /// How the video decoder's output buffers hold a picture, once its output format is known.
+        /// How the video decoder's output buffers hold a picture, once its output format is known, where frames are
+        /// copied.
         var copiedLayout: VideoPlanes.Layout?
         /// Microseconds past which the decoder's output goes on, for deciding whether a seek can decode forward.
         ///
@@ -50,7 +49,6 @@ extension MediaPlayback {
             }
 
             self.codec = codec
-            rendersToWindow = window != nil
         }
 
         func flush() {
@@ -163,7 +161,7 @@ extension MediaPlayback {
 
         /// When that seek started, and the frame on screen then.
         var videoSeekStart: (nanoseconds: Int64, shownFrame: Int64?)?
-        /// The time of the video frame last rendered into the reader.
+        /// The time of the video frame last shown, rendered into the reader or copied.
         var shownVideoFrame: Int64?
         var isWaiting = false
         var reportedEnd = false

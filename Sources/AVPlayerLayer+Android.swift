@@ -18,7 +18,7 @@ public final class AVPlayerLayer: CALayer {
     public var player: AVPlayer? {
         didSet {
             oldValue?.frameObserver = nil
-            player?.frameObserver = { [weak self] in self?.importNewestImage() }
+            player?.frameObserver = { [weak self] in self?.takeNewestFrame() }
 
             targets.removeAll()
             frameTextures = VideoFrameTextures()
