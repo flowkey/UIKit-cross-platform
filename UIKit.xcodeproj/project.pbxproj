@@ -1668,8 +1668,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/flowkey/GPUCore.git";
 			requirement = {
-				kind = exactVersion;
-				version = 0.1.0;
+				kind = revision;
+				revision = b904b99914ef971784b42561844efd668899a8d2;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
