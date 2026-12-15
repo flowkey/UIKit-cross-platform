@@ -107,7 +107,7 @@ extension MediaPlayback {
         print("A new video decoder is made, as \(reason)")
         let decodedUpTo = decoding.video?.decodedUpTo ?? 0
         decoding.video = nil
-        decoding.video = decoding.videoFormat.flatMap { makeDecoder($0, decoding.imageReader?.window) }
+        decoding.video = decoding.videoFormat.flatMap { $0.withFormat { makeDecoder($0, decoding.imageReader?.window) } }
         decoding.video?.decodedUpTo = decodedUpTo
         // As a flushed one, it takes its output to start at its first packet.
         decoding.video?.flush()

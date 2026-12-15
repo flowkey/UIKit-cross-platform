@@ -19,17 +19,30 @@ extension MediaPlayback {
             _ = AMediaExtractor_selectTrack(extractor.extractor, track.index)
         }
 
-        let videoSize = videoTrack.flatMap { self.videoSize(of: $0) }
-        let imageReader = videoSize.flatMap { makeImageReader(width: $0.width, height: $0.height) }
+        let durationMicroseconds = extractor.tracks.lazy.map { $0.durationMicroseconds }.max() ?? 0
+        let videoSize = videoTrack.flatMap { extractor.format(of: $0) }.flatMap { self.videoSize(of: $0) }
+        let copiesVideoFrames = Self.videoFramesAreCopied && videoSize != nil
+        let imageReader = copiesVideoFrames
+            ? nil
+            : videoSize.flatMap { makeImageReader(width: $0.width, height: $0.height) }
         if let videoSize {
             let size = CGSize(width: CGFloat(videoSize.width), height: CGFloat(videoSize.height))
             onMain { $0.onVideoSize?(size) }
         }
 
+        let decodesVideo = imageReader != nil || copiesVideoFrames
+        let videoFormat = decodesVideo ? videoTrack.flatMap { extractor.format(of: $0) } : nil
+        if copiesVideoFrames {
+            videoFormat?.withFormat {
+                AMediaFormat_setInt32($0, MediaFormatKey.colorFormat, ColorFormat.flexibleYUV)
+            }
+        }
+
         shared.withLock {
-            $0.extractor = extractor
-            $0.videoFormat = imageReader == nil ? nil : videoTrack?.format
-            $0.audioFormat = audioTrack?.format
+            $0.videoFormat = videoFormat
+            $0.audioFormat = audioTrack.flatMap { extractor.format(of: $0) }
+            $0.hasAudio = $0.audioFormat != nil
+            $0.durationMicroseconds = durationMicroseconds
             $0.imageReader = imageReader
             $0.formatsAreKnown = true
         }
@@ -89,10 +102,10 @@ extension MediaPlayback {
         }
     }
 
-    private func videoSize(of videoTrack: MediaExtractor.Track) -> (width: Int, height: Int)? {
+    private func videoSize(of videoFormat: MediaFormat) -> (width: Int, height: Int)? {
         guard
-            let width = mediaFormatInteger(videoTrack.format, AMEDIAFORMAT_KEY_WIDTH),
-            let height = mediaFormatInteger(videoTrack.format, AMEDIAFORMAT_KEY_HEIGHT)
+            let width = videoFormat.withFormat({ mediaFormatInteger($0, MediaFormatKey.width) }),
+            let height = videoFormat.withFormat({ mediaFormatInteger($0, MediaFormatKey.height) })
         else {
             return nil
         }

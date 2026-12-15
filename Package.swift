@@ -11,7 +11,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/SwiftAndroid/swift-jni", from: "3.0.0"),
         .package(path: "./SDL"),
-        .package(url: "https://github.com/flowkey/GPUCore.git", revision: "9355c797eb47f4c4fed9b0d7045bc0a42fb97402"),
+        .package(url: "https://github.com/flowkey/GPUCore.git", exact: "0.2.0"),
     ],
     targets: [
         .target(
@@ -64,5 +64,5 @@ let package = Package(
             ]
         ),
     ],
-    swiftLanguageModes: [.v5]
+    swiftLanguageModes: [.v6]
 )

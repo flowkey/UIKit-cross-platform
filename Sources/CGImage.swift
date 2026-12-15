@@ -2,9 +2,9 @@ internal import SDL
 internal import GPUCore
 internal import Cstb_image
 
-public class CGImage {
+public final class CGImage: Sendable {
     /// Nil without a GPU device, as in unit tests.
-    private(set) var texture: GPUPlatformDevice.Texture? {
+    @MainActor private(set) var texture: GPUPlatformDevice.Texture? {
         didSet { Task { @MainActor in CALayer.layerTreeIsDirty = true } }
     }
 
@@ -14,12 +14,12 @@ public class CGImage {
     public let width: Int
     public let height: Int
     public let bitsPerPixel: Int
-    public private(set) var alphaInfo: CGImageAlphaInfo
+    public let alphaInfo: CGImageAlphaInfo
     let format: GPUTextureFormat
 
     /// Whether the texture holds premultiplied colors, drawn as such.
     var isPremultiplied: Bool { alphaInfo == .premultipliedLast }
-    private(set) var samplerFilter: GPUSamplerFilter = .linear
+    @MainActor private(set) var samplerFilter: GPUSamplerFilter = .linear
 
     @MainActor
     init?(

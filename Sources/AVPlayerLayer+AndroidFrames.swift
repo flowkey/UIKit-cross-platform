@@ -4,98 +4,35 @@ internal import GPUCoreVulkan
 import CAndroidMedia
 
 extension AVPlayerLayer {
-    /// Has `renderer`'s frame draw the decoder's newest image into the next texture, if no frame has drawn it yet.
+    /// Has `renderer`'s frame draw the decoder's newest frame into the next texture, if no frame has drawn it.
     ///
     /// Returns that texture, which the frame's layer passes can show. Nil when there is no image to draw.
     /// An image stays undrawn until a frame's pass draws it, so a frame that is never drawn doesn't lose it.
     func takeLatestFrame(into renderer: GPURenderer) -> VulkanTexture? {
-        guard let imageReader = player?.playback?.imageReader, let converter = videoFrameConverter() else {
-            return nil
+        // The decoder may have reported images while an import was pending.
+        importNewestImage()
+        if let playback = player?.playback, let planes = playback.takeCopiedFrame() {
+            frameTextures.undrawnFrame = videoFrameConverter()?.frame(uploading: planes, color: playback.videoColor)
+            playback.recycle(planes)
         }
 
-        var newestImage: OpaquePointer?
-        if
-            !frameTextures.importIsPending,
-            AImageReader_acquireLatestImage(imageReader.reader, &newestImage) == AMEDIA_OK,
-            let newestImage
-        {
-            undrawnImage = AcquiredImage(image: newestImage, reader: imageReader)
-            frameTextures.imageWasTaken()
-        }
-
-        guard let ownedImage = undrawnImage else {
-            return nil
-        }
-
-        let image = ownedImage.image
-
-        var buffer: OpaquePointer?
-        var width: Int32 = 0
-        var height: Int32 = 0
         guard
-            AImage_getHardwareBuffer(image, &buffer) == AMEDIA_OK,
-            let buffer,
-            AImage_getWidth(image, &width) == AMEDIA_OK,
-            AImage_getHeight(image, &height) == AMEDIA_OK,
-            width > 0,
-            height > 0
+            let converter,
+            let frame = frameTextures.undrawnFrame,
+            let target = nextTarget(width: frame.pictureWidth, height: frame.pictureHeight, device: converter.device)
         else {
             return nil
         }
-
-        let crop = pictureCrop(of: image, width: width, height: height)
-        let pictureWidth = Int(crop.right - crop.left)
-        let pictureHeight = Int(crop.bottom - crop.top)
-        let color = player?.playback?.videoColor ?? .init()
-        guard
-            let format = converter.format(of: buffer, color: color, pictureHeight: pictureHeight),
-            let pipeline = converter.pipeline(for: format)
-        else {
-            return nil
-        }
-
-        let textures = frameTextures.texture(
-            of: ownedImage,
-            buffer: buffer,
-            width: Int(width),
-            height: Int(height),
-            converter: converter,
-            pipeline: pipeline
-        )
-
-        let target = nextTarget(width: pictureWidth, height: pictureHeight, device: converter.device)
-        guard let (frame, keptTextureToCheck) = textures, let target else {
-            return nil
-        }
-
-        let textureCrop = SIMD4<Float>(
-            Float(crop.left) / Float(width),
-            Float(crop.top) / Float(height),
-            Float(pictureWidth) / Float(width),
-            Float(pictureHeight) / Float(height)
-        )
 
         // A frame that is never drawn drops its passes, so the target becomes the shown one only once its pass runs.
         renderer.frame.externalPasses.append { [weak self] in
-            withExtendedLifetime(ownedImage) {
-                converter.draw(frame, crop: textureCrop, into: target, with: pipeline)
-            }
-
+            converter.draw(frame, into: target)
             guard let self else {
                 return
             }
 
-            frameTextures.didDraw(
-                frame,
-                of: ownedImage,
-                keptTextureToCheck: keptTextureToCheck,
-                crop: textureCrop,
-                converter: converter,
-                pipeline: pipeline
-            )
-
-            if undrawnImage === ownedImage {
-                undrawnImage = nil
+            if frameTextures.undrawnFrame === frame {
+                frameTextures.undrawnFrame = nil
             }
 
             if targets.isEmpty {
@@ -109,6 +46,26 @@ extension AVPlayerLayer {
         return target
     }
 
+    /// Starts importing the decoder's newest image, unless an import is pending.
+    ///
+    /// A copied frame only asks for a redraw. It is uploaded when a frame is drawn, so none pile up while nothing is.
+    func importNewestImage() {
+        guard !frameTextures.importIsPending, let playback = player?.playback else {
+            return
+        }
+
+        guard let imageReader = playback.imageReader else {
+            CALayer.layerTreeIsDirty = true
+            return
+        }
+
+        guard let converter = videoFrameConverter() else {
+            return
+        }
+
+        frameTextures.startImport(from: imageReader, color: playback.videoColor, converter: converter)
+    }
+
     /// The layer's converter, made on the screen's device the first time a frame is shown.
     private func videoFrameConverter() -> VideoFrameConverter? {
         if converter == nil, let device = GPU.device {
@@ -116,14 +73,6 @@ extension AVPlayerLayer {
         }
 
         return converter
-    }
-
-    /// The picture in `image`, or all of it when the decoder reports no crop that fits.
-    private func pictureCrop(of image: OpaquePointer, width: Int32, height: Int32) -> CropRect {
-        var crop = AImageCropRect()
-        let hasCrop = AImage_getCropRect(image, &crop) == AMEDIA_OK
-        let decoderCrop = CropRect(left: crop.left, top: crop.top, right: crop.right, bottom: crop.bottom)
-        return CropRect.picture(croppedTo: hasCrop ? decoderCrop : nil, width: width, height: height)
     }
 
     /// The texture the next frame is drawn into, all made again when the picture's size changes.
@@ -144,22 +93,6 @@ extension AVPlayerLayer {
         }
 
         return targets.isEmpty ? nil : targets[nextTargetIndex]
-    }
-}
-
-/// An image taken from the decoder's reader, given back when the last reference goes.
-final class AcquiredImage {
-    let image: OpaquePointer
-    /// Kept so the reader outlives its image.
-    private let reader: VideoImageReader
-
-    init(image: OpaquePointer, reader: VideoImageReader) {
-        self.image = image
-        self.reader = reader
-    }
-
-    deinit {
-        AImage_delete(image)
     }
 }
 #endif

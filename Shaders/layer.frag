@@ -71,6 +71,8 @@ void main() {
             // It is 50% on the edge, gone `shape.y` outside it and full `shape.y` inside it.
             float blur = max(shape.y, 1e-5);
             coverage = 1.0 - smoothstep(-blur, blur, shapeDistance());
+            // Inverted, the blurred shape is a soft hole in the quad: a shadowPath with a reversed rounded rect inside it.
+            if ((mode & 64u) != 0u) { coverage = 1.0 - coverage; }
         }
         float alpha = color.a * coverage;
         result = vec4(color.rgb * alpha, alpha);

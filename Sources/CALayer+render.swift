@@ -84,15 +84,27 @@ extension CALayer {
         // It follows `shadowPath` when set, in the layer's coordinates, and the layer's rounded bounds otherwise.
         let shadowAlpha = shadowColor == nil ? 0 : shadowOpacity * opacity
         if let shadowColor, shadowAlpha > 0.01 {
+            let shadowOffsetPoint = CGPoint(x: shadowOffset.width, y: shadowOffset.height)
             let shadowPathRect = shadowPath?.boundingBox.offsetBy(deltaFromAnchorPointToOrigin)
-            let shadowShape = shadowPathRect ?? renderedBoundsRelativeToAnchorPoint
-            renderer.shadow(
-                shadowShape.offsetBy(CGPoint(x: shadowOffset.width, y: shadowOffset.height)),
-                color: shadowColor.withAlphaComponent(CGFloat(shadowAlpha)),
-                cornerRadius: shadowPath?.cornerRadius ?? cornerRadius,
-                maskedCorners: shadowPath == nil ? maskedCorners : .all,
-                blurRadius: shadowRadius
-            )
+            let shadowShape = (shadowPathRect ?? renderedBoundsRelativeToAnchorPoint).offsetBy(shadowOffsetPoint)
+            if let hole = shadowPath?.hole {
+                renderer.shadow(
+                    hole.rect.offsetBy(deltaFromAnchorPointToOrigin + shadowOffsetPoint),
+                    color: shadowColor.withAlphaComponent(CGFloat(shadowAlpha)),
+                    cornerRadius: hole.cornerRadius,
+                    maskedCorners: .all,
+                    blurRadius: shadowRadius,
+                    cutOutOf: shadowShape
+                )
+            } else {
+                renderer.shadow(
+                    shadowShape,
+                    color: shadowColor.withAlphaComponent(CGFloat(shadowAlpha)),
+                    cornerRadius: shadowPath?.cornerRadius ?? cornerRadius,
+                    maskedCorners: shadowPath == nil ? maskedCorners : .all,
+                    blurRadius: shadowRadius
+                )
+            }
         }
 
         if let backgroundColor {

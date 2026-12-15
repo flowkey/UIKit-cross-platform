@@ -18,7 +18,7 @@ private func listFiles(inDirectory subpath: String) throws -> [String] {
     return try jni.call("list", on: assetManager, with: [subpath])
 }
 
-public struct Bundle {
+public struct Bundle: Sendable {
     public init(for: Any.Type) {}
 
     public func paths(forResourcesOfType ext: String?, inDirectory subpath: String?) -> [String] {
@@ -38,6 +38,11 @@ public struct Bundle {
         } else {
             return filename + "." + ext
         }
+    }
+
+    /// The resource's path inside the app's assets.
+    public func url(forResource name: String, withExtension ext: String) -> CFURL? {
+        path(forResource: name, ofType: ext)
     }
 }
 #endif

@@ -37,13 +37,14 @@ class UIApplication_NSNotificationTests: XCTestCase {
 }
 
 private extension XCTestCase {
+    @MainActor
     func expectation(forNotification name: UIKit.Notification.Name) {
         let promise = self.expectation(description: "Expectation for \(name.rawValue)")
         let observer = UIKit.NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { notification in
             promise.fulfill()
         }
 
-        self.addTeardownBlock {
+        self.addTeardownBlock { @MainActor in
             UIKit.NotificationCenter.default.removeObserver(observer)
         }
     }

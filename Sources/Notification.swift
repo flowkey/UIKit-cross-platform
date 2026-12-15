@@ -9,7 +9,7 @@ public struct Notification {
 }
 
 extension Notification {
-    public struct Name: Hashable {
+    public struct Name: Hashable, Sendable {
         public let rawValue: String
 
         public init(rawValue: String) {

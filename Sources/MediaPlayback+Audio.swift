@@ -31,9 +31,9 @@ extension MediaPlayback {
                 index == Int(AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED),
                 let format = AMediaCodec_getOutputFormat(audio.codec)
             {
-                audioState.channelCount = mediaFormatInteger(format, AMEDIAFORMAT_KEY_CHANNEL_COUNT) ?? 2
-                audioState.sampleRate = mediaFormatInteger(format, AMEDIAFORMAT_KEY_SAMPLE_RATE) ?? 44100
-                let encoding = mediaFormatInteger(format, AMEDIAFORMAT_KEY_PCM_ENCODING) ?? PCMEncoding.int16.rawValue
+                audioState.channelCount = mediaFormatInteger(format, MediaFormatKey.channelCount) ?? 2
+                audioState.sampleRate = mediaFormatInteger(format, MediaFormatKey.sampleRate) ?? 44100
+                let encoding = mediaFormatInteger(format, MediaFormatKey.pcmEncoding) ?? PCMEncoding.int16.rawValue
                 AMediaFormat_delete(format)
 
                 guard let encoding = PCMEncoding(rawValue: encoding), audioState.channelCount >= 1 else {

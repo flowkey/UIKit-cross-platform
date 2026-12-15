@@ -43,7 +43,7 @@ struct AudioOutputStreamTests {
         shared.audioOutput.reopenIfDisconnected(isPlaying: { shared.playWhileReading() })
 
         shared.playing.wait()
-        let stream = try #require(output.stream)
+        let stream = try #require(streams.newestStream)
         #expect(streams.isStarted(stream))
     }
 
@@ -56,8 +56,21 @@ struct AudioOutputStreamTests {
         shared.audioOutput.store(output, isPlaying: { shared.playWhileReading() })
 
         shared.playing.wait()
-        let stream = try #require(output.stream)
+        let stream = try #require(streams.newestStream)
         #expect(streams.isStarted(stream))
+    }
+
+    /// A failed open still runs `deinit`, which frees the ring, so freeing it twice aborts the test.
+    @Test func anOutputWhoseStreamFailsToOpenIsNil() {
+        let streams = AudioStreamCalls(
+            open: { _ in nil },
+            close: { _ in },
+            requestStart: { _ in },
+            requestPause: { _ in },
+            timestamp: { _ in nil }
+        )
+
+        #expect(AudioOutput(sampleRate: 48000, streamCalls: streams) == nil)
     }
 }
 
@@ -101,6 +114,9 @@ private final class FakeStreams: Sendable {
     private let state = Mutex(State())
 
     var callsOnClosedStreams: Int { state.withLock { $0.callsOnClosedStreams } }
+
+    /// The stream opened last, which an output that reopened its stream uses.
+    var newestStream: OpaquePointer? { state.withLock { OpaquePointer(bitPattern: $0.lastStream) } }
 
     var calls: AudioStreamCalls {
         AudioStreamCalls(

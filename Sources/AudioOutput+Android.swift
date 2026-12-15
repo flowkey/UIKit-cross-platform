@@ -7,6 +7,10 @@ import Synchronization
 /// It also tells the media time being heard. Segments map ring frames to media times.
 /// Each segment has a start in the ring, its media time and its speed.
 /// The frame being presented comes from the stream's timestamp.
+///
+/// The class is `@unchecked Sendable` because its one unsynchronized value is `ring`, which the decoding thread writes
+/// and the stream's callback reads: each moves its index with release ordering after its accesses, and loads the other's
+/// with acquire ordering before them. Everything else is a `let`, an `Atomic` or behind a `Mutex`.
 final class AudioOutput: @unchecked Sendable {
     static let channelCount = 2
     let sampleRate: Int
@@ -14,7 +18,7 @@ final class AudioOutput: @unchecked Sendable {
     let ring: UnsafeMutablePointer<Float>
 
     let streamCalls: AudioStreamCalls
-    var stream: OpaquePointer?
+    private let stream = Mutex<OpaquePointer?>(nil)
 
     /// The absolute ring frame written up to.
     let writeIndex = Atomic<Int>(0)
@@ -31,9 +35,9 @@ final class AudioOutput: @unchecked Sendable {
     private let isDisconnectedFlag = Atomic<Bool>(false)
 
     /// Frames handed to the stream. The callback uses it, and `reopen` resets it while no stream is open.
-    var outputFrames = 0
+    let outputFrames = Atomic<Int>(0)
     /// Whether the last callback ran out of ring. The callback uses it, and `reopen` resets it while no stream is open.
-    var needsAnchor = true
+    let needsAnchor = Atomic<Bool>(true)
 
     struct Segment {
         var ringStart: Int
@@ -64,7 +68,6 @@ final class AudioOutput: @unchecked Sendable {
         ring = .allocate(capacity: capacity * Self.channelCount)
 
         guard openStream() else {
-            ring.deallocate()
             return nil
         }
     }
@@ -75,17 +78,20 @@ final class AudioOutput: @unchecked Sendable {
     }
 
     private func openStream() -> Bool {
-        stream = streamCalls.open(self)
-        return stream != nil
+        stream.withLock { stream in
+            stream = streamCalls.open(self)
+            return stream != nil
+        }
     }
 
     private func closeStream() {
-        guard let stream else {
-            return
-        }
+        stream.withLock { stream in
+            if let stream {
+                streamCalls.close(stream)
+            }
 
-        streamCalls.close(stream)
-        self.stream = nil
+            stream = nil
+        }
     }
 
     /// Marks the stream's device as gone. AAudio's error callback calls it.
@@ -100,8 +106,8 @@ final class AudioOutput: @unchecked Sendable {
     func reopen(isPlaying: Bool) {
         closeStream()
         isDisconnectedFlag.store(false, ordering: .relaxed)
-        outputFrames = 0
-        needsAnchor = true
+        outputFrames.store(0, ordering: .relaxed)
+        needsAnchor.store(true, ordering: .relaxed)
 
         guard openStream() else {
             return
@@ -113,19 +119,16 @@ final class AudioOutput: @unchecked Sendable {
     }
 
     func start() {
-        guard let stream else {
-            return
-        }
-
-        streamCalls.requestStart(stream)
+        stream.withLock { $0.map(streamCalls.requestStart) }
     }
 
     func pause() {
-        guard let stream else {
-            return
-        }
+        stream.withLock { $0.map(streamCalls.requestPause) }
+    }
 
-        streamCalls.requestPause(stream)
+    /// The frame the stream presented last and when, in nanoseconds of `CLOCK_MONOTONIC`, or nil before there is one.
+    var streamTimestamp: (frame: Int64, nanoseconds: Int64)? {
+        stream.withLock { $0.flatMap(streamCalls.timestamp) }
     }
 
     var volume: Float {

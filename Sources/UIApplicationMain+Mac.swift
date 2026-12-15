@@ -10,8 +10,9 @@
 import CoreVideo
 
 let displayID = CGMainDisplayID()
-var displayLink: CVDisplayLink?
+@MainActor var displayLink: CVDisplayLink?
 
+@MainActor
 func setupRenderAndRunLoop() {
     if displayLink != nil {
         print("renderLoop already exists")

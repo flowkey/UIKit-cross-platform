@@ -7,6 +7,9 @@ import Synchronization
 /// An `AImageReader` the video decoder renders into.
 ///
 /// It is deleted once the decoder and every image taken from it are gone.
+///
+/// The class is `@unchecked Sendable` because every stored property is set once in `init`, and `AImageReader` locks
+/// internally, so any thread may take its images.
 final class VideoImageReader: @unchecked Sendable {
     let reader: OpaquePointer
     let window: OpaquePointer
@@ -65,18 +68,18 @@ final class VideoImageReader: @unchecked Sendable {
 /// A decoding thread feeds the samples to MediaCodec and renders each video frame into a `VideoImageReader` when the
 /// clock reaches it. It passes decoded audio through `TimeStretch` into an `AudioOutput`.
 /// The clock is the audio being heard, or the monotonic clock in a file without audio.
-final class MediaPlayback: @unchecked Sendable {
+final class MediaPlayback: Sendable {
     /// Called on the main thread once the decoders are made.
-    var onReady: (@MainActor () -> Void)?
+    @MainActor var onReady: (() -> Void)?
     /// Called on the main thread when a video frame is in the image reader.
-    var onFrame: (@MainActor () -> Void)?
+    @MainActor var onFrame: (() -> Void)?
     /// Called on the main thread when waiting for data starts or stops.
-    var onWaitingChange: (@MainActor (Bool) -> Void)?
+    @MainActor var onWaitingChange: ((Bool) -> Void)?
     /// Called on the main thread when the end is reached.
-    var onEnd: (@MainActor () -> Void)?
-    var onFailure: (@MainActor () -> Void)?
+    @MainActor var onEnd: (() -> Void)?
+    @MainActor var onFailure: (() -> Void)?
     /// Called on the main thread once the video track's size is known.
-    var onVideoSize: (@MainActor (CGSize) -> Void)?
+    @MainActor var onVideoSize: ((CGSize) -> Void)?
 
     /// Why decoding stopped, which fails the player.
     enum Failure: Error {
@@ -109,14 +112,19 @@ final class MediaPlayback: @unchecked Sendable {
         var speed: Double = 1
         var speedChanged = false
 
-        var videoFormat: OpaquePointer?
-        var audioFormat: OpaquePointer?
+        var videoFormat: MediaFormat?
+        var audioFormat: MediaFormat?
+        var hasAudio = false
+        /// The longest track's duration, as the file states it.
+        var durationMicroseconds: Int64 = 0
         var formatsAreKnown = false
-        /// Owns the formats. The decoding thread keeps it until it ends, as it makes decoders from them.
-        var extractor: MediaExtractor?
 
         var imageReader: VideoImageReader?
         var videoColor = VideoColor()
+        /// The newest frame copied from the video decoder's output, until the layer takes it.
+        var copiedFrame: VideoPlanes?
+        /// The pixels of a frame the layer has uploaded, which the next copy reuses.
+        var recycledPixels: [UInt8]?
     }
 
     struct Clock {
@@ -165,6 +173,32 @@ final class MediaPlayback: @unchecked Sendable {
     }
 
     var imageReader: VideoImageReader? { shared.withLock { $0.imageReader } }
+
+    /// Takes the newest frame copied from the video decoder's output, if one came since the last was taken.
+    func takeCopiedFrame() -> VideoPlanes? {
+        shared.withLock { $0.copiedFrame.take() }
+    }
+
+    /// Hands the pixels of a copied frame back once the layer has uploaded them, so the next copy allocates nothing.
+    func recycle(_ frame: VideoPlanes) {
+        shared.withLock { $0.recycledPixels = frame.pixels }
+    }
+
+    /// Whether the GPU driver imports hardware buffers through MediaTek's `libgpu_aux`.
+    ///
+    /// On these drivers, decoder buffers shared with the GPU crash in the driver: in `gralloc_extra_query` during an
+    /// import, and in a double `close` when an import is destroyed or the decoder's buffer queue frees a buffer.
+    /// Flutter's importer crashes there too: https://github.com/flutter/flutter/issues/176779. So their decoders
+    /// render no surface, and their frames are copied from the decoder's output buffers instead.
+    static let videoFramesAreCopied: Bool = {
+        let paths: [String] = ["/vendor/lib64/libgpu_aux.so", "/vendor/lib/libgpu_aux.so"]
+        let isPresent = paths.contains { access($0, F_OK) == 0 }
+        if isPresent {
+            print("Video frames: the GPU driver imports through libgpu_aux, so frames are copied from the decoder")
+        }
+
+        return isPresent
+    }()
 
     /// The color signaling of the decoded video.
     var videoColor: VideoColor { shared.withLock { $0.videoColor } }

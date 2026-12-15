@@ -9,7 +9,8 @@ import Testing
 struct PlaybackStopTests {
     /// A video decoder that takes no input after a seek's flush is replaced by a new one from the track's format.
     ///
-    /// The player stops while it is made, and the demuxing thread ends. The format must outlive the decoder being made.
+    /// The player stops while it is made, and the demuxing thread ends and lets go of the extractor. The format is the
+    /// player's own copy, so the decoder is still made from it.
     @Test func aStopDuringASeekKeepsTheTrackFormats() async throws {
         let probe = SeekProbe()
         // The test keeps no reference to the source, so it goes with the extractor.
@@ -22,7 +23,9 @@ struct PlaybackStopTests {
         playback.seek(to: 2_500_000, tolerance: 0)
         #expect(await wait(seconds: 10, until: { probe.seekDecoderIsMade.load(ordering: .acquiring) }))
         let extractorWasReleased = probe.extractorWasReleased.load(ordering: .acquiring)
-        #expect(!extractorWasReleased)
+        let seekDecoderHasCodec = probe.seekDecoderHasCodec.load(ordering: .acquiring)
+        #expect(extractorWasReleased)
+        #expect(seekDecoderHasCodec)
     }
 }
 
@@ -31,9 +34,11 @@ private final class SeekProbe: Sendable {
     let sourceReleased = DispatchSemaphore(value: 0)
     let extractorWasReleased = Atomic(false)
     let seekDecoderIsMade = Atomic(false)
+    let seekDecoderHasCodec = Atomic(false)
     private let videoDecoderCount = Atomic(0)
 
-    /// Stops the player when the seek replaces its video decoder, and waits a second for the demuxer to let go.
+    /// Stops the player when the seek replaces its video decoder, and waits a second for the demuxer to let go of the
+    /// extractor before making the decoder.
     func makeDecoder(format: OpaquePointer, window: OpaquePointer?) -> MediaPlayback.Decoder? {
         defer {
             if window != nil, videoDecoderCount.load(ordering: .relaxed) == 2 {
@@ -55,11 +60,11 @@ private final class SeekProbe: Sendable {
 
         if videoDecoderNumber == 2 {
             playback.withLock { $0?.stop() }
-            if sourceReleased.wait(timeout: .now() + 1) == .success {
-                // The format went with the extractor, so making a decoder from it would read freed memory.
-                extractorWasReleased.store(true, ordering: .releasing)
-                return nil
-            }
+            let isReleased = sourceReleased.wait(timeout: .now() + 1) == .success
+            extractorWasReleased.store(isReleased, ordering: .releasing)
+            let decoder = MediaPlayback.Decoder(format: format, window: window)
+            seekDecoderHasCodec.store(decoder != nil, ordering: .releasing)
+            return decoder
         }
 
         return MediaPlayback.Decoder(format: format, window: window)

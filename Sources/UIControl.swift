@@ -20,7 +20,7 @@ public enum UIControlContentVerticalAlignment {
     // missing fill from iOS UIKIt
 }
 
-public struct UIControlState: OptionSet, Hashable {
+public struct UIControlState: OptionSet, Hashable, Sendable {
     public var rawValue: Int
 
     public var hashValue: Int {

@@ -58,6 +58,8 @@ struct GPUDrawOptions: OptionSet {
     static let sampledAtTargetPixel = GPUDrawOptions(rawValue: 16)
     /// Cut to the rounded rectangle in the shape fields, anti-aliased.
     static let roundedClip = GPUDrawOptions(rawValue: 32)
+    /// Coverage inverted, so the shape is cut out of the quad.
+    static let inverted = GPUDrawOptions(rawValue: 64)
 }
 
 /// Where an offscreen group shows when composited, in the layer coordinates current when it began.

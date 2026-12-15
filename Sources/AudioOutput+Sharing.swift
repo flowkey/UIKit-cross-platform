@@ -7,7 +7,7 @@ import Synchronization
 /// `isPlaying` is read under the lock too, so a `play()` either finds the stream or is seen by the call that makes it.
 extension Mutex where Value == AudioOutput? {
     /// Makes `output` the shared output, playing when `isPlaying` says so.
-    func store(_ output: AudioOutput, isPlaying: () -> Bool) {
+    func store(_ output: sending AudioOutput, isPlaying: () -> Bool) {
         withLock { sharedOutput in
             if isPlaying() {
                 output.start()

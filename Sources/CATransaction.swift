@@ -6,6 +6,7 @@
 //  Copyright © 2017 flowkey. All rights reserved.
 //
 
+@MainActor
 public struct CATransaction {
     // These properties have an underscore suffix to avoid conflicts between instance and static members:
     private var disableActions_ = false

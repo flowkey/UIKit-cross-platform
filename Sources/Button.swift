@@ -77,7 +77,7 @@ open class Button: UIControl {
     }
 
     public let tapGestureRecognizer: UITapGestureRecognizer
-    public var onPress: (@MainActor () -> Void)? {
+    public var onPress: UITapGestureRecognizer.OnActionCallback {
         get { return tapGestureRecognizer.onAction }
         set { tapGestureRecognizer.onAction = newValue }
     }

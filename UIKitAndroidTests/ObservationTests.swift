@@ -42,12 +42,12 @@ struct ObservationTests {
         let item = AVPlayerItem(asset: AVAsset())
         var reportCount = 0
         let holder = ObservationHolder()
-        holder.observation = item.observe(\.presentationSize, changeHandler: { _, _ in reportCount += 1 })
+        holder.observation.withLock { $0 = item.observe(\.presentationSize, changeHandler: { _, _ in reportCount += 1 }) }
 
         // The main actor stays blocked, so the entry is still there when the size changes.
         let released = DispatchSemaphore(value: 0)
         DispatchQueue.global().async(execute: {
-            holder.observation = nil
+            holder.observation.withLock { $0 = nil }
             released.signal()
         })
 
@@ -73,8 +73,8 @@ extension AVPlayerItem {
     fileprivate var otherSize: CGSize { .zero }
 }
 
-private final class ObservationHolder: @unchecked Sendable {
-    var observation: NSKeyValueObservation?
+private final class ObservationHolder: Sendable {
+    let observation = Mutex<NSKeyValueObservation?>(nil)
 }
 
 private final class InvalidationCounter: Sendable {

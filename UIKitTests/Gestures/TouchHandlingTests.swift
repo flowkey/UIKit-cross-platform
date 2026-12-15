@@ -148,6 +148,41 @@ class TouchHandlingTests: XCTestCase {
         XCTAssertEqual(longPress.state, .possible)
     }
 
+    func testRemovingViewFromWindowCancelsLongPressOfItsSubviews() {
+        let fired = expectation(description: "Long press fired")
+        fired.isInverted = true
+        let longPress = UILongPressGestureRecognizer(onAction: { fired.fulfill() })
+        longPress.minimumPressDuration = 0.05
+        subsubview.addGestureRecognizer(longPress)
+
+        handleTouchDown(CGPoint(x: 10, y: 10))
+        view.removeFromSuperview()
+        XCTAssertEqual(longPress.state, .failed)
+
+        wait(for: [fired], timeout: 0.2)
+        handleTouchUp(CGPoint(x: 10, y: 10))
+        XCTAssertEqual(longPress.state, .possible)
+    }
+
+    func testLongPressOfDeallocatedViewNeverFires() {
+        let fired = expectation(description: "Long press fired")
+        fired.isInverted = true
+        let longPress = UILongPressGestureRecognizer(onAction: { fired.fulfill() })
+        longPress.minimumPressDuration = 0.05
+
+        do {
+            let view = UIView(frame: window.bounds)
+            view.addGestureRecognizer(longPress)
+            let touch = UITouch(touchId: 0, at: CGPoint(x: 10, y: 10), timestamp: 0)
+            touch.view = view
+            longPress.add(touch)
+            longPress.touchesBegan([touch], with: UIEvent())
+        }
+        XCTAssertNil(longPress.view)
+
+        wait(for: [fired], timeout: 0.2)
+    }
+
     func testSecondFingerJoinsTheSameEvent() {
         touchDown(id: 0, CGPoint(x: 100, y: 100))
         touchDown(id: 1, CGPoint(x: 200, y: 100))

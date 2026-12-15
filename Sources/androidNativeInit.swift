@@ -10,6 +10,7 @@
 internal import SDL
 import JNI
 
+@MainActor
 public struct UIKitAndroid {
     public static var UIApplicationDelegateClass: UIApplicationDelegate.Type?
     public static var UIApplicationClass: UIApplication.Type = UIApplication.self

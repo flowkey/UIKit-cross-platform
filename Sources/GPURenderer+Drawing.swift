@@ -22,7 +22,7 @@ extension GPURenderer {
             cornerRadius: cornerRadius,
             edgeWidth: max(snapped.width, snapped.height),
             maskedCorners: maskedCorners,
-            quadOutset: 0
+            quad: quad(around: snapped, outset: 0)
         )
     }
 
@@ -34,14 +34,15 @@ extension GPURenderer {
         cornerRadius: CGFloat,
         maskedCorners: CACornerMask
     ) {
+        let snapped = pixelSnapped(rect)
         appendShape(
-            pixelSnapped(rect),
+            snapped,
             mode: GPUDrawMode(kind: .roundedRect, options: []),
             color: lineColor.straightColor,
             cornerRadius: max(cornerRadius, 0),
             edgeWidth: lineThickness,
             maskedCorners: maskedCorners,
-            quadOutset: 0
+            quad: quad(around: snapped, outset: 0)
         )
     }
 
@@ -49,21 +50,24 @@ extension GPURenderer {
     ///
     /// It is opaque inside `shapeRect` and fades to zero over `blurRadius` outside it. It also fades in over the same
     /// distance inside the edge.
+    ///
+    /// With `cutOutOf`, the blurred `shapeRect` is a hole in that rectangle instead, whose own edge stays sharp.
     func shadow(
         _ shapeRect: CGRect,
         color: UIColor,
         cornerRadius: CGFloat,
         maskedCorners: CACornerMask,
-        blurRadius: CGFloat
+        blurRadius: CGFloat,
+        cutOutOf outerRect: CGRect? = nil
     ) {
         appendShape(
             shapeRect,
-            mode: GPUDrawMode(kind: .shadow, options: []),
+            mode: GPUDrawMode(kind: .shadow, options: outerRect == nil ? [] : .inverted),
             color: color.straightColor,
             cornerRadius: cornerRadius,
             edgeWidth: blurRadius,
             maskedCorners: maskedCorners,
-            quadOutset: blurRadius
+            quad: outerRect ?? quad(around: shapeRect, outset: blurRadius)
         )
     }
 
@@ -73,23 +77,39 @@ extension GPURenderer {
         color: UIColor,
         lineThickness: CGFloat
     ) {
-        let straightColor = color.straightColor
         let halfThickness = lineThickness / 2
-        let drawMode = GPUDrawMode(kind: .solid, options: mask == nil ? [] : .masked)
-
-        for segment in segments {
-            let from = segment.from + offset
-            let to = segment.to + offset
-            let deltaX = to.x - from.x
-            let deltaY = to.y - from.y
+        let lineQuads = segments.lazy.compactMap { segment -> StrokeQuad? in
+            let deltaX = segment.to.x - segment.from.x
+            let deltaY = segment.to.y - segment.from.y
             let length = (deltaX * deltaX + deltaY * deltaY).squareRoot()
             guard length > 0 else {
-                continue
+                return nil
             }
 
             let normal = CGPoint(x: -deltaY / length * halfThickness, y: deltaX / length * halfThickness)
+            return StrokeQuad(
+                topLeft: segment.from + normal,
+                topRight: segment.to + normal,
+                bottomLeft: segment.from - normal,
+                bottomRight: segment.to - normal
+            )
+        }
+
+        quads(lineQuads, offsetBy: offset, color: color)
+    }
+
+    func quads(_ quads: some Sequence<StrokeQuad>, offsetBy offset: CGPoint, color: UIColor) {
+        let straightColor = color.straightColor
+        let drawMode = GPUDrawMode(kind: .solid, options: mask == nil ? [] : .masked)
+
+        for quad in quads {
             appendTriangles(
-                corners: [from + normal, to + normal, from - normal, to - normal],
+                corners: [
+                    quad.topLeft + offset,
+                    quad.topRight + offset,
+                    quad.bottomLeft + offset,
+                    quad.bottomRight + offset,
+                ],
                 textureCorners: nil,
                 color: straightColor,
                 shapeRect: .zero,

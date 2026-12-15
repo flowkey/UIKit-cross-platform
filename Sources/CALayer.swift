@@ -288,7 +288,7 @@ private extension CGPoint {
     static let defaultAnchorPoint = CGPoint(x: 0.5, y: 0.5)
 }
 
-extension CALayer: CustomStringConvertible {
+extension CALayer: @MainActor CustomStringConvertible {
     public var description: String {
         let indent = "\n    - "
         let anchorPointDescription =
