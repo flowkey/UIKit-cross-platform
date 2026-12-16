@@ -7,7 +7,7 @@
 //
 
 import XCTest
-@testable import UIKit
+@_spi(UITest) @testable import UIKit
 
 private let initialSize = CGSize(width: 800, height: 450)
 private let initialOrigin = CGPoint(x: 0, y: 0)

@@ -5,7 +5,8 @@ let package = Package(
     name: "UIKit",
     platforms: [.macOS(.v13)],
     products: [
-        .library(name: "UIKit", targets: ["UIKit"])
+        .library(name: "UIKit", targets: ["UIKit"]),
+        .library(name: "UIKitTest", targets: ["UIKitTest"]),
     ],
     dependencies: [
         .package(url: "https://github.com/SwiftAndroid/swift-jni", from: "3.0.0"),
@@ -47,6 +48,12 @@ let package = Package(
             linkerSettings: [.unsafeFlags(["-Xlinker", "--allow-multiple-definition"], .when(platforms: [.android]))]
         ),
         .target(name: "UIKit_C_API", path: "UIKit_C_API"),
+        .target(
+            name: "UIKitTest",
+            dependencies: ["UIKit"],
+            path: "UIKitTest",
+            swiftSettings: [.interoperabilityMode(.Cxx, .when(platforms: [.android]))]
+        ),
         .target(
             name: "CAndroidMedia",
             path: "CAndroidMedia",

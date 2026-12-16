@@ -20,6 +20,7 @@ open class UINavigationBarAndroid: UINavigationBar {
         }
 
         backButton.setImage(backButtonImage, for: .normal)
+        backButton.accessibilityLabel = "Back"
 
         let originalLeftButtonOnPress = backButton.onPress
         backButton.onPress = { [weak self] in
