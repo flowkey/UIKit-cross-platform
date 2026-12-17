@@ -168,6 +168,28 @@ class UIViewPointConversionTests: XCTestCase {
     }
 
 
+    func testConvertPointWithMirroredSubview() {
+        let rootView = UIView(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        let mirroredView = UIView(frame: CGRect(x: 100, y: 0, width: 50, height: 50))
+        mirroredView.transform = CGAffineTransform(scaleX: -1, y: 1)
+        rootView.addSubview(mirroredView)
+
+        XCTAssertEqual(mirroredView.convert(CGPoint(x: 110, y: 10), from: rootView), CGPoint(x: 40, y: 10))
+        XCTAssertEqual(mirroredView.convert(CGPoint(x: 40, y: 10), to: rootView), CGPoint(x: 110, y: 10))
+        XCTAssertEqual(rootView.hitTest(CGPoint(x: 110, y: 10), with: nil), mirroredView)
+    }
+
+    func testConvertPointWithRotatedSubview() {
+        let rootView = UIView(frame: CGRect(x: 0, y: 0, width: 200, height: 200))
+        let rotatedView = UIView(frame: CGRect(x: 100, y: 0, width: 50, height: 50))
+        rotatedView.transform = CGAffineTransform(rotationAngle: .pi / 2)
+        rootView.addSubview(rotatedView)
+
+        let point = rotatedView.convert(CGPoint(x: 40, y: 10), to: rootView)
+        XCTAssertEqual(point.x, 140, accuracy: 0.001)
+        XCTAssertEqual(point.y, 40, accuracy: 0.001)
+    }
+
     func testCoordinateSystemConversion() {
         let rootView = UIView()
         let subview1 = UIView()
