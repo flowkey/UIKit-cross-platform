@@ -9,11 +9,14 @@
 #if os(macOS)
 import class Foundation.Bundle
 public typealias Bundle = Foundation.Bundle
+#if SWIFT_PACKAGE
+import UIKitResources
+#endif
 
 extension Foundation.Bundle {
     static var uiKitResources: Bundle {
         #if SWIFT_PACKAGE
-        return .module
+        return UIKitResources.bundle
         #else
         return Bundle(for: UIFont.self)
         #endif
