@@ -178,7 +178,7 @@ private extension String {
     private func asAbsolutePath() -> String {
         #if os(macOS)
         if !self.hasPrefix("/") {
-            return Bundle.uiKitResources.path(forResource: self, ofType: nil) ?? self
+            return Bundle(for: UIImage.self).path(forResource: self, ofType: nil) ?? self
         }
         // Mac can fall through to the following code if we already have an absolute path:
         #endif

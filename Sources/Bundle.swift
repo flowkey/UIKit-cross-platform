@@ -9,19 +9,6 @@
 #if os(macOS)
 import class Foundation.Bundle
 public typealias Bundle = Foundation.Bundle
-#if SWIFT_PACKAGE
-import UIKitResources
-#endif
-
-extension Foundation.Bundle {
-    static var uiKitResources: Bundle {
-        #if SWIFT_PACKAGE
-        return UIKitResources.bundle
-        #else
-        return Bundle(for: UIFont.self)
-        #endif
-    }
-}
 #elseif os(Android)
 import JNI
 
@@ -33,8 +20,6 @@ private func listFiles(inDirectory subpath: String) throws -> [String] {
 
 public struct Bundle: Sendable {
     public init(for: Any.Type) {}
-
-    static var uiKitResources: Bundle { Bundle(for: UIFont.self) }
 
     public func paths(forResourcesOfType ext: String?, inDirectory subpath: String?) -> [String] {
         do {

@@ -25,7 +25,6 @@ let package = Package(
                 .product(name: "GPUCoreMetal", package: "GPUCore", condition: .when(platforms: [.macOS])),
                 .product(name: "GPUCoreVulkan", package: "GPUCore", condition: .when(platforms: [.android])),
                 .target(name: "CAndroidMedia", condition: .when(platforms: [.android])),
-                .target(name: "UIKitResources", condition: .when(platforms: [.macOS])),
             ],
             path: "Sources",
             exclude: ["Mac-Info.plist"],
@@ -50,7 +49,6 @@ let package = Package(
             // SDL and JNI both define `JNI_OnLoad`. An app links one from the static library, and a test links both.
             linkerSettings: [.unsafeFlags(["-Xlinker", "--allow-multiple-definition"], .when(platforms: [.android]))]
         ),
-        .target(name: "UIKitResources", path: "UIKitResources", resources: [.process("Resources")]),
         .target(name: "UIKit_C_API", path: "UIKit_C_API"),
         .target(
             name: "CAndroidMedia",
