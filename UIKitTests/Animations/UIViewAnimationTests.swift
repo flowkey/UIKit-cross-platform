@@ -111,9 +111,9 @@ class UIViewAnimationTests: XCTestCase {
         )
 
         let spring = try XCTUnwrap(view.layer.animation(forKey: "bounds"))
-        let progress = stride(from: 0, through: 1, by: 0.01).map { spring.progress(atTimeFraction: $0) }
-        XCTAssertGreaterThan(progress.max() ?? 0, 1.2)
-        XCTAssertEqual(progress.last, 1)
+        let progressCurve = stride(from: 0, through: 1, by: 0.01).map { spring.progress(atTimeFraction: $0) }
+        XCTAssertGreaterThan(progressCurve.max() ?? 0, 1.2)
+        XCTAssertEqual(progressCurve.last, 1)
     }
 
     func testBouncySpringFollowsIOSCurve() throws {
@@ -138,10 +138,10 @@ class UIViewAnimationTests: XCTestCase {
         spring.stiffness = 100
         spring.damping = 40
 
-        let progress = stride(from: 0, to: 1, by: 0.01).map { spring.progress(atTimeFraction: $0) }
-        XCTAssertEqual(progress.first ?? -1, 0, accuracy: 0.0001)
-        XCTAssertEqual(progress, progress.sorted())
-        XCTAssertLessThan(progress.max() ?? 1, 1)
+        let progressCurve = stride(from: 0, to: 1, by: 0.01).map { spring.progress(atTimeFraction: $0) }
+        XCTAssertEqual(progressCurve.first ?? -1, 0, accuracy: 0.0001)
+        XCTAssertEqual(progressCurve, progressCurve.sorted())
+        XCTAssertLessThan(progressCurve.max() ?? 1, 1)
     }
 
     func testDelay() {

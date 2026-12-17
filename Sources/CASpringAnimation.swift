@@ -52,13 +52,12 @@ public class CASpringAnimation: CABasicAnimation {
         )
     }
 
-    /// Solves the settling condition iOS uses with Newton's method from the same start, measured on the simulator.
+    /// Solves iOS's settling condition with Newton's method from the same starting guess, measured on the simulator.
     private static func naturalFrequency(
         settlingAt duration: CGFloat,
         dampingRatio: CGFloat,
         initialVelocity: CGFloat
     ) -> CGFloat {
-        let settlingThreshold: CGFloat = 0.001
         let initialVelocityTimesDuration = initialVelocity * duration
         var naturalFrequencyTimesDuration: CGFloat = 5
 
@@ -68,21 +67,26 @@ public class CASpringAnimation: CABasicAnimation {
             let amplitudeSlope: CGFloat
             if dampingRatio < 1 {
                 let dampedFrequencyRatio = (1 - dampingRatio * dampingRatio).squareRoot()
-                amplitude = (dampingRatio - initialVelocityTimesDuration / naturalFrequencyTimesDuration) / dampedFrequencyRatio
-                amplitudeSlope = initialVelocityTimesDuration
-                    / (naturalFrequencyTimesDuration * naturalFrequencyTimesDuration * dampedFrequencyRatio)
+                let initialVelocityRatio = initialVelocityTimesDuration / naturalFrequencyTimesDuration
+                amplitude = (dampingRatio - initialVelocityRatio) / dampedFrequencyRatio
+                amplitudeSlope = initialVelocityRatio / (naturalFrequencyTimesDuration * dampedFrequencyRatio)
             } else {
                 amplitude = 1 + naturalFrequencyTimesDuration - initialVelocityTimesDuration
                 amplitudeSlope = 1
             }
 
+            let settlingThreshold: CGFloat = 0.001
             let residual = abs(amplitude) * decay - settlingThreshold
             let slope = (amplitude < 0 ? -1 : 1) * (amplitudeSlope - dampingRatio * amplitude) * decay
-            guard slope != 0 else { break }
+            if slope == 0 {
+                break
+            }
 
             let step = residual / slope
             naturalFrequencyTimesDuration = abs(naturalFrequencyTimesDuration - step)
-            guard abs(step) > 1e-12 * naturalFrequencyTimesDuration else { break }
+            if abs(step) <= 1e-12 * naturalFrequencyTimesDuration {
+                break
+            }
         }
 
         return naturalFrequencyTimesDuration / duration
@@ -103,17 +107,16 @@ public class CASpringAnimation: CABasicAnimation {
         if dampingRatio < 1 {
             let dampedFrequency = naturalFrequency * (1 - dampingRatio * dampingRatio).squareRoot()
             let sineAmplitude = (decayRate - initialVelocity) / dampedFrequency
-            remainingDistance = exp(-decayRate * time)
-                * (cos(dampedFrequency * time) + sineAmplitude * sin(dampedFrequency * time))
+            let oscillation = cos(dampedFrequency * time) + sineAmplitude * sin(dampedFrequency * time)
+            remainingDistance = exp(-decayRate * time) * oscillation
         } else if dampingRatio == 1 {
             remainingDistance = exp(-decayRate * time) * (1 + (naturalFrequency - initialVelocity) * time)
         } else {
             let dampedFrequency = naturalFrequency * (dampingRatio * dampingRatio - 1).squareRoot()
             let sinhAmplitude = (decayRate - initialVelocity) / dampedFrequency
-            remainingDistance = (
-                (1 + sinhAmplitude) * exp((dampedFrequency - decayRate) * time)
-                    + (1 - sinhAmplitude) * exp(-(dampedFrequency + decayRate) * time)
-            ) / 2
+            let slowDecay = (1 + sinhAmplitude) * exp((dampedFrequency - decayRate) * time)
+            let fastDecay = (1 - sinhAmplitude) * exp(-(dampedFrequency + decayRate) * time)
+            remainingDistance = (slowDecay + fastDecay) / 2
         }
 
         return 1 - remainingDistance

@@ -2,7 +2,7 @@
 //  SpringAnimationTests.swift
 //  UIKitTests
 //
-//  Runs against iOS's UIKit and ours, the expected values are what iOS uses.
+//  Runs against iOS's UIKit and ours. The expected values are what iOS uses.
 //
 
 import XCTest
