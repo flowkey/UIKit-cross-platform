@@ -1,6 +1,8 @@
 // swift-tools-version:6.0
 import PackageDescription
 
+let buildForAndroid = Context.environment["ANDROID_BUILD"].flatMap(Bool.init) ?? false
+
 let package = Package(
     name: "UIKit",
     platforms: [.macOS(.v13)],
@@ -25,7 +27,8 @@ let package = Package(
                 .target(name: "CAndroidMedia", condition: .when(platforms: [.android])),
             ],
             path: "Sources",
-            exclude: ["Mac-Info.plist"],
+            exclude: ["Mac-Info.plist"] + (buildForAndroid ? ["Resources"] : []),
+            resources: buildForAndroid ? [] : [.process("Resources")],
             swiftSettings: [
                 .interoperabilityMode(.Cxx, .when(platforms: [.android])),
                 // Imports C pointer parameters annotated with __counted_by as Span.

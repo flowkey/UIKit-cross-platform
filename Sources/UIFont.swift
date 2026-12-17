@@ -176,7 +176,7 @@ extension UIFont {
     }
 
     internal static func loadSystemFonts() {
-        Bundle(for: UIFont.self).paths(forResourcesOfType: "ttf", inDirectory: nil).forEach { path in
+        Bundle.uiKitResources.paths(forResourcesOfType: "ttf", inDirectory: nil).forEach { path in
             (try? setSystemFont(fromPath: path)) ?? print("Couldn't load font from \(path)")
         }
     }
