@@ -101,6 +101,37 @@ class UIViewAnimationTests: XCTestCase {
         }
     }
 
+    func testUnderdampedSpringOvershoots() throws {
+        UIView.animate(
+            withDuration: 1,
+            delay: 0,
+            usingSpringWithDamping: 0.3,
+            initialSpringVelocity: 0,
+            animations: { view.frame.size.width = 100 }
+        )
+
+        let spring = try XCTUnwrap(view.layer.animation(forKey: "bounds"))
+        let progress = stride(from: 0, through: 1, by: 0.01).map { spring.progress(atTimeFraction: $0) }
+        XCTAssertGreaterThan(progress.max() ?? 0, 1.2)
+        XCTAssertEqual(progress.last, 1)
+    }
+
+    func testBouncySpringFollowsIOSCurve() throws {
+        UIView.animate(
+            withDuration: 0.65,
+            delay: 0,
+            usingSpringWithDamping: 0.39,
+            initialSpringVelocity: 1,
+            animations: { view.frame.size.width = 100 }
+        )
+
+        // iOS's curve for this spring, from the stiffness and damping it uses
+        let spring = try XCTUnwrap(view.layer.animation(forKey: "bounds"))
+        XCTAssertEqual(spring.progress(atTimeFraction: 0.1), 0.7011, accuracy: 0.02)
+        XCTAssertEqual(spring.progress(atTimeFraction: 0.25), 1.2425, accuracy: 0.02)
+        XCTAssertEqual(spring.progress(atTimeFraction: 0.5), 0.9485, accuracy: 0.02)
+    }
+
     func testDelay() {
 
 
