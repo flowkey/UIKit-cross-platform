@@ -12,6 +12,10 @@ public class CASpringAnimation: CABasicAnimation {
     public var damping: CGFloat = 10
     public var initialVelocity: CGFloat = 0
 
+    public override init(keyPath: AnimationKeyPath) {
+        super.init(keyPath: keyPath)
+    }
+
     init(from animation: CASpringAnimation) {
         mass = animation.mass
         stiffness = animation.stiffness
@@ -29,13 +33,12 @@ public class CASpringAnimation: CABasicAnimation {
          keyPath: AnimationKeyPath,
          fromValue: AnimatableProperty
     ) {
-        // Fitted to iOS, UIKit doesn't document how it derives the stiffness
-        let dampingRatio = min(max(prototype.damping, 0.01), 1)
-        let naturalFrequency = if dampingRatio < 1 {
-            (4.63 / dampingRatio + 3.46) / prototype.duration
-        } else {
-            9.2334 / prototype.duration
-        }
+        let dampingRatio = min(max(prototype.damping, CGFloat(Float.ulpOfOne)), 1)
+        let naturalFrequency = CASpringAnimation.naturalFrequency(
+            settlingAt: prototype.duration,
+            dampingRatio: dampingRatio,
+            initialVelocity: prototype.initialSpringVelocity
+        )
 
         stiffness = naturalFrequency * naturalFrequency
         damping = 2 * dampingRatio * naturalFrequency
@@ -45,8 +48,44 @@ public class CASpringAnimation: CABasicAnimation {
             prototype: prototype,
             keyPath: keyPath,
             fromValue: fromValue,
-            timingFunction: .timingFunction(from: prototype.animationGroup.options)
+            timingFunction: nil
         )
+    }
+
+    /// Solves the settling condition iOS uses with Newton's method from the same start, measured on the simulator.
+    private static func naturalFrequency(
+        settlingAt duration: CGFloat,
+        dampingRatio: CGFloat,
+        initialVelocity: CGFloat
+    ) -> CGFloat {
+        let settlingThreshold: CGFloat = 0.001
+        let initialVelocityTimesDuration = initialVelocity * duration
+        var naturalFrequencyTimesDuration: CGFloat = 5
+
+        for _ in 0..<100 {
+            let decay = exp(-dampingRatio * naturalFrequencyTimesDuration)
+            let amplitude: CGFloat
+            let amplitudeSlope: CGFloat
+            if dampingRatio < 1 {
+                let dampedFrequencyRatio = (1 - dampingRatio * dampingRatio).squareRoot()
+                amplitude = (dampingRatio - initialVelocityTimesDuration / naturalFrequencyTimesDuration) / dampedFrequencyRatio
+                amplitudeSlope = initialVelocityTimesDuration
+                    / (naturalFrequencyTimesDuration * naturalFrequencyTimesDuration * dampedFrequencyRatio)
+            } else {
+                amplitude = 1 + naturalFrequencyTimesDuration - initialVelocityTimesDuration
+                amplitudeSlope = 1
+            }
+
+            let residual = abs(amplitude) * decay - settlingThreshold
+            let slope = (amplitude < 0 ? -1 : 1) * (amplitudeSlope - dampingRatio * amplitude) * decay
+            guard slope != 0 else { break }
+
+            let step = residual / slope
+            naturalFrequencyTimesDuration = abs(naturalFrequencyTimesDuration - step)
+            guard abs(step) > 1e-12 * naturalFrequencyTimesDuration else { break }
+        }
+
+        return naturalFrequencyTimesDuration / duration
     }
 
     /// UIKit ends the spring at `duration`, settled or not.
@@ -58,20 +97,25 @@ public class CASpringAnimation: CABasicAnimation {
         let time = timeFraction * duration
         let naturalFrequency = (stiffness / mass).squareRoot()
         let dampingRatio = damping / (2 * (stiffness * mass).squareRoot())
-        let decay = exp(-dampingRatio * naturalFrequency * time)
+        let decayRate = dampingRatio * naturalFrequency
 
-        let distanceToTarget = if dampingRatio < 1 {
-            underdampedDistance(time: time, naturalFrequency: naturalFrequency, dampingRatio: dampingRatio)
+        let remainingDistance: CGFloat
+        if dampingRatio < 1 {
+            let dampedFrequency = naturalFrequency * (1 - dampingRatio * dampingRatio).squareRoot()
+            let sineAmplitude = (decayRate - initialVelocity) / dampedFrequency
+            remainingDistance = exp(-decayRate * time)
+                * (cos(dampedFrequency * time) + sineAmplitude * sin(dampedFrequency * time))
+        } else if dampingRatio == 1 {
+            remainingDistance = exp(-decayRate * time) * (1 + (naturalFrequency - initialVelocity) * time)
         } else {
-            1 + (naturalFrequency - initialVelocity) * time
+            let dampedFrequency = naturalFrequency * (dampingRatio * dampingRatio - 1).squareRoot()
+            let sinhAmplitude = (decayRate - initialVelocity) / dampedFrequency
+            remainingDistance = (
+                (1 + sinhAmplitude) * exp((dampedFrequency - decayRate) * time)
+                    + (1 - sinhAmplitude) * exp(-(dampedFrequency + decayRate) * time)
+            ) / 2
         }
 
-        return 1 - decay * distanceToTarget
-    }
-
-    private func underdampedDistance(time: CGFloat, naturalFrequency: CGFloat, dampingRatio: CGFloat) -> CGFloat {
-        let dampedFrequency = naturalFrequency * (1 - dampingRatio * dampingRatio).squareRoot()
-        let sineAmplitude = (dampingRatio * naturalFrequency - initialVelocity) / dampedFrequency
-        return cos(dampedFrequency * time) + sineAmplitude * sin(dampedFrequency * time)
+        return 1 - remainingDistance
     }
 }

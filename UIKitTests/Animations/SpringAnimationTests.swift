@@ -33,8 +33,8 @@ class SpringAnimationTests: XCTestCase {
 
         let spring = try XCTUnwrap(view.layer.animation(forKey: "position") as? CASpringAnimation)
         XCTAssertEqual(spring.mass, 1)
-        XCTAssertEqual(spring.stiffness, stiffness, accuracy: stiffness * 0.03)
-        XCTAssertEqual(spring.damping, damping, accuracy: damping * 0.03)
+        XCTAssertEqual(spring.stiffness, stiffness, accuracy: stiffness * 0.005)
+        XCTAssertEqual(spring.damping, damping, accuracy: damping * 0.005)
         XCTAssertEqual(spring.initialVelocity, velocity)
     }
 
@@ -48,6 +48,14 @@ class SpringAnimationTests: XCTestCase {
 
     func testBouncySpring() throws {
         try assertSpring(duration: 0.65, dampingRatio: 0.39, velocity: 1, stiffness: 547.7, damping: 18.25)
+    }
+
+    func testNearlyCriticallyDampedSpring() throws {
+        try assertSpring(duration: 1, dampingRatio: 0.97, velocity: 0.7, stiffness: 71.50, damping: 16.40)
+    }
+
+    func testSpringWithHighVelocity() throws {
+        try assertSpring(duration: 1, dampingRatio: 0.5, velocity: 3, stiffness: 33.82, damping: 5.816)
     }
 
     func testCriticallyDampedSpring() throws {

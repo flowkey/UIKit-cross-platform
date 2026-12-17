@@ -132,6 +132,18 @@ class UIViewAnimationTests: XCTestCase {
         XCTAssertEqual(spring.progress(atTimeFraction: 0.5), 0.9485, accuracy: 0.02)
     }
 
+    func testOverdampedSpringDoesNotOvershoot() {
+        let spring = CASpringAnimation(keyPath: .opacity)
+        spring.duration = 1
+        spring.stiffness = 100
+        spring.damping = 40
+
+        let progress = stride(from: 0, to: 1, by: 0.01).map { spring.progress(atTimeFraction: $0) }
+        XCTAssertEqual(progress.first ?? -1, 0, accuracy: 0.0001)
+        XCTAssertEqual(progress, progress.sorted())
+        XCTAssertLessThan(progress.max() ?? 1, 1)
+    }
+
     func testDelay() {
 
 
