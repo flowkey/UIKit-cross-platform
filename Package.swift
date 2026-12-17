@@ -12,7 +12,7 @@ let package = Package(
     dependencies: [
         .package(url: "https://github.com/SwiftAndroid/swift-jni", from: "3.0.0"),
         .package(path: "./SDL"),
-        .package(url: "https://github.com/flowkey/GPUCore.git", revision: "ed930b97920414136ac3b2ce89bf32bbd0b89465"),
+        .package(url: "https://github.com/flowkey/GPUCore.git", exact: "0.2.0"),
     ],
     targets: [
         .target(
@@ -35,7 +35,8 @@ let package = Package(
                 .enableExperimentalFeature("SafeInteropWrappers"),
             ],
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))],
-            plugins: [.plugin(name: "CompileShaders", package: "GPUCore")]
+            // A build tool plugin can't be conditioned on the platform yet (SE-0542), and only Android draws with Vulkan
+            plugins: buildForAndroid ? [.plugin(name: "CompileShaders", package: "GPUCore")] : []
         ),
         .testTarget(
             name: "UIKitAndroidTests",
