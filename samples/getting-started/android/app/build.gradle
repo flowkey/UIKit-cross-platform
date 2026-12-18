@@ -52,7 +52,7 @@ clean.dependsOn cleanSwift
 def getSwiftBuildCommand(abi) {
     def BUILD_TYPE = "release"
     def buildScript = "../../../../swift-android-toolchain/swiftpm.sh"
-    return "ANDROID_ABI=$abi LIBRARY_OUTPUT_DIRECTORY='${projectDir}/src/main/jniLibs/${abi}' $buildScript -c $BUILD_TYPE --package-path ../.."
+    return "ANDROID_BUILD=true ANDROID_ABI=$abi LIBRARY_OUTPUT_DIRECTORY='${projectDir}/src/main/jniLibs/${abi}' $buildScript -c $BUILD_TYPE --package-path ../.."
 }
 
 dependencies {

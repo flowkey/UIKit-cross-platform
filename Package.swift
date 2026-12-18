@@ -1,6 +1,8 @@
 // swift-tools-version:6.0
 import PackageDescription
 
+let buildForAndroid = Context.environment["ANDROID_BUILD"].flatMap(Bool.init) ?? false
+
 let package = Package(
     name: "UIKit",
     platforms: [.macOS(.v13)],
@@ -32,7 +34,8 @@ let package = Package(
                 .enableExperimentalFeature("SafeInteropWrappers"),
             ],
             linkerSettings: [.linkedLibrary("android", .when(platforms: [.android]))],
-            plugins: [.plugin(name: "CompileShaders", package: "GPUCore")]
+            // A build tool plugin can't be conditioned on the platform yet (SE-0542), and only Android draws with Vulkan
+            plugins: buildForAndroid ? [.plugin(name: "CompileShaders", package: "GPUCore")] : []
         ),
         .testTarget(
             name: "UIKitAndroidTests",
