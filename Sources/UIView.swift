@@ -146,7 +146,7 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
         super.init()
 
         self.layer.delegate = self
-        self.frame = frame
+        UIView.performWithoutAnimation { self.frame = frame }
     }
 
 
@@ -314,7 +314,7 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
     }
 
     private func convertToSuperview(_ point: CGPoint) -> CGPoint {
-        return (point - bounds.origin).applying(transform) + frame.origin
+        return (point - anchorPointInBounds).applying(transform) + center
     }
 
     /// `point` is in self.bounds.size coordinates
@@ -325,7 +325,14 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
             return point
         }
 
-        return (point - subview.frame.origin).applying(invertedSubviewTransform) + subview.bounds.origin
+        return (point - subview.center).applying(invertedSubviewTransform) + subview.anchorPointInBounds
+    }
+
+    private var anchorPointInBounds: CGPoint {
+        CGPoint(
+            x: bounds.minX + bounds.width * layer.anchorPoint.x,
+            y: bounds.minY + bounds.height * layer.anchorPoint.y
+        )
     }
 
     public func convert(_ point: CGPoint, from view: UIView?) -> CGPoint {

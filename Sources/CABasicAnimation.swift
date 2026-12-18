@@ -48,6 +48,10 @@ public class CABasicAnimation: CAAction {
         return CABasicAnimation(from: self)
     }
 
+    func progress(atTimeFraction timeFraction: CGFloat) -> CGFloat {
+        return timingFunction?[at: timeFraction] ?? timeFraction
+    }
+
     /// animation duration in seconds
     public var duration: CGFloat = 0
 

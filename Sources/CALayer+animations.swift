@@ -29,6 +29,10 @@ extension CALayer {
         animations[keyPath] = copy
     }
 
+    public func animation(forKey key: String) -> CABasicAnimation? {
+        return animations[key]
+    }
+
     public func removeAnimation(forKey key: String) {
         animations.removeValue(forKey: key)
 
@@ -111,7 +115,12 @@ extension CALayer {
         case .opacity:
             guard let startOpacity = animation.fromValue as? Float else { return }
             let endOpacity = animation.toValue as? Float ?? self.opacity
-            presentation.opacity = startOpacity + ((endOpacity - startOpacity)) * Float(progress)
+            let opacity = startOpacity + ((endOpacity - startOpacity)) * Float(progress)
+            presentation.opacity = min(max(opacity, 0), 1)
+
+        case .cornerRadius:
+            guard let cornerRadius = numericValue(for: animation, at: progress) else { return }
+            presentation.cornerRadius = cornerRadius
 
         case .transform:
             guard let startTransform = animation.fromValue as? CATransform3D else { return }
@@ -170,6 +179,7 @@ extension CALayer {
         case .transformScale, .transformScaleX: return CGFloat(transform.m11)
         case .position: return position
         case .anchorPoint: return anchorPoint
+        case .cornerRadius: return cornerRadius
         case .unknown: return nil
         }
     }

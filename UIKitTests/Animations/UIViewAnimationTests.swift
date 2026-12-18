@@ -74,6 +74,22 @@ class UIViewAnimationTests: XCTestCase {
         }
     }
 
+    func testCanAnimateCornerRadius() {
+        UIView.animate(withDuration: 5, delay: 0, options: [.curveLinear], animations: {
+            view.layer.cornerRadius = 10
+        })
+
+        XCTAssertEqual(view.layer.cornerRadius, 10)
+        XCTAssertEqual(view.layer.animations.count, 1)
+
+        UIView.animateIfNeeded(at: Timer(startingAt: 2500))
+        if let presentation = view.layer._presentation {
+            XCTAssertEqual(presentation.cornerRadius, 5, accuracy: 0.01)
+        } else {
+            XCTFail("presentation must be defined")
+        }
+    }
+
     func testCanAnimateBounds() {
         let boundsToStartFrom = CGRect(x: 10, y: 10, width: 10, height: 10)
         let expectedBounds = CGRect(x: 20, y: 20, width: 20, height: 20)
@@ -99,6 +115,49 @@ class UIViewAnimationTests: XCTestCase {
         } else {
             XCTFail("presentation must be defined")
         }
+    }
+
+    func testUnderdampedSpringOvershoots() throws {
+        UIView.animate(
+            withDuration: 1,
+            delay: 0,
+            usingSpringWithDamping: 0.3,
+            initialSpringVelocity: 0,
+            animations: { view.frame.size.width = 100 }
+        )
+
+        let spring = try XCTUnwrap(view.layer.animation(forKey: "bounds"))
+        let progressCurve = stride(from: 0, through: 1, by: 0.01).map { spring.progress(atTimeFraction: $0) }
+        XCTAssertGreaterThan(progressCurve.max() ?? 0, 1.2)
+        XCTAssertEqual(progressCurve.last, 1)
+    }
+
+    func testBouncySpringFollowsIOSCurve() throws {
+        UIView.animate(
+            withDuration: 0.65,
+            delay: 0,
+            usingSpringWithDamping: 0.39,
+            initialSpringVelocity: 1,
+            animations: { view.frame.size.width = 100 }
+        )
+
+        // iOS's curve for this spring, from the stiffness and damping it uses
+        let spring = try XCTUnwrap(view.layer.animation(forKey: "bounds"))
+        XCTAssertEqual(spring.progress(atTimeFraction: 0.1), 0.7011, accuracy: 0.02)
+        XCTAssertEqual(spring.progress(atTimeFraction: 0.25), 1.2425, accuracy: 0.02)
+        XCTAssertEqual(spring.progress(atTimeFraction: 0.5), 0.9485, accuracy: 0.02)
+    }
+
+    func testOverdampedSpringDoesNotOvershoot() {
+        let spring = CASpringAnimation(keyPath: .opacity)
+        spring.duration = 1
+        spring.stiffness = 100
+        spring.damping = 40
+
+        let progressCurve = stride(from: 0, to: 1, by: 0.01).map { spring.progress(atTimeFraction: $0) }
+        XCTAssertEqual(progressCurve.first ?? -1, 0, accuracy: 0.0001)
+        XCTAssertEqual(progressCurve, progressCurve.sorted())
+        XCTAssertLessThan(progressCurve.max() ?? 1, 1)
     }
 
     func testDelay() {

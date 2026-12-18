@@ -8,6 +8,7 @@
 typealias CGRect = UIKit.CGRect
 typealias CALayer = UIKit.CALayer
 typealias CABasicAnimation = UIKit.CABasicAnimation
+typealias CASpringAnimation = UIKit.CASpringAnimation
 typealias CAMediaTimingFunction = UIKit.CAMediaTimingFunction
 typealias UIView = UIKit.UIView
 typealias UIScrollView = UIKit.UIScrollView

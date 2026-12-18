@@ -184,7 +184,16 @@ open class CALayer {
         didSet { CALayer.layerTreeIsDirty = true }
     }
     
-    public var cornerRadius: CGFloat = 0
+    public var cornerRadius: CGFloat = 0 {
+        willSet(newCornerRadius) {
+            if newCornerRadius == cornerRadius {
+                return
+            }
+
+            onWillSet(keyPath: .cornerRadius)
+        }
+    }
+
     public var maskedCorners: CACornerMask = .all
 
     // TODO: Implement these!
