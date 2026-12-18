@@ -118,6 +118,10 @@ extension CALayer {
             let opacity = startOpacity + ((endOpacity - startOpacity)) * Float(progress)
             presentation.opacity = min(max(opacity, 0), 1)
 
+        case .cornerRadius:
+            guard let cornerRadius = numericValue(for: animation, at: progress) else { return }
+            presentation.cornerRadius = cornerRadius
+
         case .transform:
             guard let startTransform = animation.fromValue as? CATransform3D else { return }
             let endTransform = animation.toValue as? CATransform3D ?? self.transform
@@ -175,6 +179,7 @@ extension CALayer {
         case .transformScale, .transformScaleX: return CGFloat(transform.m11)
         case .position: return position
         case .anchorPoint: return anchorPoint
+        case .cornerRadius: return cornerRadius
         case .unknown: return nil
         }
     }

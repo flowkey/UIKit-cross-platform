@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		7E411442B4654ED1BA7E3BBA /* AnimationParityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9ECC857D7784B9DA4ECDE5F /* AnimationParityTests.swift */; };
+		7B82C221DA55493EB305FE74 /* AnimationParityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9ECC857D7784B9DA4ECDE5F /* AnimationParityTests.swift */; };
 		E5EE51298EFE4125AB2CB4C8 /* SpringAnimationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23FABC12029F4602B7751FF3 /* SpringAnimationTests.swift */; };
 		41705AD599844273AD444C41 /* SpringAnimationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23FABC12029F4602B7751FF3 /* SpringAnimationTests.swift */; };
 		0FFB105321E13F0461973EC9 /* GPURendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */; };
@@ -277,6 +279,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		D9ECC857D7784B9DA4ECDE5F /* AnimationParityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnimationParityTests.swift; sourceTree = "<group>"; };
 		23FABC12029F4602B7751FF3 /* SpringAnimationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpringAnimationTests.swift; sourceTree = "<group>"; };
 		E63589249B8D0EFAED8DAB83 /* GPURendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GPURendererTests.swift; sourceTree = "<group>"; };
 		2D0A6787CF9FCBB088CC8B57 /* ClampingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClampingTests.swift; sourceTree = "<group>"; };
@@ -573,6 +576,7 @@
 				7908D680CDE0E76961D254D6 /* UIViewAnimationChainingTests.swift */,
 				5BDE15DF1F3DF703005620AA /* UIViewAnimationTests.swift */,
 				23FABC12029F4602B7751FF3 /* SpringAnimationTests.swift */,
+				D9ECC857D7784B9DA4ECDE5F /* AnimationParityTests.swift */,
 				5BA7B40A1F45A6AD0040CB58 /* CABasicAnimationTests.swift */,
 				AA01F1000000000000000005 /* CAKeyframeAnimationTests.swift */,
 				5BD4762D1F4D82070055EE27 /* CAMediaTimingFunctionTests.swift */,
@@ -1312,6 +1316,7 @@
 				832A7F041F1632250041916B /* ButtonContentAlignmentTests.swift in Sources */,
 				5CCF1C13202382FF00AAF598 /* CALayerTests.swift in Sources */,
 				E5EE51298EFE4125AB2CB4C8 /* SpringAnimationTests.swift in Sources */,
+				7E411442B4654ED1BA7E3BBA /* AnimationParityTests.swift in Sources */,
 				5C8475D8203DC6EE00CA2EBF /* UIViewTests+misc.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1331,6 +1336,7 @@
 				5CFFFA182017457100D989BC /* UIViewTests+subviews.swift in Sources */,
 				5CB6E1A6202387CE001FEAC9 /* CALayerTests.swift in Sources */,
 				41705AD599844273AD444C41 /* SpringAnimationTests.swift in Sources */,
+				7B82C221DA55493EB305FE74 /* AnimationParityTests.swift in Sources */,
 				83F02DB41F1798D100347AA8 /* loadCustomFont.swift in Sources */,
 				832A7F0E1F1636900041916B /* ButtonSizeToFitTests.swift in Sources */,
 				837335921F2F6AC70012F066 /* ButtonSetTitleColorForStateTests.swift in Sources */,

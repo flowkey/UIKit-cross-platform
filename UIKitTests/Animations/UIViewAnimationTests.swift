@@ -74,6 +74,22 @@ class UIViewAnimationTests: XCTestCase {
         }
     }
 
+    func testCanAnimateCornerRadius() {
+        UIView.animate(withDuration: 5, delay: 0, options: [.curveLinear], animations: {
+            view.layer.cornerRadius = 10
+        })
+
+        XCTAssertEqual(view.layer.cornerRadius, 10)
+        XCTAssertEqual(view.layer.animations.count, 1)
+
+        UIView.animateIfNeeded(at: Timer(startingAt: 2500))
+        if let presentation = view.layer._presentation {
+            XCTAssertEqual(presentation.cornerRadius, 5, accuracy: 0.01)
+        } else {
+            XCTFail("presentation must be defined")
+        }
+    }
+
     func testCanAnimateBounds() {
         let boundsToStartFrom = CGRect(x: 10, y: 10, width: 10, height: 10)
         let expectedBounds = CGRect(x: 20, y: 20, width: 20, height: 20)
