@@ -7,7 +7,7 @@
 //
 
 public enum AnimationKeyPath: String, ExpressibleByStringLiteral {
-    case backgroundColor, opacity, bounds, transform, position, anchorPoint, unknown
+    case backgroundColor, opacity, bounds, transform, position, anchorPoint, cornerRadius, unknown
     case transformScale = "transform.scale"
     case transformScaleX = "transform.scale.x"
 
@@ -21,6 +21,7 @@ public enum AnimationKeyPath: String, ExpressibleByStringLiteral {
         case "transform.scale.x": self = .transformScaleX
         case "position": self = .position
         case "anchorPoint": self = .anchorPoint
+        case "cornerRadius": self = .cornerRadius
         default:
             assertionFailure("unknown AnimationKeyPath")
             self = .unknown

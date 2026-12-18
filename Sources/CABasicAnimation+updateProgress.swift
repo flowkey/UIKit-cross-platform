@@ -18,11 +18,7 @@ extension CABasicAnimation {
 
         let durationInMs = duration * 1000
         let linearProgress = max(0, min(1, elapsedTimeMinusDelayInMs / durationInMs))
-        return ease(x: linearProgress)
-    }
-
-    private func ease(x: CGFloat) -> CGFloat {
-        return timingFunction?[at: x] ?? x
+        return progress(atTimeFraction: linearProgress)
     }
 }
 

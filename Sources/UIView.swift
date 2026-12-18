@@ -146,7 +146,7 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
         super.init()
 
         self.layer.delegate = self
-        self.frame = frame
+        UIView.performWithoutAnimation { self.frame = frame }
     }
 
 

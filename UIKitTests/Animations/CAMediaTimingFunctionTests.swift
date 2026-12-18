@@ -44,7 +44,7 @@ class CAMediaTimingFunctionTests: XCTestCase {
         }
     }
 
-    func testCurveEaseOutWhenUsingUIViewAnimateWithSpring() {
+    func testSpringIgnoresCurveOption() {
         UIView.animate(
             withDuration: 0,
             delay: 0,
@@ -54,11 +54,7 @@ class CAMediaTimingFunctionTests: XCTestCase {
             animations: { view.alpha = 0 }
         )
 
-        if let timingFunction = view.layer.animations["opacity"]?.timingFunction {
-            XCTAssertEqual(timingFunction[at: 0.2], 0.36, accuracy: 0.0001)
-            XCTAssertEqual(timingFunction[at: 0.9], 0.99, accuracy: 0.0001)
-        } else {
-            XCTFail("timing function must not be nil")
-        }
+        XCTAssertNotNil(view.layer.animations["opacity"])
+        XCTAssertNil(view.layer.animations["opacity"]?.timingFunction)
     }
 }
