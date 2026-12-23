@@ -1,6 +1,8 @@
 extension UIView {
     static var layersWithAnimations = Set<CALayer>()
     static var currentAnimationPrototype: CABasicAnimationPrototype?
+    /// Completions of `animate` calls that queued no animation. If `animate` called them, it could recurse forever.
+    static var completionsForNextFrame: [(Bool) -> Void] = []
 
     public static func animate(
         withDuration duration: Double,
@@ -18,8 +20,8 @@ extension UIView {
 
         animations()
 
-        if currentAnimationPrototype?.animationGroup.queuedAnimations == 0 {
-            completion?(true)
+        if currentAnimationPrototype?.animationGroup.queuedAnimations == 0, let completion {
+            completionsForNextFrame.append(completion)
         }
         currentAnimationPrototype = outerAnimationPrototype
     }
@@ -53,8 +55,8 @@ extension UIView {
 
         animations()
 
-        if currentAnimationPrototype?.animationGroup.queuedAnimations == 0 {
-            completion?(true)
+        if currentAnimationPrototype?.animationGroup.queuedAnimations == 0, let completion {
+            completionsForNextFrame.append(completion)
         }
         currentAnimationPrototype = outerAnimationPrototype
     }
@@ -67,14 +69,16 @@ extension UIView {
     }
 
     static func animateIfNeeded(at currentTime: Timer) {
+        let completions = completionsForNextFrame
+        completionsForNextFrame = []
+        for completion in completions { completion(true) }
+
         layersWithAnimations.forEach { $0.animate(at: currentTime) }
     }
 
     static func completePendingAnimations() {
         let ARBITRARY_LARGE_NUMBER = 999_999_999 as Double
-        layersWithAnimations.forEach {
-            $0.animate(at: Timer(startingAt: ARBITRARY_LARGE_NUMBER))
-        }
+        animateIfNeeded(at: Timer(startingAt: ARBITRARY_LARGE_NUMBER))
     }
 }
 
