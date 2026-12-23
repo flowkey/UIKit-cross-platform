@@ -1,5 +1,6 @@
 extension UIView {
     static var layersWithAnimations = Set<CALayer>()
+    @_spi(UITest) public static var animationsAreRunning: Bool { !layersWithAnimations.isEmpty }
     static var currentAnimationPrototype: CABasicAnimationPrototype?
 
     public static func animate(

@@ -248,6 +248,10 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
         subviews.forEach { $0.cancelGestureRecognizersInSubtree() }
     }
 
+    public func isDescendant(of view: UIView) -> Bool {
+        self === view || superview?.isDescendant(of: view) == true
+    }
+
     /// Called when the view was added to a non-nil subview
     open func willMove(toSuperview newSuperview: UIView?) {}
     open func didMoveToSuperview() {}
@@ -430,6 +434,7 @@ open class UIView: UIResponder, CALayerDelegate, UIAccessibilityIdentification {
 
     // MARK: Accessibility
     open var accessibilityIdentifier: String?
+    open var accessibilityLabel: String?
 }
 
 extension UIView: @MainActor CustomStringConvertible {

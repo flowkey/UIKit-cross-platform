@@ -7,7 +7,7 @@ public class UIEvent {
     /// The touch this delivery is about (the one that just began/moved/ended). `allTouches` still holds every
     /// finger currently down, so a multi-touch recognizer like pinch reads that; single-touch recognizers act
     /// on `changedTouch`.
-    internal weak var changedTouch: UITouch?
+    @_spi(UITest) public weak var changedTouch: UITouch?
 
     public let timestamp = Timer().startTimeInMilliseconds
 
@@ -17,7 +17,7 @@ public class UIEvent {
         Set(gestureRecognizer.touches.filter { allTouches?.contains($0) ?? false })
     }
 
-    internal init(touch: UITouch) {
+    @_spi(UITest) public init(touch: UITouch) {
         allTouches = Set<UITouch>([touch])
         changedTouch = touch
     }
