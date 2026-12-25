@@ -1,7 +1,9 @@
 extension UIView {
     static var layersWithAnimations = Set<CALayer>()
     static var currentAnimationPrototype: CABasicAnimationPrototype?
-    /// Completions of `animate` calls that queued no animation. If `animate` called them, it could recurse forever.
+    /// Completions of `animate` calls that queued no animation.
+    ///
+    /// They wait for the next frame, because a completion that calls `animate` again would otherwise recurse.
     static var completionsForNextFrame: [(Bool) -> Void] = []
 
     public static func animate(

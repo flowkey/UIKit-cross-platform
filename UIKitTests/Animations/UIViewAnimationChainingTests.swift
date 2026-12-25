@@ -29,6 +29,7 @@ struct UIViewAnimationChainingTests {
                 completion: { _ in completionCount += 1 }
             )
         })
+
         #expect(completionCount == 0)
 
         UIView.animateIfNeeded(at: Timer(startingAt: 0))
