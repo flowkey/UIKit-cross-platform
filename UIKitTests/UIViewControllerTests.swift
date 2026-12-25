@@ -7,7 +7,7 @@
 //
 
 import XCTest
-import UIKit
+@testable import UIKit
 
 @MainActor
 class UIViewControllerTests: XCTestCase {
@@ -58,6 +58,7 @@ class UIViewControllerTests: XCTestCase {
         XCTAssert(otherViewController.presentingViewController === viewController)
 
         otherViewController.dismiss(animated: false)
+        UIView.animateIfNeeded(at: Timer(startingAt: 0))
         XCTAssertNil(viewController.presentedViewController)
         XCTAssertNil(otherViewController.presentingViewController)
     }
@@ -75,6 +76,7 @@ class UIViewControllerTests: XCTestCase {
 
 
         navigationController!.dismiss(animated: false)
+        UIView.animateIfNeeded(at: Timer(startingAt: 0))
 
         weak var weakViewController = viewController
         weak var weakOtherViewController = otherViewController

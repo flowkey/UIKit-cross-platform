@@ -15,4 +15,27 @@ struct UIViewAnimationChainingTests {
 
         #expect(!view.layer.animations.isEmpty)
     }
+
+    @Test func chainedAnimationsWithoutChangesAdvanceOncePerFrame() {
+        var completionCount = 0
+        UIView.animate(withDuration: 0.1, animations: {}, completion: { _ in
+            completionCount += 1
+            UIView.animate(
+                withDuration: 0.1,
+                delay: 0,
+                usingSpringWithDamping: 0.5,
+                initialSpringVelocity: 0,
+                animations: {},
+                completion: { _ in completionCount += 1 }
+            )
+        })
+
+        #expect(completionCount == 0)
+
+        UIView.animateIfNeeded(at: Timer(startingAt: 0))
+        #expect(completionCount == 1)
+
+        UIView.animateIfNeeded(at: Timer(startingAt: 0))
+        #expect(completionCount == 2)
+    }
 }

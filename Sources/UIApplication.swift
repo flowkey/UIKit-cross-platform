@@ -53,6 +53,7 @@ open class UIApplication {
     isolated deinit {
         UIView.completePendingAnimations()
         UIView.layersWithAnimations.removeAll()
+        UIView.completionsForNextFrame.removeAll()
         UIView.currentAnimationPrototype = nil
 
         UIEvent.activeEvents.removeAll()
