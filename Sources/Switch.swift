@@ -53,7 +53,7 @@ open class Switch: UIControl {
 
 // The dimensions and colors of UISwitch on iOS 26.
 @MainActor private let trackSize = CGSize(width: 63, height: 28)
-@MainActor private let thumbSize = CGSize(width: 39, height: 24)
+@MainActor private let thumbSize = CGSize(width: 37, height: 24)
 @MainActor private let thumbInset: CGFloat = 2
 @MainActor private let animationTime = 0.25
 
